@@ -80,3 +80,15 @@ a.ks:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .more-label { display: none; }
   .keystats { grid-template-columns: 1fr 1fr; }
 }
+
+/* Events tab (#/research/:symbol/events) */
+.ev-chips { margin-bottom: var(--sp-3); }
+.ev-chips .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.ev-list { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
+.ev-month h4 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
+.ev-month:first-child h4 { margin-top: 0; }
+.ev-row { display: grid; grid-template-columns: 64px 1fr; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
+.ev-date { color: var(--text-2); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.ev-title { margin: 0; overflow-wrap: anywhere; }
+.ev-main .muted { margin: 2px 0 0; }
+.ev-note { margin: 0 0 var(--sp-3); }
