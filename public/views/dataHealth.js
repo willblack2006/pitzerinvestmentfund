@@ -93,7 +93,7 @@ export async function mount(container) {
   }
   const { ensureCss } = await import("./agents/cssLoader.js");
   ensureCss("/css/trace.css");
-  container.innerHTML = pageHead("Data health", "The public sources the app collects on a schedule, when each last worked, and how much it has stored.")
+  container.innerHTML = pageHead("Data health", "The public sources the app collects on a schedule, when each last worked, and how much it has stored.", `<a class="btn btn-ghost btn-sm" href="#/name-matches">Name matches</a>`)
     + `<div class="page-pad trace-page">${skeleton("rows", { rows: 4 })}</div>`;
   await load(container);
 }
