@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (rebuild #60: golden-data runner, no verified values yet)
+- Did: `test/golden/` runner (`runner.js`), case format and rules in `test/golden/README.md`, `golden.lock.json` (every expected value needs a `reason`; changing a value without updating the lock fails the test), `test/golden.test.js` with synthetic self-tests. Extracted the pure `shapeCompanyFacts()` from `getCompanyFacts` in `lib/sources/sec.js` (no behavior change) so recorded SEC companyfacts fixtures run through the app's own code.
+- Not done: **no real golden cases yet.** Values must be read off the filings by a person or an agent with SEC access; this sandbox gets HTTP 403 from sec.gov and data.sec.gov. Needed: AAPL, NVDA, GOOGL, META, 2 Pitzer holdings (see README), fixtures saved under `test/fixtures/sec/`.
+- Gotchas: don't put an unverified number in a case; the runner treats every case as verified.
+
 ## 2026-12-01 — Claude (public-data step 2.2: congress trades into the events timeline)
 - Did: `lib/collectors/congress.js` ("congress-trades", every 6h) turns House Clerk + Senate eFD PTR trades (already fetched/parsed/cached by `lib/sources/houseDisclosures.js` / `senateDisclosures.js`) into `wh.alt_events` kind "congress", tracked names only unless `COLLECT_UNIVERSE=all`. source_id = chamber:DocID-or-report-path:row index (reports never change). amount = bottom of the disclosed range; full range in payload. license "internal" (disclosure law bars commercial use). Test: `test/congressEvents.test.js`.
 - Unfinished: `routes/congressTrades.js` and #/congress still read live 60-day fetches; could read stored rows instead later. Tickers are trusted from the filing, not run through `securityMaster.match()` (they're explicit; matching asset names would flood the review queue).
