@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (rebuild #61: call-site scan and codemod, done by claude-1 because no Codex is set up)
+- Did: `scripts/scan-db-calls.js` (counts sync SQLite calls by shape), `scripts/codemod-db-calls.js` (rewrites db.prepare(...).get/all/run and db.exec to `await adb.one/many/run/exec`; parenthesizes `(await ...).x`; wraps positional args in an array; lists transaction/pragma/kept statements for a human), `test/codemodDb.test.js`, report `codex-output/db-call-scan.md`. Scan: 867 calls in 121 files; 827 convertible automatically.
+- Not done: nothing in the app is ported. The codemod doesn't make functions async or fix callers; that is the real Phase 1 work (see the report).
+- Gotchas: dry-run first (`node scripts/codemod-db-calls.js <file>`), `--write` only on a clean branch; read the "check" lines (a single arg that is already an array).
+
 ## 2026-12-01 — Claude (rebuild #59: async db facade)
 - Did: `lib/db/` facade (`const adb = require("../lib/db")`): `adb.one` (row or null), `many`, `run` (`{changes, lastInsertRowid}`), `exec`, `tx(fn)`. Args: object for @named, array for ?. SQLite driver wraps the existing `db.js` connection (named params, `wh.` schema keep working). One transaction at a time; other calls queue behind it; calls made through `adb` inside a `tx` callback join it; nested `tx` rejects. `DB_DRIVER=postgres` is refused until Phase 1. `lib/db/lint.js` + `test/dbLint.test.js` flag a dropped `adb.` promise in lib/ and routes/ (escape: `// adb-ok`).
 - Review (Opus agent) fixes: tx object is closed after commit/rollback/timeout (stray timers can't write); `TX_TIMEOUT_MS` (default 30s) rolls back a stuck tx; arrays with @names are refused; lint also checks `t.` and loops. Rule: inside `adb.tx` await only `adb`/`t` calls (fetch before the tx), or you can deadlock, and sync `db.prepare` writes can land inside it until the port is done.
