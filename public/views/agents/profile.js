@@ -4,6 +4,7 @@
 // forking are WS2's /api/platform/agents endpoints.
 import { esc, api, can, icon, toast, pageHead, lockedHint, skeleton, errorState, emptyState, fmtUSD, currentMember, confirmAction } from "../../shared.js";
 import { mountFeed, ago } from "../../feed/feedUi.js";
+import { watchPresence } from "../../livePresence.js";
 
 export const title = (p = {}) => `Agent ${p.slug || ""}`.trim();
 
@@ -148,12 +149,10 @@ export async function mount(container, params = {}) {
     const el = container.querySelector("#profilePresence");
     if (el) el.textContent = others.length ? `${others.map((v) => v.name).join(", ")} ${others.length === 1 ? "is" : "are"} looking at this agent too` : "";
   };
-  const beat = () => api("/api/feed/presence", { method: "POST", body: JSON.stringify({ target }) }).then((r) => showViewers(r.viewers)).catch(() => {});
-  beat();
-  const timer = setInterval(beat, 30e3);
+  const stopPresence = watchPresence(target, showViewers);
   const onLive = (e) => { if (e.detail?.type === "feed.presence" && e.detail.data?.target === target) showViewers(e.detail.data.viewers); };
   window.addEventListener("pif:live", onLive);
-  const leave = () => { clearInterval(timer); window.removeEventListener("pif:live", onLive); window.removeEventListener("hashchange", leave); api("/api/feed/presence", { method: "POST", body: JSON.stringify({ target, leave: true }) }).catch(() => {}); };
+  const leave = () => { stopPresence(); window.removeEventListener("pif:live", onLive); window.removeEventListener("hashchange", leave); };
   window.addEventListener("hashchange", leave);
 
   const reload = () => mount(container, params);

@@ -219,3 +219,20 @@ test("presence: heartbeat, leave and expiry", () => {
   assert.equal(presence.list("agent:nvda-watch", 2000 + presence.TTL_MS + 1).length, 0);
   assert.equal(presence.valid("<script>"), false);
 });
+
+test("presence: tied to a live stream it lasts without heartbeats and ends when the stream closes", () => {
+  const events = require("../lib/events");
+  const fake = { id: "tab-1", res: { write() {} }, member: ana };
+  events._clients.add(fake);
+  try {
+    presence.beat(ana, "item:7", { clientId: "tab-1", now: 1000 });
+    presence.beat(ben, "item:7", { clientId: "not-a-stream", now: 1000 }); // unknown id: heartbeat rules
+    const later = 1000 + presence.TTL_MS * 5;
+    assert.deepEqual(presence.list("item:7", later).map((v) => v.name), ["Ana Lyst"]);
+    presence.beat(ben, "item:7", { clientId: "tab-1", now: later }); // someone else's stream id doesn't count
+    assert.equal(presence.list("item:7", later).length, 2);
+    presence.dropClient("tab-1", later);
+    assert.equal(presence.list("item:7", later).length, 1); // Ben's heartbeat entry is still fresh
+    assert.equal(presence.list("item:7", later + presence.TTL_MS + 1).length, 0);
+  } finally { events._clients.delete(fake); }
+});

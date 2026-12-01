@@ -224,6 +224,9 @@ let live = null;
 function connectLive() {
   live?.close();
   live = new EventSource("/api/events");
+  // This tab's stream id: presence (livePresence.js) ties "who's viewing" to it. Registered
+  // before the generic forwarder below so listeners see the new id.
+  live.addEventListener("hello", (e) => { try { window.__pifLiveClientId = JSON.parse(e.data).clientId || null; } catch { /* keep old */ } });
   live.addEventListener("fund.changed", (e) => {
     const d = JSON.parse(e.data);
     invalidateContext();
@@ -233,7 +236,10 @@ function connectLive() {
     // Don't yank a page out from under someone mid-edit.
     const busy = document.querySelector("dialog[open]") || document.activeElement?.closest("#view input, #view textarea, #view select");
     if (FUND_PAGES.has(section) && !busy) router.rerender();
+    badgeSoon();
   });
+  // The scheduler announces new action items (e.g. a tripwire), so the badge needn't poll.
+  live.addEventListener("alerts.changed", () => badgeSoon());
   // Chat and presence (members only) are handled in chat.js.
   for (const type of ["hello", "notify", "presence", "chat.message", "chat.edited", "chat.deleted", "chat.reaction", "chat.mention",
     // Team feed (WS7): new items, comments, reactions, agents answering, presence, runs ending.
@@ -257,6 +263,10 @@ function describeChange({ action, detail = {}, by }) {
 }
 
 // ---- Alerts badge (count of items needing action) ----
+
+// Several changes in a row refresh the badge once.
+let badgeTimer = null;
+function badgeSoon() { clearTimeout(badgeTimer); badgeTimer = setTimeout(refreshAlertBadge, 1500); }
 
 async function refreshAlertBadge() {
   try {
@@ -379,4 +389,8 @@ initAsk();
 initInbox();
 initTickerPicker();
 refreshAlertBadge();
-setInterval(refreshAlertBadge, 10 * 60 * 1000);
+// Live events cover fund changes and tripwires. Alerts that come from prices moving aren't
+// announced, so a background refresh stays, but only while the tab is visible; coming back to
+// the tab refreshes right away.
+setInterval(() => { if (!document.hidden) refreshAlertBadge(); }, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) badgeSoon(); });

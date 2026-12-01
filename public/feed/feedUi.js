@@ -2,6 +2,7 @@
 // follow-ups on shared answers, "Running now" chips and live updates. Used by the #/feed page,
 // the Agents hub Feed tab and agent profiles. All text from members, agents and models is escaped.
 import { esc, api, can, icon, toast, safeUrl, emptyState, errorState, bindRetry, skeleton, currentMember, renderMarkdown } from "../shared.js";
+import { watchPresence as watchPresenceLive } from "../livePresence.js";
 
 export const KIND_LABEL = {
   agent_brief: "Brief", agent_alert: "Alert", thesis_change: "Thesis", memory_added: "Memory", handoff: "Handoff",
@@ -290,17 +291,11 @@ export function mountFeed(container, { query = {}, compact = false, markRead = t
     if (box) box.innerHTML = names.size ? `<p class="feed-working small" role="status"><span class="agent-pulse" aria-hidden="true"></span> ${[...names].map(esc).join(" and ")} ${names.size === 1 ? "is" : "are"} working on an answer…</p>` : "";
   }
 
-  // Presence on open threads: heartbeat every 30s while a thread is open.
-  const beats = new Map();
+  // Presence on open threads (livePresence.js: tied to the live stream, no heartbeat).
+  const stops = new Map();
   function watchPresence(id, on) {
-    const target = `item:${id}`;
-    if (on && !beats.has(id)) {
-      const beat = () => api("/api/feed/presence", { method: "POST", body: JSON.stringify({ target }) }).then((r) => showViewers(id, r.viewers)).catch(() => {});
-      beat(); beats.set(id, setInterval(beat, 30e3));
-    } else if (!on && beats.has(id)) {
-      clearInterval(beats.get(id)); beats.delete(id);
-      api("/api/feed/presence", { method: "POST", body: JSON.stringify({ target, leave: true }) }).catch(() => {});
-    }
+    if (on && !stops.has(id)) stops.set(id, watchPresenceLive(`item:${id}`, (viewers) => showViewers(id, viewers)));
+    else if (!on && stops.has(id)) { stops.get(id)(); stops.delete(id); }
   }
   function showViewers(id, viewers = []) {
     const el = container.querySelector(`[data-item="${id}"] [data-viewers]`);
@@ -434,7 +429,7 @@ export function mountFeed(container, { query = {}, compact = false, markRead = t
   const onHash = () => destroy();
   function destroy() {
     window.removeEventListener("pif:live", onLive); window.removeEventListener("hashchange", onHash);
-    clearInterval(tick); for (const id of [...beats.keys()]) watchPresence(id, false);
+    clearInterval(tick); for (const id of [...stops.keys()]) watchPresence(id, false);
   }
   window.addEventListener("hashchange", onHash);
 

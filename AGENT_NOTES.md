@@ -289,3 +289,8 @@ Format:
 - Use `sm.match(name, { source, ticker })` for any outside dataset keyed by a company name: reviewed alias > ticker hint (only if the name agrees) > exact normalized name > trigram fuzzy (auto at >= 0.9 with a clear winner). Otherwise the name goes to the review queue and match() returns ticker null.
 - Review page `#/name-matches` (any signed-in member; linked from Data health + Cmd+K). API in `routes/securities.js`.
 - Not done: SEC former names, OpenFIGI/CUSIP, USAspending parent UEIs. Nothing calls match() yet; congress trades (2.2), contracts (2.5) and lobbying (2.4) should switch to it. Live files untested from the sandbox (no network); layouts follow the published formats and the load refuses to replace the list if fewer than 1,000 rows parse.
+
+## 2026-12-01 — Claude (polling cleanup: presence and alert badge on live events)
+- Did: presence no longer heartbeats. `/api/events` "hello" now carries a `clientId`; `public/livePresence.js` `watchPresence(target, onViewers)` posts once with it and the server (`lib/feed/presence.js`) keeps the entry until the page leaves or that stream closes (`events.onClientClose`). Without a stream it falls back to the old 30s heartbeat / 70s TTL. Used by the feed threads and agent profiles.
+- Alert badge: refreshes on `fund.changed` and a new `alerts.changed` event (published by `lib/tripwires.js` when a tripwire trips), when the tab becomes visible, and every 10 min only while the tab is visible.
+- Not done: holdings' 60s price refresh is still a client poll (already paused when the tab is hidden); a server-pushed `prices` event would replace it. Left on purpose: the 5s DB safety net in agentStream and runCard's SSE-drop fallback.
