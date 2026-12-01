@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (public-data step 2.6: ATS volume, short interest, fails-to-deliver)
+- Did: `lib/collectors/finraOtc.js` ("finra-ats-weekly", "finra-short-interest", every 12h) query FINRA's public Query API (otcMarket/weeklySummary ATS_W_SMBL + OTC_W_SMBL; otcMarket/consolidatedShortInterest) for tracked symbols (domainFilters, 200 per request, paged at 5000) and store `alt_series` rows: source finra_otc (ats_shares, ats_trades, otc_shares, otc_trades by week start) and finra_si (short_interest, si_avg_volume, days_to_cover by settlement date). Re-reads 8 weeks / 75 days each run to pick up late tiers and revisions. `lib/collectors/secFtd.js` ("sec-fails-to-deliver") reads the SEC's half-month cnsfails zips (last 6 that should be posted) into source sec_ftd (ftd_shares, ftd_price), one `_file` marker per period. `unzipEntry(buf, null)` now returns the first file. Test: `test/shortData.test.js`.
+- Unverified live: FINRA field names and filter syntax (dateRangeFilters/domainFilters) are from FINRA's docs as remembered, not checked from the sandbox; a response of the wrong shape fails the run (shows on #/data-health) rather than storing zeros. Check the first live runs.
+- Next: 2.7 screener columns (dark-pool share z-score needs total volume, e.g. Yahoo daily volume).
+
 ## 2026-12-01 — Claude (public-data step 2.5: federal contracts into the events timeline)
 - Did: `lib/collectors/contracts.js` ("usaspending-contracts", every 4h, 60 names/run oldest-checked first via `wh.contracts_checked`) turns USAspending contract transactions (last 90 days, $1M+) for tracked names into kind "contract" events. A recipient that `securityMaster.match()` resolves to a different ticker is dropped (Apple Hospitality under AAPL); unresolved recipients (subsidiaries) are kept. source_id = award id:action date:amount. Test: `test/contractsEvents.test.js`.
 - Not done: DoD daily contract announcements (defense.gov) for timely defense awards; USAspending posts DoD up to 90 days late. Unverified live HTML, so left for a session with network.
