@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (public-data step 2.2: congress trades into the events timeline)
+- Did: `lib/collectors/congress.js` ("congress-trades", every 6h) turns House Clerk + Senate eFD PTR trades (already fetched/parsed/cached by `lib/sources/houseDisclosures.js` / `senateDisclosures.js`) into `wh.alt_events` kind "congress", tracked names only unless `COLLECT_UNIVERSE=all`. source_id = chamber:DocID-or-report-path:row index (reports never change). amount = bottom of the disclosed range; full range in payload. license "internal" (disclosure law bars commercial use). Test: `test/congressEvents.test.js`.
+- Unfinished: `routes/congressTrades.js` and #/congress still read live 60-day fetches; could read stored rows instead later. Tickers are trusted from the filing, not run through `securityMaster.match()` (they're explicit; matching asset names would flood the review queue).
+- Gotchas: the collector fails only when both chambers fail; one chamber down is logged in the run message.
+
 ## 2026-12-01 — Claude (rebuild #59: async db facade)
 - Did: `lib/db/` facade (`const adb = require("../lib/db")`): `adb.one` (row or null), `many`, `run` (`{changes, lastInsertRowid}`), `exec`, `tx(fn)`. Args: object for @named, array for ?. SQLite driver wraps the existing `db.js` connection (named params, `wh.` schema keep working). One transaction at a time; other calls queue behind it; calls made through `adb` inside a `tx` callback join it; nested `tx` rejects. `DB_DRIVER=postgres` is refused until Phase 1. `lib/db/lint.js` + `test/dbLint.test.js` flag a dropped `adb.` promise in lib/ and routes/ (escape: `// adb-ok`).
 - Review (Opus agent) fixes: tx object is closed after commit/rollback/timeout (stray timers can't write); `TX_TIMEOUT_MS` (default 30s) rolls back a stuck tx; arrays with @names are refused; lint also checks `t.` and loops. Rule: inside `adb.tx` await only `adb`/`t` calls (fetch before the tx), or you can deadlock, and sync `db.prepare` writes can land inside it until the port is done.
