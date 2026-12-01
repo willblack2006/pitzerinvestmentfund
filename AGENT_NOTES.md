@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (rebuild #62: Phase 1 contract, drafted by an Opus agent, checked by claude-1)
+- Did: `docs/build/phase1-contract.md` (74 tables mapped to app/facts/cache, SQLite-isms with grep counts, pg driver and migration design, port batches P1-00..P1-18, shadow-read cutover, gate, 13 risks), Phase 1 `ownership.json` and `OWNERSHIP.md`. The agent loaded the translated DDL into local Postgres 16 (67 boot tables created).
+- Not done: no Postgres driver or migrations yet (batch P1-00). Unverified: Render $6 plan details (backups, max_connections, preDeployCommand), licenses for Nasdaq Trader, lda.gov, USAspending; live `pif.db` data. Decisions for Will are G10 in the contract.
+- Gotchas: Postgres lower-cases unquoted camelCase columns (152 columns + 22 aliases): the driver must restore key case. The async ripple reaches about 160 files, not 119. Only claude-1 is available, so use the single-agent order in section d.
+
 ## 2026-12-01 — Claude (rebuild #60: golden-data runner, no verified values yet)
 - Did: `test/golden/` runner (`runner.js`), case format and rules in `test/golden/README.md`, `golden.lock.json` (every expected value needs a `reason`; changing a value without updating the lock fails the test), `test/golden.test.js` with synthetic self-tests. Extracted the pure `shapeCompanyFacts()` from `getCompanyFacts` in `lib/sources/sec.js` (no behavior change) so recorded SEC companyfacts fixtures run through the app's own code.
 - Not done: **no real golden cases yet.** Values must be read off the filings by a person or an agent with SEC access; this sandbox gets HTTP 403 from sec.gov and data.sec.gov. Needed: AAPL, NVDA, GOOGL, META, 2 Pitzer holdings (see README), fixtures saved under `test/fixtures/sec/`.
