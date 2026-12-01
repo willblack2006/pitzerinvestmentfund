@@ -24,7 +24,10 @@
       "scripts/scan-db-calls.js",
       "scripts/codemod-db-calls.js",
       "test/codemodDb.test.js",
-      "codex-output/**"
+      "codex-output/**",
+      "test/golden/**",
+      "test/golden.test.js",
+      "lib/sources/sec.js"
     ],
     "B": [
       "test/golden/**",
