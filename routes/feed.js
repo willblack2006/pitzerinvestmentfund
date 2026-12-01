@@ -28,7 +28,7 @@ router.get("/feed/reactions", requireSignedIn, (req, res) => res.json(comments.R
 router.post("/feed/presence", requireSignedIn, (req, res) => {
   const target = String(req.body?.target || "");
   if (!presence.valid(target)) return res.status(400).json({ error: "Bad presence target." });
-  res.json({ target, viewers: presence.beat(req.member, target, { leave: req.body?.leave === true }) });
+  res.json({ target, viewers: presence.beat(req.member, target, { leave: req.body?.leave === true, clientId: typeof req.body?.clientId === "string" ? req.body.clientId.slice(0, 64) : null }) });
 });
 router.get("/feed/presence", requireSignedIn, (req, res) => {
   const target = String(req.query.target || "");
