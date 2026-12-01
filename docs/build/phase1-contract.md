@@ -56,7 +56,7 @@ indexes were created once foreign keys were ordered. So the types map cleanly; t
 | migrations_done | app | kept for history; new migrations use `schema_migrations` (section c) |
 | news_editions | cache | holds vendor headlines. **Pruned after 10 days today** (`lib/today.js:88`): cut that to 7, or Will moves it to app |
 | signals | cache | scores computed from vendor data, recomputed in the background; `computed_at` is `as_of` |
-| api_cache | cache | **Mixed licenses.** 7 `cached()` TTLs are 30 days, and expired rows are kept 3 more days (`STALE_GRACE_MS`). Vendor rows past 7 days (`yahoo_sector_*`, `finnhub_logo_*`) break the cache rule. `ai_summary` rows are our own output. Decision for Will (G10) |
+| api_cache | cache | **Mixed licenses.** 7 `cached()` TTLs are 30 days, and expired rows are kept 3 more days (`STALE_GRACE_MS`). Vendor rows past 7 days (`yahoo_sector_*`, `finnhub_logo_*`) break the cache rule. `ai_summary` rows are our own output: moved to `app.ai_summaries` (G10, decided) |
 | wh.collector_runs | app | operations log (not market data) |
 | wh.alt_series | facts / cache | **split by `source`**: `finra_regsho` goes to `facts.alt_series`; `yahoo_est` (kept forever today) goes to `cache.estimate_snapshots` with a 7-day purge. `valueAsOf()` has no readers yet (grep `valueAsOf`), so nothing visible is lost. **P** via the source column |
 | wh.alt_events | facts + app | rows already carry license and as_of. `license='redistributable'` (sec_edgar, sec_form4; lda pending Will) goes to `facts.events`; `license='internal'` (congress_ptr) goes to `app.events_internal`. The view `app.alt_events` (UNION ALL) is what the code reads |
@@ -286,9 +286,13 @@ When lanes run in parallel, a PR waits for every batch in its "After" column; 04
   them. The 15 sites need a look at their inputs.
 - **G9 Timestamp text formats are mixed.** `datetime('now')` gives `YYYY-MM-DD HH:MM:SS`, while JS writes ISO strings
   (`member_sessions.expiresAt < ?` compares the two). Keep the text in Phase 1; converting means fixing the 13 hand parsers first.
-- **G10 The license split is not clean.** api_cache, alt_events, alt_series and securities each mix licenses (see the table); news_editions
-  and 30-day vendor TTLs break the 7-day rule. **Will to decide:** lda and USAspending as redistributable? `ai_summary` in app or cache?
-  News kept 7 or 10 days? The Nasdaq Trader license?
+- **G10 The license split is not clean. DECIDED 2026-12-01 (Will): PIF-only for now.** Resale and redistribution legality is deferred to a
+  review before any selling (future item); until then the 7-day vendor-cache rule is not enforced, but the `license` column and `canExpose()`
+  stay so that review is a config change. Decisions: `ai_summary` rows go to `app` (our own output, costs AI money to redo; stored in a new
+  `app.ai_summaries` table, not `api_cache`). lda and USAspending are public government data: `facts`. News (`news_editions`) is kept
+  **90 days** in `cache` (headline text is tiny against 15 GB) and pruned after that; old vendor `api_cache` rows keep their normal TTLs.
+  Nasdaq Trader symbol files are fine to use internally (free public directory); store them as `facts.securities` with `license='internal'`.
+  Gaps: no OTC/pink-sheet names, no delisted history, no CIK (join SEC `company_tickers`), no ADR flag (only ETF/test-issue flags).
 - **G11 Tests.** 256 direct `db.*` calls in 22 test files; tests isolate by temp SQLite file (`test/tmpdb.js`), so PG needs a schema per test
   file and a CI postgres service. CI has none today (`.github/workflows/test.yml`).
 - **G12 Ops on the $6 plan (unverified):** Render's backup and point-in-time options and `max_connections` for basic-256mb;
