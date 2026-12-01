@@ -300,3 +300,9 @@ Format:
 - Did: presence no longer heartbeats. `/api/events` "hello" now carries a `clientId`; `public/livePresence.js` `watchPresence(target, onViewers)` posts once with it and the server (`lib/feed/presence.js`) keeps the entry until the page leaves or that stream closes (`events.onClientClose`). Without a stream it falls back to the old 30s heartbeat / 70s TTL. Used by the feed threads and agent profiles.
 - Alert badge: refreshes on `fund.changed` and a new `alerts.changed` event (published by `lib/tripwires.js` when a tripwire trips), when the tab becomes visible, and every 10 min only while the tab is visible.
 - Not done: holdings' 60s price refresh is still a client poll (already paused when the tab is hidden); a server-pushed `prices` event would replace it. Left on purpose: the 5s DB safety net in agentStream and runCard's SSE-drop fallback.
+
+## 2026-12-01 — Claude (public-data rebuild step 2.1: events timeline)
+- Did: `lib/altEvents/` — `wh.alt_events` (one DDL string per object, portable SQL, written on the async facade `lib/db`), `put()` upserts on (source, source_id), `list()` pages by (filed_date, id), `counts()`. Every row has event_date + filed_date, license, as_of. Kinds are fixed in `KINDS`.
+- First source: `lib/collectors/secFilings.js` turns EDGAR submissions for tracked symbols (last 2 years) into events: 8-K items mapped to earnings / leadership / deal / material / offering / proxy, plus 10-K/10-Q, offerings, 13D/G, proxies, tender offers. Form 4 is left for step 2.3.
+- API `GET /api/alt-events/:symbol` (public, like the research page), research tab "Events" (`public/views/research/events.js`), agent tool `get_events` (in Ask PIF's filings group).
+- Next: 2.2 congress trades, 2.3 Form 4, 2.4 lobbying, 2.5 contracts write into `altEvents.put()` and map names through `securityMaster.match()`.

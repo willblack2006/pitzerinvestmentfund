@@ -17,6 +17,7 @@ const TABS = [
   ["ownership", "Ownership"],
   ["options", "Options"],
   ["filings", "Filings"],
+  ["events", "Events"],
   ["thesis", "Thesis"],
   ["notes", "Notes"],
 ];
@@ -30,6 +31,7 @@ const TAB_LOADERS = {
   ownership: () => import("./research/ownership.js"),
   options: () => import("./research/options.js"),
   filings: () => import("./research/filings.js"),
+  events: () => import("./research/events.js"),
   notes: () => import("./research/notes.js"),
 };
 
