@@ -18,4 +18,5 @@ export const ROUTE_FILES = [
   "agentBuilder.js",
   "feed.js",
   "dataHealth.js", // public-data rebuild 1.1
+  "nameMatches.js", // public-data rebuild 1.3
 ];

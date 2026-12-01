@@ -39,6 +39,7 @@ const AGENT_PAGES = [
   ["Shared memory", "#/memory", "dossier notes remembered"],
   ["AI spending (admins)", "#/ai-spend", "budget cost cap"],
   ["Data health (admins)", "#/data-health", "collectors sources warehouse status"],
+  ["Name matches", "#/name-matches", "security master ticker alias review queue"],
 ];
 
 // Agents, runs and conversations matching the text (fetched as you type, cached per query).

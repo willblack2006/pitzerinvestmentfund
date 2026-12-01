@@ -125,3 +125,17 @@
   .dh-table .dh-act { padding-top: var(--sp-2); }
   .mini-table.dh-table td.num { text-align: left; font-family: inherit; }
 }
+
+/* Name matches (#/name-matches) */
+.nm-counts { margin: var(--sp-3) 0; }
+.nm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.nm-item { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-1); }
+.nm-name { display: grid; gap: 2px; }
+.nm-name strong { overflow-wrap: anywhere; }
+.nm-choices { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.nm-choice { display: inline-flex; gap: 6px; align-items: baseline; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left; max-width: 100%; }
+.nm-choice span:not(.muted) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+.nm-choice:hover, .nm-choice:focus-visible { border-color: var(--accent); }
+.nm-other { display: inline-flex; gap: 4px; }
+.nm-other input { width: 11ch; }
+.nm-result { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; }

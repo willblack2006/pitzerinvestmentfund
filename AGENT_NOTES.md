@@ -278,3 +278,9 @@ Format:
 - Data health page `#/data-health` (admins; account menu + command palette), API `GET /api/admin/data-health`, `POST /api/admin/data-health/:name/run`.
 - Also: `yahooEstimates.js` saves consensus EPS/revenue (0q, +1q, 0y, +1y), analyst counts, revision counts and price targets once a day, changed-only; `valueAsOf(symbol, metric, date)` reads the value as of a date. ETF holdings collector NOT built: the issuer files (iShares CSV, SSGA xlsx) could not be checked from the sandbox.
 - Next: ETF holdings (verify issuer file formats first), 1.3 security master. Finviz steps wait on Will's API key; SEC financials wait on the disk decision.
+
+## 2026-12-01 — Claude (public-data rebuild step 1.3: security master + name matches)
+- Did: `lib/securityMaster.js`. `wh.securities` (rebuildable, from SEC `company_tickers_exchange.json` + Nasdaq Trader `nasdaqlisted.txt`/`otherlisted.txt`, refreshed daily by the `security-master` collector) and `security_aliases` in pif.db (member-reviewed, kept forever).
+- Use `sm.match(name, { source, ticker })` for any outside dataset keyed by a company name: reviewed alias > ticker hint (only if the name agrees) > exact normalized name > trigram fuzzy (auto at >= 0.9 with a clear winner). Otherwise the name goes to the review queue and match() returns ticker null.
+- Review page `#/name-matches` (any signed-in member; linked from Data health + Cmd+K). API in `routes/securities.js`.
+- Not done: SEC former names, OpenFIGI/CUSIP, USAspending parent UEIs. Nothing calls match() yet; congress trades (2.2), contracts (2.5) and lobbying (2.4) should switch to it. Live files untested from the sandbox (no network); layouts follow the published formats and the load refuses to replace the list if fewer than 1,000 rows parse.
