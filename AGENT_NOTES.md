@@ -10,6 +10,10 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (public-data step 2.4: lobbying into the events timeline)
+- Did: `lib/collectors/lobbying.js` ("lda-lobbying", every 3h) reads `govData.lobbying(symbol)` (lda.gov, client-name search) for tracked names and writes kind "lobbying" events (source "lda", source_id = filing_uuid). Each filing's client must resolve to the ticker through `securityMaster.match(client, {ticker, queue:false})` (drops look-alikes like Applebee's for AAPL; reviewed aliases win). Amendments skipped (they restate a stored report). event_date = end of the reporting period. `parseLda` now also returns id, periodCode, typeCode. Test: `test/lobbyingEvents.test.js`.
+- Gotchas: lda.gov throttles anonymous callers, so each run checks 40 names, oldest-checked first (`wh.lda_checked`), 8s apart (1s with LDA_API_KEY). `govData.lobbying()` caches 24h and returns at most 25 filings over this year and last.
+
 ## 2026-12-01 — Claude (public-data step 2.2: congress trades into the events timeline)
 - Did: `lib/collectors/congress.js` ("congress-trades", every 6h) turns House Clerk + Senate eFD PTR trades (already fetched/parsed/cached by `lib/sources/houseDisclosures.js` / `senateDisclosures.js`) into `wh.alt_events` kind "congress", tracked names only unless `COLLECT_UNIVERSE=all`. source_id = chamber:DocID-or-report-path:row index (reports never change). amount = bottom of the disclosed range; full range in payload. license "internal" (disclosure law bars commercial use). Test: `test/congressEvents.test.js`.
 - Unfinished: `routes/congressTrades.js` and #/congress still read live 60-day fetches; could read stored rows instead later. Tickers are trusted from the filing, not run through `securityMaster.match()` (they're explicit; matching asset names would flood the review queue).
