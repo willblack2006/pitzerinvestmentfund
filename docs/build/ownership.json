@@ -1,19 +1,23 @@
 {
-  "phase": 0,
+  "phase": 1,
   "sharedFiles": [
     "server.js",
     "db.js",
+    "seed.js",
     "lib/scheduler.js",
     "public/routes.d/index.js",
     "public/style.css",
     "package.json",
     "package-lock.json",
     "render.yaml",
+    ".env.example",
     ".github/**",
     "docs/build/**",
     "CLAUDE.md",
     "AGENTS.md",
-    "lib/migrations/**"
+    "lib/migrations/**",
+    "lib/schema/**",
+    "db/migrations/**"
   ],
   "lanes": {
     "A": [
@@ -23,19 +27,51 @@
       "test/db*.test.js",
       "scripts/scan-db-calls.js",
       "scripts/codemod-db-calls.js",
+      "scripts/migrate-pg.js",
       "test/codemodDb.test.js",
+      "test/tmpdb.js",
+      "test/helpers.js",
       "codex-output/**",
       "test/golden/**",
       "test/golden.test.js",
-      "lib/sources/sec.js"
+      "lib/sources/**",
+      "lib/cache.js",
+      "lib/settings.js",
+      "lib/prefs.js",
+      "lib/notify.js",
+      "lib/events.js",
+      "lib/backup.js",
+      "lib/memberAlerts.js",
+      "lib/tripwires.js",
+      "lib/pitchReview.js",
+      "lib/learnProgress.js",
+      "middleware/**",
+      "scripts/eval-agents.js"
     ],
     "B": [
+      "lib/agents/**",
+      "lib/feed/**",
+      "lib/platform/**",
+      "lib/metrics/**",
+      "lib/thesis/**",
+      "lib/collectors/**",
+      "lib/altEvents/**",
+      "lib/securityMaster.js",
+      "lib/warehouse.js",
+      "lib/thirteenFLive.js",
+      "lib/portfolio.js",
+      "lib/paperSeason.js",
+      "lib/dividends.js",
+      "lib/today.js",
+      "lib/signals.js",
+      "scripts/pg-copy.js",
+      "scripts/pg-verify.js",
+      "test/pgCopy.test.js",
       "test/golden/**",
-      "test/fixtures/**",
-      "scripts/golden*.js",
-      "test/golden*.test.js"
+      "test/fixtures/**"
     ],
     "C": [
+      "routes/**",
       "codex-output/**"
     ]
   },

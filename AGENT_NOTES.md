@@ -10,6 +10,10 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (rebuild #62: Phase 1 contract, drafted by an Opus agent, checked by claude-1)
+- Did: `docs/build/phase1-contract.md` (74 tables mapped to app/facts/cache, SQLite-isms with grep counts, pg driver and migration design, port batches P1-00..P1-18, shadow-read cutover, gate, 13 risks), Phase 1 `ownership.json` and `OWNERSHIP.md`. The agent loaded the translated DDL into local Postgres 16 (67 boot tables created).
+- Not done: no Postgres driver or migrations yet (batch P1-00). Unverified: Render $6 plan details (backups, max_connections, preDeployCommand), licenses for Nasdaq Trader, lda.gov, USAspending; live `pif.db` data. Decisions for Will are G10 in the contract.
+- Gotchas: Postgres lower-cases unquoted camelCase columns (152 columns + 22 aliases): the driver must restore key case. The async ripple reaches about 160 files, not 119. Only claude-1 is available, so use the single-agent order in section d.
 ## 2026-12-01 — Claude (public-data step 2.6: ATS volume, short interest, fails-to-deliver)
 - Did: `lib/collectors/finraOtc.js` ("finra-ats-weekly", "finra-short-interest", every 12h) query FINRA's public Query API (otcMarket/weeklySummary ATS_W_SMBL + OTC_W_SMBL; otcMarket/consolidatedShortInterest) for tracked symbols (domainFilters, 200 per request, paged at 5000) and store `alt_series` rows: source finra_otc (ats_shares, ats_trades, otc_shares, otc_trades by week start) and finra_si (short_interest, si_avg_volume, days_to_cover by settlement date). Re-reads 8 weeks / 75 days each run to pick up late tiers and revisions. `lib/collectors/secFtd.js` ("sec-fails-to-deliver") reads the SEC's half-month cnsfails zips (last 6 that should be posted) into source sec_ftd (ftd_shares, ftd_price), one `_file` marker per period. `unzipEntry(buf, null)` now returns the first file. Test: `test/shortData.test.js`.
 - Unverified live: FINRA field names and filter syntax (dateRangeFilters/domainFilters) are from FINRA's docs as remembered, not checked from the sandbox; a response of the wrong shape fails the run (shows on #/data-health) rather than storing zeros. Check the first live runs.
