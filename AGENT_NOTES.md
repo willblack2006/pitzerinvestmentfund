@@ -12,6 +12,7 @@ Format:
 
 ## 2026-12-01 — Claude (rebuild #59: async db facade)
 - Did: `lib/db/` facade (`const adb = require("../lib/db")`): `adb.one` (row or null), `many`, `run` (`{changes, lastInsertRowid}`), `exec`, `tx(fn)`. Args: object for @named, array for ?. SQLite driver wraps the existing `db.js` connection (named params, `wh.` schema keep working). One transaction at a time; other calls queue behind it; calls made through `adb` inside a `tx` callback join it; nested `tx` rejects. `DB_DRIVER=postgres` is refused until Phase 1. `lib/db/lint.js` + `test/dbLint.test.js` flag a dropped `adb.` promise in lib/ and routes/ (escape: `// adb-ok`).
+- Review (Opus agent) fixes: tx object is closed after commit/rollback/timeout (stray timers can't write); `TX_TIMEOUT_MS` (default 30s) rolls back a stuck tx; arrays with @names are refused; lint also checks `t.` and loops. Rule: inside `adb.tx` await only `adb`/`t` calls (fetch before the tx), or you can deadlock, and sync `db.prepare` writes can land inside it until the port is done.
 - Not done: no existing code is ported (that is Phase 1; the codemod draft is #61). No Postgres driver yet.
 - Gotchas: keep the import name `adb` (the lint looks for it). The `db.transaction(fn)` helper is sync; use `adb.tx` with awaits instead.
 

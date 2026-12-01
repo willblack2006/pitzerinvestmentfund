@@ -64,3 +64,24 @@ test("tx cannot be nested; the driver is sqlite by default; other drivers are re
   process.env.DB_DRIVER = "postgres";
   try { await assert.rejects(adb.one("SELECT 1"), /not implemented/); } finally { delete process.env.DB_DRIVER; }
 });
+
+test("the tx object is closed after the tx ends: a stray timer cannot write or join a later tx", async () => {
+  let stray;
+  await adb.tx(async (t) => { stray = t; });
+  await assert.rejects(stray.run("INSERT INTO adb_t (name) VALUES (?)", ["leak"]), /closed/);
+  await assert.rejects(adb.tx(async (t) => { setTimeout(() => {}, 0); throw new Error("x"); }), /x/);
+  assert.ok(!(await names()).includes("leak"));
+});
+
+test("a tx that runs too long is rolled back and rejected, and the queue keeps moving", async () => {
+  process.env.TX_TIMEOUT_MS = "50";
+  try {
+    await assert.rejects(adb.tx(async (t) => { await t.run("INSERT INTO adb_t (name) VALUES (?)", ["slow"]); await new Promise((r) => setTimeout(r, 200)); }), /timed out/);
+  } finally { delete process.env.TX_TIMEOUT_MS; }
+  assert.ok(!(await names()).includes("slow"));
+  assert.equal((await adb.one("SELECT 1 AS x")).x, 1);
+});
+
+test("an array with @named SQL is refused instead of binding by position", async () => {
+  await assert.rejects(adb.one("SELECT * FROM adb_t WHERE name = @a AND n = @b", ["a", 1]), /object for @named/);
+});

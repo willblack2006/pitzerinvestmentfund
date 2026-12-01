@@ -17,6 +17,19 @@ test("lint flags a dropped adb promise and accepts awaited, returned and arrow u
   assert.deepEqual(findUnawaited(src).map((b) => b.line), [4, 5, 7]);
 });
 
+test("lint also checks the tx object and loops that drop promises", () => {
+  const src = [
+    "await adb.tx(async (t) => {",
+    "  await t.run('x');",
+    "  t.run('y');",
+    "  rows.forEach((r) => adb.run('z', r));",
+    "  await (adb.one('x'));",
+    "  await Promise.all(rows.map((r) => adb.run('z', r))); // adb-ok collected",
+    "});",
+  ].join("\n");
+  assert.deepEqual(findUnawaited(src).map((b) => b.line), [3, 4]);
+});
+
 test("the second adb call inside Promise.all([...]) on one line needs an adb-ok marker", () => {
   assert.equal(findUnawaited("await Promise.all([adb.one('x'), adb.one('y')]); // adb-ok").length, 0);
 });
