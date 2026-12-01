@@ -28,6 +28,7 @@
       "scripts/scan-db-calls.js",
       "scripts/codemod-db-calls.js",
       "scripts/migrate-pg.js",
+      "scripts/gen-pg-names.js",
       "test/codemodDb.test.js",
       "test/tmpdb.js",
       "test/helpers.js",
