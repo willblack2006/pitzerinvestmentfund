@@ -29,3 +29,6 @@ This project is worked on by two separate Claude Code accounts (different `CLAUD
 - **Codex output**: anything Codex generates that isn't a direct code edit (scratch data, one-off exports/analysis) goes in `codex-output/`, not into `data/` or mixed into `lib/`/`routes/`.
 - **Worktrees for concurrent edits**: if two agents need to work at the same literal moment, use a git worktree per account (`git worktree add ../pitzerinvestmentfund-<account> <branch>`) rather than sharing one checkout, then merge back to `main` the same session and delete the worktree/branch. Don't let accounts diverge on long-lived separate branches — everyone should stay close to `main`.
 - Never commit `.env`, `.env.local`, `.env.backup-before-keys`, or anything under `data/` — already gitignored, just don't force-add them.
+
+## Data rebuild build rules (added 2026-12-01)
+The Pitzer data rebuild is built by several agents under `docs/build/RULES.md` (task board = GitHub Issues with lane/claim labels, ownership in `docs/build/ownership.json`, PR handoff template). Read it before starting a rebuild task.

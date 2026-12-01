@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (rebuild Phase 0 groundwork: agent coordination systems)
+- Did: PR 57 (warehouse, collectors, Data health) merged to main. Added `docs/build/RULES.md` (rules every agent follows), `docs/build/ownership.json` + `OWNERSHIP.md` (lane ownership per phase), `scripts/check-ownership.js` (+ `test/ownership.test.js`), `.github/workflows/test.yml` (npm test on every PR/push to main, plus the ownership check using the PR's `lane:A|B|C` label), PR template with a handoff note, build-task issue template. Task board = GitHub Issues, labels `lane:*`, `claimed:*`, `ready`, `wip`, `blocked`, `in-review`.
+- Plan: "PIF Pitzer-only data rebuild: build plan" doc (claude.ai/artifact/EN5aAPuDwfSbwyTXwDAHEk). Next: async `db` facade (lane A) and golden-data runner (lane B) issues.
+- Gotchas: baseline on main is 381 pass / 15 skipped. The Vercel check on PRs is the leftover `.vercel/` setup and always fails; ignore it. Another thread is building the company-name-to-ticker master list; don't duplicate it.
+
 ## 2026-11-25 — Claude (frontend revamp, all parts built; not pushed)
 - Will picked direction C "Instrument" and feature options 1B 2B 3A 4A+4B 5A 6A (mockups: project files `frontend-revamp/`). Work is on branch `claude/project-thread-g8hnm5`, committed locally and **not pushed**: Will asked that nothing is pushed until he says the whole revamp is finished. A patch of each commit is in project files `frontend-revamp/patches/`.
 - `public/css/instrument.css` loads last: tokens (Geist/Geist Mono, neutral greys, ink primary buttons, one blue accent), a fixed 232px sidebar at >=1024px (app.js sets `--topbar-h` to 0 there), bottom tab bar under 720px (`--tabbar-h` lifts the notes button, run pill and holdings sheet), quiet notices, sans segmented controls. Rules follow heydamir/unslop (CC BY 4.0).
