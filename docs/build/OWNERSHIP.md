@@ -11,4 +11,6 @@ A PR may edit: files its lane owns, `always` files, and any file its issue lists
 | B | Claude account 2 | `test/golden/**`, `test/fixtures/**`, golden-data runner |
 | C | Codex | `codex-output/**`; Phase 1 will assign it route and lib port batches |
 
+Until the other agents exist, lane A also does their Phase 0 work: golden runner (`test/golden/**`), call-site scan, and the pure `shapeCompanyFacts` in `lib/sources/sec.js`.
+
 Update `ownership.json` and this table in each phase's contract PR.
