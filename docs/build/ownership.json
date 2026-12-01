@@ -1,0 +1,14 @@
+{
+  "phase": 0,
+  "sharedFiles": [
+    "server.js", "db.js", "lib/scheduler.js", "public/routes.d/index.js",
+    "public/style.css", "package.json", "package-lock.json", "render.yaml",
+    ".github/**", "docs/build/**", "CLAUDE.md", "AGENTS.md", "lib/migrations/**"
+  ],
+  "lanes": {
+    "A": ["lib/db/**", "scripts/check-ownership.js", "test/ownership.test.js", "test/db*.test.js"],
+    "B": ["test/golden/**", "test/fixtures/**", "scripts/golden*.js", "test/golden*.test.js"],
+    "C": ["codex-output/**"]
+  },
+  "always": ["AGENT_NOTES.md"]
+}

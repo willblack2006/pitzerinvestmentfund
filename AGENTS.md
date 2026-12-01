@@ -12,3 +12,6 @@ Read `AGENT_NOTES.md` for the running handoff log. Add an entry before you finis
 
 ## Multi-agent concurrency
 See the "Multi-agent / multi-account" section in `CLAUDE.md` for the worktree convention and current uncommitted-work status.
+
+## Data rebuild
+Follow `docs/build/RULES.md` for any task from the rebuild task board (GitHub Issues labelled `ready`): claim by label, stay in your lane, fill in the PR template's handoff note.
