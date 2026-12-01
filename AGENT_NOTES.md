@@ -14,6 +14,10 @@ Format:
 - Did: `scripts/scan-db-calls.js` (counts sync SQLite calls by shape), `scripts/codemod-db-calls.js` (rewrites db.prepare(...).get/all/run and db.exec to `await adb.one/many/run/exec`; parenthesizes `(await ...).x`; wraps positional args in an array; lists transaction/pragma/kept statements for a human), `test/codemodDb.test.js`, report `codex-output/db-call-scan.md`. Scan: 867 calls in 121 files; 827 convertible automatically.
 - Not done: nothing in the app is ported. The codemod doesn't make functions async or fix callers; that is the real Phase 1 work (see the report).
 - Gotchas: dry-run first (`node scripts/codemod-db-calls.js <file>`), `--write` only on a clean branch; read the "check" lines (a single arg that is already an array).
+## 2026-12-01 — Claude (public-data step 2.2: congress trades into the events timeline)
+- Did: `lib/collectors/congress.js` ("congress-trades", every 6h) turns House Clerk + Senate eFD PTR trades (already fetched/parsed/cached by `lib/sources/houseDisclosures.js` / `senateDisclosures.js`) into `wh.alt_events` kind "congress", tracked names only unless `COLLECT_UNIVERSE=all`. source_id = chamber:DocID-or-report-path:row index (reports never change). amount = bottom of the disclosed range; full range in payload. license "internal" (disclosure law bars commercial use). Test: `test/congressEvents.test.js`.
+- Unfinished: `routes/congressTrades.js` and #/congress still read live 60-day fetches; could read stored rows instead later. Tickers are trusted from the filing, not run through `securityMaster.match()` (they're explicit; matching asset names would flood the review queue).
+- Gotchas: the collector fails only when both chambers fail; one chamber down is logged in the run message.
 
 ## 2026-12-01 — Claude (rebuild #59: async db facade)
 - Did: `lib/db/` facade (`const adb = require("../lib/db")`): `adb.one` (row or null), `many`, `run` (`{changes, lastInsertRowid}`), `exec`, `tx(fn)`. Args: object for @named, array for ?. SQLite driver wraps the existing `db.js` connection (named params, `wh.` schema keep working). One transaction at a time; other calls queue behind it; calls made through `adb` inside a `tx` callback join it; nested `tx` rejects. `DB_DRIVER=postgres` is refused until Phase 1. `lib/db/lint.js` + `test/dbLint.test.js` flag a dropped `adb.` promise in lib/ and routes/ (escape: `// adb-ok`).
@@ -311,3 +315,7 @@ Format:
 - First source: `lib/collectors/secFilings.js` turns EDGAR submissions for tracked symbols (last 2 years) into events: 8-K items mapped to earnings / leadership / deal / material / offering / proxy, plus 10-K/10-Q, offerings, 13D/G, proxies, tender offers. Form 4 is left for step 2.3.
 - API `GET /api/alt-events/:symbol` (public, like the research page), research tab "Events" (`public/views/research/events.js`), agent tool `get_events` (in Ask PIF's filings group).
 - Next: 2.2 congress trades, 2.3 Form 4, 2.4 lobbying, 2.5 contracts write into `altEvents.put()` and map names through `securityMaster.match()`.
+
+## 2026-12-01 — Claude (public-data rebuild step 2.3: Form 4 insider trades)
+- Did: `lib/collectors/form4.js` (collector `sec-form4`, every 2h). For tracked symbols it lists Form 4s from EDGAR submissions (last 180 days), fetches each raw XML once (`wh.form4_seen`), and writes open-market buys (P) and sales (S) to the events timeline as kind `insider` (one event per filing, code and day; amount in $, 10b5-1 flagged). Awards, exercises and tax withholding are parsed but not shown. Capped at 400 fetches per run, newest first.
+- Not done: `lib/insiderSignals.js` still scores from Finnhub; switch it to `altEvents.list({ kinds: ["insider"] })` once a few weeks are stored. Form 4/A amendments and derivative-table trades are ignored.
