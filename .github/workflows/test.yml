@@ -7,6 +7,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: pif, POSTGRES_PASSWORD: pif, POSTGRES_DB: pif_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pif" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_TEST_URL: postgres://pif:pif@localhost:5432/pif_test
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

@@ -58,11 +58,14 @@ test("other requests wait for an open transaction instead of seeing or joining i
   assert.deepEqual(await outside, []);   // saw the state after rollback, never the uncommitted row
 });
 
-test("tx cannot be nested; the driver is sqlite by default; other drivers are refused until Phase 1", async () => {
+test("tx cannot be nested; the driver is sqlite by default; unknown drivers are refused; postgres needs DATABASE_URL", async () => {
   await assert.rejects(adb.tx(async () => adb.tx(async () => {})), /nested/);
   assert.equal(adb.driver, "sqlite");
-  process.env.DB_DRIVER = "postgres";
+  process.env.DB_DRIVER = "mysql";
   try { await assert.rejects(adb.one("SELECT 1"), /not implemented/); } finally { delete process.env.DB_DRIVER; }
+  process.env.DB_DRIVER = "postgres";
+  const saved = [process.env.DATABASE_URL, process.env.PG_URL]; delete process.env.DATABASE_URL; delete process.env.PG_URL;
+  try { await assert.rejects(adb.one("SELECT 1"), /DATABASE_URL/); } finally { delete process.env.DB_DRIVER; if (saved[0]) process.env.DATABASE_URL = saved[0]; if (saved[1]) process.env.PG_URL = saved[1]; }
 });
 
 test("the tx object is closed after the tx ends: a stray timer cannot write or join a later tx", async () => {

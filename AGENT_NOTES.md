@@ -342,3 +342,7 @@ Format:
 ## 2026-12-01 — Claude (public-data rebuild step 2.3: Form 4 insider trades)
 - Did: `lib/collectors/form4.js` (collector `sec-form4`, every 2h). For tracked symbols it lists Form 4s from EDGAR submissions (last 180 days), fetches each raw XML once (`wh.form4_seen`), and writes open-market buys (P) and sales (S) to the events timeline as kind `insider` (one event per filing, code and day; amount in $, 10b5-1 flagged). Awards, exercises and tax withholding are parsed but not shown. Capped at 400 fetches per run, newest first.
 - Not done: `lib/insiderSignals.js` still scores from Finnhub; switch it to `altEvents.list({ kinds: ["insider"] })` once a few weeks are stored. Form 4/A amendments and derivative-table trades are ignored.
+
+## 2026-12-01 — Claude (Phase 1 batch P1-01: Postgres driver)
+- Did: `lib/db/pg.js` (pool max 5, `@name`/`?` to `$n` with a quote/comment-aware tokenizer, int8/numeric to Number, bool to 1/0, `lastInsertRowid` via `RETURNING id` on identity tables, tx on one dedicated client), `lib/db/names.js` + `pgNames.json` (restores camelCase keys; regenerate with `node scripts/gen-pg-names.js` when columns are added), facade now loads drivers lazily, awaits `begin/commit/rollback`, sends PG reads outside a tx straight to the pool, and has `adb.close()`. CI has a Postgres 16 service (`PG_TEST_URL`); `test/db-pg.test.js` skips locally unless that is set.
+- Not done: schemas/migrations (P1-02), nothing uses `DB_DRIVER=postgres` yet.
