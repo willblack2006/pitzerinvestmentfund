@@ -306,3 +306,7 @@ Format:
 - First source: `lib/collectors/secFilings.js` turns EDGAR submissions for tracked symbols (last 2 years) into events: 8-K items mapped to earnings / leadership / deal / material / offering / proxy, plus 10-K/10-Q, offerings, 13D/G, proxies, tender offers. Form 4 is left for step 2.3.
 - API `GET /api/alt-events/:symbol` (public, like the research page), research tab "Events" (`public/views/research/events.js`), agent tool `get_events` (in Ask PIF's filings group).
 - Next: 2.2 congress trades, 2.3 Form 4, 2.4 lobbying, 2.5 contracts write into `altEvents.put()` and map names through `securityMaster.match()`.
+
+## 2026-12-01 — Claude (public-data rebuild step 2.3: Form 4 insider trades)
+- Did: `lib/collectors/form4.js` (collector `sec-form4`, every 2h). For tracked symbols it lists Form 4s from EDGAR submissions (last 180 days), fetches each raw XML once (`wh.form4_seen`), and writes open-market buys (P) and sales (S) to the events timeline as kind `insider` (one event per filing, code and day; amount in $, 10b5-1 flagged). Awards, exercises and tax withholding are parsed but not shown. Capped at 400 fetches per run, newest first.
+- Not done: `lib/insiderSignals.js` still scores from Finnhub; switch it to `altEvents.list({ kinds: ["insider"] })` once a few weeks are stored. Form 4/A amendments and derivative-table trades are ignored.
