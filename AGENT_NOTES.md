@@ -15,6 +15,10 @@ Format:
 - Not done: **no real golden cases yet.** Values must be read off the filings by a person or an agent with SEC access; this sandbox gets HTTP 403 from sec.gov and data.sec.gov. Needed: AAPL, NVDA, GOOGL, META, 2 Pitzer holdings (see README), fixtures saved under `test/fixtures/sec/`.
 - Gotchas: don't put an unverified number in a case; the runner treats every case as verified.
 
+## 2026-12-01 — Claude (rebuild #61: call-site scan and codemod, done by claude-1 because no Codex is set up)
+- Did: `scripts/scan-db-calls.js` (counts sync SQLite calls by shape), `scripts/codemod-db-calls.js` (rewrites db.prepare(...).get/all/run and db.exec to `await adb.one/many/run/exec`; parenthesizes `(await ...).x`; wraps positional args in an array; lists transaction/pragma/kept statements for a human), `test/codemodDb.test.js`, report `codex-output/db-call-scan.md`. Scan: 867 calls in 121 files; 827 convertible automatically.
+- Not done: nothing in the app is ported. The codemod doesn't make functions async or fix callers; that is the real Phase 1 work (see the report).
+- Gotchas: dry-run first (`node scripts/codemod-db-calls.js <file>`), `--write` only on a clean branch; read the "check" lines (a single arg that is already an array).
 ## 2026-12-01 — Claude (public-data step 2.2: congress trades into the events timeline)
 - Did: `lib/collectors/congress.js` ("congress-trades", every 6h) turns House Clerk + Senate eFD PTR trades (already fetched/parsed/cached by `lib/sources/houseDisclosures.js` / `senateDisclosures.js`) into `wh.alt_events` kind "congress", tracked names only unless `COLLECT_UNIVERSE=all`. source_id = chamber:DocID-or-report-path:row index (reports never change). amount = bottom of the disclosed range; full range in payload. license "internal" (disclosure law bars commercial use). Test: `test/congressEvents.test.js`.
 - Unfinished: `routes/congressTrades.js` and #/congress still read live 60-day fetches; could read stored rows instead later. Tickers are trusted from the filing, not run through `securityMaster.match()` (they're explicit; matching asset names would flood the review queue).
