@@ -10,6 +10,10 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-01 — Claude (public-data step 2.5: federal contracts into the events timeline)
+- Did: `lib/collectors/contracts.js` ("usaspending-contracts", every 4h, 60 names/run oldest-checked first via `wh.contracts_checked`) turns USAspending contract transactions (last 90 days, $1M+) for tracked names into kind "contract" events. A recipient that `securityMaster.match()` resolves to a different ticker is dropped (Apple Hospitality under AAPL); unresolved recipients (subsidiaries) are kept. source_id = award id:action date:amount. Test: `test/contractsEvents.test.js`.
+- Not done: DoD daily contract announcements (defense.gov) for timely defense awards; USAspending posts DoD up to 90 days late. Unverified live HTML, so left for a session with network.
+
 ## 2026-12-01 — Claude (public-data step 2.4: lobbying into the events timeline)
 - Did: `lib/collectors/lobbying.js` ("lda-lobbying", every 3h) reads `govData.lobbying(symbol)` (lda.gov, client-name search) for tracked names and writes kind "lobbying" events (source "lda", source_id = filing_uuid). Each filing's client must resolve to the ticker through `securityMaster.match(client, {ticker, queue:false})` (drops look-alikes like Applebee's for AAPL; reviewed aliases win). Amendments skipped (they restate a stored report). event_date = end of the reporting period. `parseLda` now also returns id, periodCode, typeCode. Test: `test/lobbyingEvents.test.js`.
 - Gotchas: lda.gov throttles anonymous callers, so each run checks 40 names, oldest-checked first (`wh.lda_checked`), 8s apart (1s with LDA_API_KEY). `govData.lobbying()` caches 24h and returns at most 25 filings over this year and last.

@@ -21,7 +21,7 @@ function row(e) {
 export async function render(c, { symbol }) {
   const state = { kind: "", before: null, events: [], kinds: {}, counts: {}, done: false };
   c.innerHTML = `<section class="panel span-full" aria-label="Events timeline">
-    <p class="muted small ev-note">From SEC filings (including insiders' open-market buys and sales), members of Congress' reported trades, and federal lobbying reports. Government contracts join this list next.</p>
+    <p class="muted small ev-note">From SEC filings (including insiders' open-market buys and sales), members of Congress' reported trades, federal lobbying reports, and federal contract awards of $1M or more.</p>
     <div class="ev-body">${skeleton("rows", { rows: 6, label: "Loading events" })}</div></section>`;
   const body = c.querySelector(".ev-body");
 
