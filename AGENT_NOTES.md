@@ -346,3 +346,9 @@ Format:
 ## 2026-12-01 — Claude (Phase 1 batch P1-01: Postgres driver)
 - Did: `lib/db/pg.js` (pool max 5, `@name`/`?` to `$n` with a quote/comment-aware tokenizer, int8/numeric to Number, bool to 1/0, `lastInsertRowid` via `RETURNING id` on identity tables, tx on one dedicated client), `lib/db/names.js` + `pgNames.json` (restores camelCase keys; regenerate with `node scripts/gen-pg-names.js` when columns are added), facade now loads drivers lazily, awaits `begin/commit/rollback`, sends PG reads outside a tx straight to the pool, and has `adb.close()`. CI has a Postgres 16 service (`PG_TEST_URL`); `test/db-pg.test.js` skips locally unless that is set.
 - Not done: schemas/migrations (P1-02), nothing uses `DB_DRIVER=postgres` yet.
+
+## 2026-12-02 — Public read-only switch (Claude, PR #77, not merged)
+- `PUBLIC_READ_ONLY=1` (env, off by default) lets signed-out GETs through `requireSignedIn`/`requireAi`/`requireTrader` as a guest (id 0, no rights). Writes, `requireAdmin`, chat/notes/prefs/notifications/my-alerts/activity/auth stay gated (`GUEST_PRIVATE` in middleware/auth.js).
+- OpenAI calls refuse while serving a guest (`guestRequest()` checked in lib/sources/openai.js), so page views can't spend.
+- Frontend: `canView()` in public/shared.js for page-level gates; keep `can()` for buttons. Some write buttons (Create agent, Ask PIF) still show to guests; clicking them gets a sign-in error.
+- Waiting on Will's OK before merge since it changes who can see the live site.
