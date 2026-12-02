@@ -49,6 +49,12 @@ export function can(cap = "member") {
   if (!m) return false;
   return cap === "member" || (cap === "trade" && m.canTrade) || (cap === "ai" && (m.canUseAi || m.isAdmin)) || (cap === "admin" && m.isAdmin);
 }
+// Pages people can read: everything `can` allows, plus, when the server runs in public
+// read-only mode (PUBLIC_READ_ONLY), every read-only page for signed-out visitors. Buttons that
+// change data or start AI runs keep using can().
+export function canView(cap = "member") {
+  return can(cap) || (!session.member && !!session.publicReadOnly);
+}
 export function setSession(next) {
   const before = session.member?.id ?? null;
   session = { ...session, ...next, loaded: true };

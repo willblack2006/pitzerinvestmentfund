@@ -2,7 +2,7 @@
 // it, what it did lately and what it cost, the memory it wrote and its version history. Follow,
 // Run now, Ask, Duplicate; the owner can Edit/Pause, admins can Suspend. Editing, running and
 // forking are WS2's /api/platform/agents endpoints.
-import { esc, api, can, icon, toast, pageHead, lockedHint, skeleton, errorState, emptyState, fmtUSD, currentMember, confirmAction } from "../../shared.js";
+import { esc, api, can, icon, toast, pageHead, lockedHint, skeleton, errorState, emptyState, fmtUSD, currentMember, confirmAction, canView } from "../../shared.js";
 import { mountFeed, ago } from "../../feed/feedUi.js";
 import { watchPresence } from "../../livePresence.js";
 
@@ -112,7 +112,7 @@ function versionsHtml(v) {
 }
 
 export async function mount(container, params = {}) {
-  if (!can("member")) { container.innerHTML = pageHead("Agent") + `<div class="toolbar">${lockedHint("Sign in to see the team's agents.")}</div>`; return; }
+  if (!canView("member")) { container.innerHTML = pageHead("Agent") + `<div class="toolbar">${lockedHint("Sign in to see the team's agents.")}</div>`; return; }
   const slug = String(params.slug || "");
   container.innerHTML = pageHead("Agent") + `<div class="page-pad">${skeleton("text", { rows: 6 })}</div>`;
   let p;
