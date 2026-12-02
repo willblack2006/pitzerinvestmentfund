@@ -108,20 +108,44 @@ function attach(req) {
 
 function optionalMember(req, res, next) { attach(req); next(); }
 
+// ---- Public read-only mode (PUBLIC_READ_ONLY=1) ----
+// Lets signed-out visitors read every page: GET requests that would answer "Sign in" run as a
+// guest with no rights instead. Anything that changes data (POST/PUT/PATCH/DELETE) still needs a
+// real sign-in, admin pages stay admin-only, and no OpenAI call may start while serving a guest
+// (lib/sources/openai.js checks guestRequest()). The fund's chat, personal notes/prefs/alerts,
+// the activity log and the account endpoints stay members-only. Unset the variable to turn it off.
+const { AsyncLocalStorage } = require("async_hooks");
+const guestStore = new AsyncLocalStorage();
+const publicReadOnly = () => /^(1|true|on|yes)$/i.test(String(process.env.PUBLIC_READ_ONLY || "").trim());
+const GUEST = Object.freeze({ id: 0, name: "Guest", email: null, title: "", isAdmin: false, canTrade: false, canUseAi: false, isGuest: true });
+const GUEST_PRIVATE = /^\/(chat|notes|prefs|notifications|my-alerts|activity|auth)(\/|$)/;
+function guestRequest() { return guestStore.getStore() === true; }
+// True (and req.member set to the guest) when this signed-out request may go through as a guest.
+function guestPass(req, res, next) {
+  if (req.member || !publicReadOnly() || !["GET", "HEAD"].includes(req.method) || GUEST_PRIVATE.test(req.path)) return false;
+  req.member = GUEST;
+  res.set("x-pif-guest", "1");
+  guestStore.run(true, next);
+  return true;
+}
+
 function requireSignedIn(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+  if (!attach(req) && guestPass(req, res, next)) return;
+  if (!req.member) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   next();
 }
 
 function requireTrader(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+  if (!attach(req) && guestPass(req, res, next)) return;
+  if (!req.member) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   if (!req.member.canTrade) return res.status(403).json({ error: "Only portfolio managers can change the fund's holdings, trades and cash.", code: "trader_required" });
   next();
 }
 
 const AI_PER_HOUR = () => Math.max(1, parseInt(process.env.AI_RATE_PER_HOUR, 10) || 60);
 function requireAi(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+  if (!attach(req) && guestPass(req, res, next)) return;
+  if (!req.member) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   if (!(req.member.canUseAi || req.member.isAdmin)) return res.status(403).json({ error: "AI features are turned on per member by an admin. Ask an admin for access in Settings.", code: "ai_required" });
   // Anything that starts an AI run (POST) is capped per member per hour, on top of the fund-wide
   // spending cap, so one runaway page or script can't use up everyone's budget.
@@ -154,5 +178,5 @@ function logActivity(req, action, detail = {}) {
 module.exports = {
   EDIT_PASSWORD, SESSION_COOKIE, safeEqual, sha256, hashSecret, verifySecret, hashSecretAsync, verifySecretAsync, readCookie,
   setSessionCookie, clearSessionCookie, createSession, endSession, publicMember,
-  memberFromRequest, optionalMember, requireSignedIn, requireTrader, requireAi, requireAdmin, requireAppHeader, logActivity,
+  memberFromRequest, optionalMember, publicReadOnly, guestRequest, requireSignedIn, requireTrader, requireAi, requireAdmin, requireAppHeader, logActivity,
 };

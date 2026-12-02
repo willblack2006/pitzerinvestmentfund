@@ -2,7 +2,7 @@
 // typical cost and time, and how members rated it. As a page (#/agents/stats/:key): one agent's
 // runs per day, spend against its budget, fire rate against what was expected, feedback reasons,
 // eval results and its recent runs, each linking to its trace.
-import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState } from "../../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, canView } from "../../shared.js";
 import { localTime } from "../../ai.js";
 import { money, dur } from "./trace.js";
 import { miniBars, shortDay } from "./miniBars.js";
@@ -77,7 +77,7 @@ function budgetMeter(m) {
 
 export async function mount(container, params = {}) {
   ensureCss("/css/trace.css");
-  if (!can("ai")) { container.innerHTML = pageHead("Agent stats") + `<div class="toolbar">${lockedHint("Sign in to see agent stats.", "ai")}</div>`; return; }
+  if (!canView("ai")) { container.innerHTML = pageHead("Agent stats") + `<div class="toolbar">${lockedHint("Sign in to see agent stats.", "ai")}</div>`; return; }
   if (!params.key) {
     container.innerHTML = pageHead("Agent stats", "How every agent is doing: runs, success, cost, time and member ratings.") + `<div class="page-pad" id="statsBody"></div>`;
     return (await import("./stats.js")).default.render(container.querySelector("#statsBody"));

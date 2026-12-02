@@ -1,7 +1,7 @@
 // Shared memory (WS5): browse, search, add, edit, retract and pin what the fund's agents and
 // members know, plus the agents' blackboard (handoffs, requests and answers between agents).
 // Mounted as its own page (#/memory, #/memory/:symbol) and as the Agents → Memory tab.
-import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, toast, safeUrl, icon, confirmAction } from "../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, toast, safeUrl, icon, confirmAction, canView } from "../shared.js";
 
 export const title = (p = {}) => (p.symbol ? `${String(p.symbol).toUpperCase()} · Memory` : "Shared memory");
 
@@ -103,7 +103,7 @@ export function dossierSummary(d, { canRefresh = false } = {}) {
 const state = { q: "", symbol: "", kind: "", status: "active", view: "memories" };
 
 export async function render(container, { symbol = "", embedded = false } = {}) {
-  if (!can("member")) {
+  if (!canView("member")) {
     container.innerHTML = `<div class="toolbar">${lockedHint("Sign in to see what the fund's agents know.")}</div>`;
     return;
   }

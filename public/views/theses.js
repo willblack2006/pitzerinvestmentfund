@@ -1,7 +1,7 @@
 // Thesis board (#/theses): every holding's thesis at a glance. Rows are holdings (and any name
 // with pillars), columns are pillars P1..Pn with status chips, then the health score, its
 // six-month sparkline, drift and catalysts. Filters pick out what needs attention.
-import { esc, api, pageHead, errorState, bindRetry, skeleton, emptyState, can, lockedHint } from "../shared.js";
+import { esc, api, pageHead, errorState, bindRetry, skeleton, emptyState, can, lockedHint, canView } from "../shared.js";
 import { statusChip, healthBadge, sparkline, RANK } from "./research/thesisParts.js";
 
 export const title = "Theses";
@@ -75,7 +75,7 @@ function render(c, rows) {
 }
 
 export async function mount(c) {
-  if (!can("member")) {
+  if (!canView("member")) {
     c.innerHTML = `${pageHead("Theses", "Each holding's thesis, checked over time.")}<div class="page-pad">${lockedHint("Sign in to see the thesis board.")}</div>`;
     return;
   }

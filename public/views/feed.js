@@ -1,12 +1,12 @@
 // #/feed: the team feed page (WS7). #/feed/:filter for a saved view (holdings, followed, mine,
 // members, agents, high), #/feed/t/:symbol for one ticker's room, #/feed/item/:id for one thread.
-import { esc, api, can, pageHead, lockedHint, errorState, skeleton } from "../shared.js";
+import { esc, api, can, pageHead, lockedHint, errorState, skeleton, canView } from "../shared.js";
 import { mountFeed, mountRunning, filterBar, itemHtml, FILTERS } from "../feed/feedUi.js";
 
 export const title = (p = {}) => (p.symbol ? `${p.symbol} room` : p.id ? "Feed thread" : "Team feed");
 
 export async function mount(container, params = {}) {
-  if (!can("member")) {
+  if (!canView("member")) {
     container.innerHTML = pageHead("Team feed") + `<div class="toolbar">${lockedHint("Sign in to see what the team and its agents are doing.")}</div>`;
     return;
   }

@@ -1,7 +1,7 @@
 // Run trace (plan WS8): what one agent run did, step by step, with time, tokens and cost.
 // Route #/agents/runs/:id. A waterfall of model turns, tool calls, memory reads and writes,
 // handoffs and child runs; each row opens to show the exact input and a preview of the output.
-import { esc, api, can, pageHead, lockedHint, skeleton, errorState, safeUrl, fmtUSD } from "../../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, errorState, safeUrl, fmtUSD, canView } from "../../shared.js";
 import { bindFeedback, feedbackButtons, localTime } from "../../ai.js";
 import { toolLabel, sourceLabel } from "../../aiFormat.js";
 import { watchRun } from "../../ui/runCard.js";
@@ -131,7 +131,7 @@ async function workflowTitle(w) {
 
 export async function mount(container, params = {}) {
   ensureCss("/css/trace.css");
-  if (!can("ai")) { container.innerHTML = pageHead("Agent run") + `<div class="toolbar">${lockedHint("Sign in to see agent runs.", "ai")}</div>`; return; }
+  if (!canView("ai")) { container.innerHTML = pageHead("Agent run") + `<div class="toolbar">${lockedHint("Sign in to see agent runs.", "ai")}</div>`; return; }
   const id = params.id;
   container.innerHTML = pageHead("Agent run") + `<div class="page-pad">${skeleton("text", { rows: 8 })}</div>`;
   let d;

@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const db = require("../db");
 const {
   EDIT_PASSWORD, safeEqual, sha256, hashSecretAsync, verifySecretAsync, setSessionCookie, clearSessionCookie,
-  createSession, endSession, publicMember, optionalMember, requireSignedIn, requireAdmin, logActivity,
+  createSession, endSession, publicMember, optionalMember, requireSignedIn, requireAdmin, logActivity, publicReadOnly,
 } = require("../middleware/auth");
 const { loginLimiter } = require("../middleware/rateLimit");
 
@@ -17,7 +17,7 @@ const adminCount = () => db.prepare("SELECT COUNT(*) AS c FROM members WHERE isA
 
 // Who am I? Also tells a fresh install that the first admin still needs creating.
 router.get("/auth/session", optionalMember, (req, res) => {
-  res.json({ member: req.member, prefs: req.member ? require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: adminCount() === 0 });
+  res.json({ member: req.member, prefs: req.member ? require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: adminCount() === 0, publicReadOnly: publicReadOnly() });
 });
 
 // One-time bootstrap: create the first admin, proven by the server's EDIT_PASSWORD. Refused

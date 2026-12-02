@@ -1,6 +1,6 @@
 // Research agents: briefs, the approval queue, every run with its cost, and the event feed the
 // rules router saw. Members with AI access only (an admin grants it in Settings).
-import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, tabNav, toast, safeUrl, fmtUSD, icon } from "../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, tabNav, toast, safeUrl, fmtUSD, icon, canView } from "../shared.js";
 import { answerCard, feedbackButtons, bindFeedback, sourceLink, withProgress, aiErrorHtml, suggestionsFor, localTime } from "../ai.js";
 
 export { answerCard, feedbackButtons, bindFeedback, money };
@@ -174,7 +174,7 @@ function splitTab(raw = "") {
 }
 
 export async function mount(container, params = {}) {
-  if (!can("ai")) {
+  if (!canView("ai")) {
     container.innerHTML = pageHead("Agents") + `<div class="toolbar">${lockedHint("Sign in to use the research agents.", "ai")}</div>`;
     return;
   }

@@ -1,10 +1,10 @@
 // Research → Overview: "What our agents know" (WS5). The nightly dossier summary plus the open
 // questions and latest notes from shared memory, with a link to the ticker's full memory.
-import { esc, api, can, icon } from "../../shared.js";
+import { esc, api, can, icon, canView } from "../../shared.js";
 import { dossierSummary, memoryItem } from "../memory.js";
 
 export async function render(el, { symbol }) {
-  if (!can("member")) { el.remove(); return; }
+  if (!canView("member")) { el.remove(); return; }
   let d;
   try { d = await api(`/api/memory/dossier/${encodeURIComponent(symbol)}`); } catch { el.remove(); return; }
   const recent = [...d.decisions, ...d.facts, ...d.observations, ...d.predictions].sort((a, b) => (b.pinned - a.pinned) || String(b.asOf || b.createdAt).localeCompare(String(a.asOf || a.createdAt)));

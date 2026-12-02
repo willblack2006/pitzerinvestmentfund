@@ -1,13 +1,13 @@
 // Pitch page: the investment committee simulation (WS6). Mounted by a guarded import in
 // public/views/pitch.js; adds its own panel under the pitch.
-import { esc, api, can } from "../../shared.js";
+import { esc, api, can, canView } from "../../shared.js";
 import { aiErrorHtml } from "../../ai.js";
 import { followRun, teamRunHtml } from "../teamsShared.js";
 
 let stop = null;
 export async function mount(container, p) {
   stop?.();
-  if (!can("ai") || !p?.id) return;
+  if (!canView("ai") || !p?.id) return;
   const main = container.querySelector(".research-main");
   if (!main) return;
   const sec = document.createElement("section");
