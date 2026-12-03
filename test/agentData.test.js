@@ -9,6 +9,7 @@ const fs = require("node:fs");
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-agentdata-")), "agentdata.db");
 
 const db = require("../db");
+const adb = require("../lib/db");
 const tools = require("../lib/agents/tools");
 const { priceSummary } = require("../lib/agents/dataTools");
 
@@ -24,9 +25,9 @@ function mockApp(routes) {
   };
   return seen;
 }
-test.afterEach(() => { global.fetch = realFetch; });
+test.afterEach(async () => { global.fetch = realFetch; });
 
-test("every tool has a strict-mode schema OpenAI accepts", () => {
+test("every tool has a strict-mode schema OpenAI accepts", async () => {
   const names = Object.keys(tools.TOOLS);
   for (const n of ["get_financials", "get_price_history", "get_options", "get_news", "get_fund_view", "get_transactions", "get_dividends", "get_calendar", "get_signals", "get_market_news", "get_13f_manager"]) assert.ok(names.includes(n), `${n} is registered`);
   const defs = tools.toOpenAITools(names);
@@ -41,7 +42,7 @@ test("every tool has a strict-mode schema OpenAI accepts", () => {
   }
 });
 
-test("Ask PIF's catalog includes the new tools", () => {
+test("Ask PIF's catalog includes the new tools", async () => {
   const { ASK_TOOLS } = require("../lib/agents/workflows/ask");
   const list = typeof ASK_TOOLS === "function" ? ASK_TOOLS() : ASK_TOOLS;
   for (const n of ["get_financials", "get_fund_view", "get_price_history"]) assert.ok(list.includes(n));
@@ -70,7 +71,7 @@ test("get_options keeps the summary and only strikes near the money", async () =
   assert.equal(r.data.callOI, undefined, "the full chain is left out");
 });
 
-test("priceSummary: returns, 52-week range, averages and weekly closes from daily bars", () => {
+test("priceSummary: returns, 52-week range, averages and weekly closes from daily bars", async () => {
   const bars = [];
   const start = Date.UTC(2024, 10, 18);
   for (let i = 0; i < 520; i++) {
@@ -90,12 +91,12 @@ test("priceSummary: returns, 52-week range, averages and weekly closes from dail
 });
 
 test("get_fund_view: thesis, pitches, trades and shared agent output, never a member's private questions", async () => {
-  db.prepare("INSERT INTO research_notes (symbol, author, thesis, targetPrice, thesisStatus) VALUES ('NVDA', 'Ana', 'AI capex lasts', 250, 'on_track')").run();
-  db.prepare("INSERT INTO pitches (symbol, title, author, status, thesis, basePrice) VALUES ('NVDA', 'Long NVDA', 'Ana', 'approved', 'Data center demand', 240)").run();
-  db.prepare("INSERT INTO transactions (date, type, symbol, shares, price, amount) VALUES ('2026-10-01', 'buy', 'NVDA', 10, 180, 1800)").run();
-  const m = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Bo', 'Analyst', '')").run().lastInsertRowid);
-  db.prepare("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES ('filing_flash', 'NVDA', 'done', ?)").run(JSON.stringify({ headline: "CEO change", bottomLine: "Huang resigned." }));
-  db.prepare("INSERT INTO agent_runs (workflow, symbol, status, memberId, output) VALUES ('filing_flash', 'NVDA', 'done', ?, ?)").run(m, JSON.stringify({ headline: "private" }));
+  await adb.run("INSERT INTO research_notes (symbol, author, thesis, targetPrice, thesisStatus) VALUES ('NVDA', 'Ana', 'AI capex lasts', 250, 'on_track')");
+  await adb.run("INSERT INTO pitches (symbol, title, author, status, thesis, basePrice) VALUES ('NVDA', 'Long NVDA', 'Ana', 'approved', 'Data center demand', 240)");
+  await adb.run("INSERT INTO transactions (date, type, symbol, shares, price, amount) VALUES ('2026-10-01', 'buy', 'NVDA', 10, 180, 1800)");
+  const m = Number((await adb.run("INSERT INTO members (name, role, pinHash) VALUES ('Bo', 'Analyst', '')")).lastInsertRowid);
+  await adb.run("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES ('filing_flash', 'NVDA', 'done', ?)", [JSON.stringify({ headline: "CEO change", bottomLine: "Huang resigned." })]);
+  await adb.run("INSERT INTO agent_runs (workflow, symbol, status, memberId, output) VALUES ('filing_flash', 'NVDA', 'done', ?, ?)", [m, JSON.stringify({ headline: "private" })]);
   const r = await tools.callTool("get_fund_view", { symbol: "nvda" });
   assert.equal(r.data.thesis.thesis, "AI capex lasts");
   assert.equal(r.data.thesis.thesisStatus, "on_track");
@@ -123,7 +124,7 @@ test("web search: built-in tool, billed per search, cited pages logged as run so
   global.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return new Response(JSON.stringify(replies.shift()), { status: 200 }); };
   const r = await runs.run({ workflow: "test_web" }, (ctx) => ctx.agent({ system: "s", user: "u", tools: ["get_holdings", "web_search"] }));
   assert.deepEqual(sent[0].tools.map((t) => t.type), ["function", "web_search"]);
-  const run = runs.getRun(r.runId);
+  const run = await runs.getRun(r.runId);
   const web = run.steps.find((s) => s.kind === "tool" && s.name === "web_search");
   assert.equal(web.source_url, "https://news.example/mu");
   assert.equal(Math.round(run.costUsd * 1e4) / 1e4, Math.round((1000 * 2 + 100 * 10) / 1e6 * 1e4 + 100) / 1e4, "tokens plus $0.01 for the search");

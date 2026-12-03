@@ -23,14 +23,14 @@ const member = (name = "Plat") => Number(db.prepare("INSERT INTO members (name, 
 
 // ---- schema ----
 
-test("schema: every platform table exists and agent_runs has the new columns", () => {
+test("schema: every platform table exists and agent_runs has the new columns", async () => {
   const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
   for (const t of ["agents", "agent_versions", "agent_follows", "feed_items", "feed_comments", "feed_reactions", "agent_memory", "agent_messages", "thesis_pillars", "thesis_checks", "thesis_versions", "scenario_marks"]) assert.ok(tables.has(t), t);
   const cols = db.prepare("PRAGMA table_info(agent_runs)").all().map((c) => c.name);
   for (const c of ["agentId", "parentRunId", "trigger", "triggeredBy", "shared", "summary"]) assert.ok(cols.includes(c), c);
 });
 
-test("schema: built-in agents seeded once per workflow, and loading again is idempotent", () => {
+test("schema: built-in agents seeded once per workflow, and loading again is idempotent", async () => {
   const rows = db.prepare("SELECT * FROM agents WHERE kind = 'builtin'").all();
   assert.equal(rows.length, BUILTINS.length);
   assert.equal(rows.find((r) => r.workflow === "filing_flash").slug, "filing-flash");
@@ -38,7 +38,7 @@ test("schema: built-in agents seeded once per workflow, and loading again is ide
   assert.equal(db.prepare("SELECT COUNT(*) c FROM agents WHERE kind = 'builtin'").get().c, BUILTINS.length);
 });
 
-test("schema: back-fill gives old runs the agent of their workflow", () => {
+test("schema: back-fill gives old runs the agent of their workflow", async () => {
   const id = Number(db.prepare("INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done')").run().lastInsertRowid);
   db.prepare("UPDATE agent_runs SET agentId = NULL WHERE id = ?").run(id);
   require("../lib/schema/platform")(db, { addColumn: () => {} });
@@ -46,7 +46,7 @@ test("schema: back-fill gives old runs the agent of their workflow", () => {
   assert.equal(r.workflow, "macro_brief");
 });
 
-test("schema: CHECK constraints reject bad values", () => {
+test("schema: CHECK constraints reject bad values", async () => {
   assert.throws(() => db.prepare("INSERT INTO agents (slug, name, kind) VALUES ('x', 'X', 'robot')").run());
   assert.throws(() => db.prepare("INSERT INTO agent_memory (scope, kind, text) VALUES ('planet', 'fact', 't')").run());
   assert.throws(() => db.prepare("INSERT INTO thesis_pillars (symbol, text, status) VALUES ('A', 't', 'fine')").run());
@@ -54,7 +54,7 @@ test("schema: CHECK constraints reject bad values", () => {
 
 // ---- market calendar ----
 
-test("calendar: NYSE holidays, observed dates and trading days", () => {
+test("calendar: NYSE holidays, observed dates and trading days", async () => {
   const h26 = marketHolidays(2026);
   for (const d of ["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"]) assert.ok(h26.has(d), d);
   assert.equal(h26.size, 10);
@@ -68,24 +68,24 @@ test("calendar: NYSE holidays, observed dates and trading days", () => {
 
 // ---- cron ----
 
-test("cron: weekday 08:30 New York from a Friday evening is Monday 08:30 EST", () => {
+test("cron: weekday 08:30 New York from a Friday evening is Monday 08:30 EST", async () => {
   const next = cron.nextRun("30 8 * * 1-5", "America/New_York", new Date("2026-11-20T23:00:00Z"));
   assert.equal(iso(next), "2026-11-23T13:30:00.000Z");
 });
 
-test("cron: same minute is not repeated; steps, lists and Sunday as 7", () => {
+test("cron: same minute is not repeated; steps, lists and Sunday as 7", async () => {
   assert.equal(iso(cron.nextRun("*/15 * * * *", "UTC", new Date("2026-11-19T12:15:00Z"))), "2026-11-19T12:30:00.000Z");
   assert.equal(iso(cron.nextRun("0 9,17 * * *", "UTC", new Date("2026-11-19T10:00:00Z"))), "2026-11-19T17:00:00.000Z");
   assert.equal(iso(cron.nextRun("0 6 * * 7", "UTC", new Date("2026-11-19T10:00:00Z"))), "2026-11-22T06:00:00.000Z");
   assert.equal(iso(cron.nextRun("0 0 1 * *", "UTC", new Date("2026-11-19T10:00:00Z"))), "2026-12-01T00:00:00.000Z");
 });
 
-test("cron: day-of-month and day-of-week both set means either", () => {
+test("cron: day-of-month and day-of-week both set means either", async () => {
   // the 1st, or any Monday: from Wed Nov 18 the next is Mon Nov 23
   assert.equal(iso(cron.nextRun("0 12 1 * 1", "UTC", new Date("2026-11-18T00:00:00Z"))), "2026-11-23T12:00:00.000Z");
 });
 
-test("cron: DST spring-forward gap runs after the jump, fall-back runs once", () => {
+test("cron: DST spring-forward gap runs after the jump, fall-back runs once", async () => {
   // 2027-03-14: 02:00 EST jumps to 03:00 EDT. 02:30 doesn't exist -> 03:30 EDT = 07:30Z.
   assert.equal(iso(cron.nextRun("30 2 * * *", "America/New_York", new Date("2027-03-14T05:00:00Z"))), "2027-03-14T07:30:00.000Z");
   // 2026-11-01: 01:30 happens twice (EDT 05:30Z, then EST 06:30Z); run at the first only.
@@ -96,7 +96,7 @@ test("cron: DST spring-forward gap runs after the jump, fall-back runs once", ()
   assert.equal(iso(cron.nextRun("0 9 * * *", "America/New_York", new Date("2026-07-01T00:00:00Z"))), "2026-07-01T13:00:00.000Z");
 });
 
-test("cron: presets skip weekends and market holidays", () => {
+test("cron: presets skip weekends and market holidays", async () => {
   // Wed Nov 25 after 08:30 -> Thu Nov 26 is Thanksgiving -> Fri Nov 27 08:30 EST.
   assert.equal(iso(cron.nextRun("premarket", undefined, new Date("2026-11-25T15:00:00Z"))), "2026-11-27T13:30:00.000Z");
   // Plain cron ignores holidays unless asked.
@@ -105,7 +105,7 @@ test("cron: presets skip weekends and market holidays", () => {
   assert.equal(iso(cron.nextRun("weekly_fri", undefined, new Date("2026-11-19T12:00:00Z"))), "2026-11-20T22:00:00.000Z");
 });
 
-test("cron: bad expressions throw", () => {
+test("cron: bad expressions throw", async () => {
   assert.throws(() => cron.nextRun("61 * * * *"));
   assert.throws(() => cron.nextRun("* * *"));
   assert.throws(() => cron.nextRun("nonsense_preset"));
@@ -198,32 +198,32 @@ test("feed: post stores, publishes SSE to members, lists newest first with filte
 
 // ---- memory ----
 
-test("memory: remember/recall by symbol, agent, member and fund; supersede and retract", () => {
+test("memory: remember/recall by symbol, agent, member and fund; supersede and retract", async () => {
   // WS5 semantics (lib/agents/memory.js): an agent's fact waits for approval ('proposed'); recall
   // ranks by query overlap instead of filtering (fuller cases in test/memory.test.js).
   const m = member("Mem");
   const agentId = db.prepare("SELECT id FROM agents WHERE workflow = 'thesis_check'").get().id;
-  const proposed = memory.remember({ scope: "symbol", scopeKey: "nvda", kind: "fact", text: "Data center is 88% of revenue", sourceUrl: "https://sec.gov/x", agentId });
+  const proposed = await memory.remember({ scope: "symbol", scopeKey: "nvda", kind: "fact", text: "Data center is 88% of revenue", sourceUrl: "https://sec.gov/x", agentId });
   assert.equal(db.prepare("SELECT status FROM agent_memory WHERE id = ?").get(proposed).status, "proposed");
   db.prepare("UPDATE agent_memory SET status = 'active' WHERE id = ?").run(proposed);
   const f = proposed;
-  memory.remember({ scope: "symbol", scopeKey: "MU", kind: "fact", text: "Other company", memberId: m });
-  memory.remember({ scope: "fund", kind: "decision", text: "Max 10% per position", memberId: m });
-  memory.remember({ scope: "member", scopeKey: m, kind: "preference", text: "Likes short briefs", memberId: m });
-  memory.remember({ scope: "symbol", scopeKey: "NVDA", kind: "observation", text: "old", expiresAt: "2000-01-01T00:00:00Z" });
-  const got = memory.recall({ symbol: "NVDA" });
+  await memory.remember({ scope: "symbol", scopeKey: "MU", kind: "fact", text: "Other company", memberId: m });
+  await memory.remember({ scope: "fund", kind: "decision", text: "Max 10% per position", memberId: m });
+  await memory.remember({ scope: "member", scopeKey: m, kind: "preference", text: "Likes short briefs", memberId: m });
+  await memory.remember({ scope: "symbol", scopeKey: "NVDA", kind: "observation", text: "old", expiresAt: "2000-01-01T00:00:00Z" });
+  const got = await memory.recall({ symbol: "NVDA" });
   assert.deepEqual(got.map((r) => r.text).sort(), ["Data center is 88% of revenue", "Max 10% per position"]);
   assert.equal(got.find((r) => r.id === f).by.name, "Thesis check");
-  assert.equal(memory.recall({ symbol: "NVDA", memberId: m }).length, 3);
-  assert.equal(memory.recall({ symbol: "NVDA", kinds: ["fact"] }).length, 1);
-  assert.equal(memory.recall({ symbol: "NVDA", query: "data center" })[0].id, f, "query overlap ranks first");
-  const f2 = memory.supersede(f, { text: "Data center is 90% of revenue" });
+  assert.equal((await memory.recall({ symbol: "NVDA", memberId: m })).length, 3);
+  assert.equal((await memory.recall({ symbol: "NVDA", kinds: ["fact"] })).length, 1);
+  assert.equal((await memory.recall({ symbol: "NVDA", query: "data center" }))[0].id, f, "query overlap ranks first");
+  const f2 = await memory.supersede(f, { text: "Data center is 90% of revenue" });
   assert.equal(db.prepare("SELECT status FROM agent_memory WHERE id = ?").get(f).status, "superseded");
-  assert.equal(memory.dossier("nvda").facts[0].id, f2);
-  assert.equal(memory.retract(f2, m), true);
-  assert.equal(memory.dossier("NVDA").facts.length, 0);
-  assert.throws(() => memory.remember({ scope: "symbol", kind: "fact", text: "no key" }), /ticker/);
-  assert.throws(() => memory.remember({ scope: "fund", kind: "gossip", text: "x" }));
+  assert.equal((await memory.dossier("nvda")).facts[0].id, f2);
+  assert.equal(await memory.retract(f2, m), true);
+  assert.equal((await memory.dossier("NVDA")).facts.length, 0);
+  await assert.rejects(() => memory.remember({ scope: "symbol", kind: "fact", text: "no key" }), /ticker/);
+  await assert.rejects(() => memory.remember({ scope: "fund", kind: "gossip", text: "x" }));
 });
 
 // ---- runs plumbing ----
@@ -235,8 +235,8 @@ test("runs: platform fields recorded, agent resolved from workflow, feed post an
   const parent = Number(db.prepare("INSERT INTO agent_runs (workflow) VALUES ('macro_brief')").run().lastInsertRowid);
   const out = await runs.run({ workflow: "macro_brief", symbol: "SPY", parentRunId: parent, trigger: "handoff" }, async (ctx) => {
     assert.ok(ctx.agentId);
-    ctx.remember({ scope: "symbol", scopeKey: "SPY", kind: "observation", text: "Curve steepened" });
-    assert.equal(ctx.recall({ kinds: ["observation"] })[0].text, "Curve steepened");
+    await ctx.remember({ scope: "symbol", scopeKey: "SPY", kind: "observation", text: "Curve steepened" });
+    assert.equal((await ctx.recall({ kinds: ["observation"] }))[0].text, "Curve steepened");
     return { title: "Macro brief: curve", summary: "Rates fell." };
   });
   const r = db.prepare("SELECT r.*, a.workflow AS aw FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?").get(out.runId);
@@ -278,7 +278,7 @@ test("server: auto-mounted routers are reachable under /api", async () => {
   } finally { srv.close(); }
 });
 
-test("front end: registries exist and are append-only lists", () => {
+test("front end: registries exist and are append-only lists", async () => {
   const pub = path.join(__dirname, "..", "public");
   assert.match(fs.readFileSync(path.join(pub, "routes.d", "index.js"), "utf8"), /export const ROUTE_FILES = \[/);
   assert.match(fs.readFileSync(path.join(pub, "views", "agents", "index.js"), "utf8"), /export const TAB_FILES = \[/);
