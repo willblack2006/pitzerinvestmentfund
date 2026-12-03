@@ -1,5 +1,5 @@
 node_modules
-data/
+/data/
 .env
 .claude/scheduled_tasks.lock
 .vercel
