@@ -60,6 +60,7 @@ function render(container, s) {
     <div class="trace-tiles">
       <div class="trace-tile"><span class="muted small">Collectors</span><strong>${s.collectors.length}</strong><span class="muted small">${bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "all on schedule"}</span></div>
       ${s.database ? `<div class="trace-tile"><span class="muted small">Database</span><strong>${s.database.driver === "postgres" ? "Postgres" : "SQLite"}</strong><span class="muted small">${s.database.driver === "postgres" ? `${s.database.migrations} migrations, ${mb(s.database.bytes)}` : "the file on the disk"}</span></div>` : ""}
+      ${s.checks ? `<div class="trace-tile"><span class="muted small">Nightly data checks</span><strong>${s.checks.ok ? "passing" : `${s.checks.failures} failing`}</strong><span class="muted small">${esc(s.checks.results.filter((r) => r.status === "fail" || r.status === "error" || r.status === "warn").map((r) => r.name).slice(0, 3).join("; ") || `${s.checks.results.length} checks, last ${String(s.checks.ranAt).slice(0, 16)}`)}</span></div>` : ""}
       <div class="trace-tile"><span class="muted small">Warehouse size</span><strong>${mb(s.warehouse.bytes)}</strong><span class="muted small">separate from member data</span></div>
       <div class="trace-tile"><span class="muted small">Stored data points</span><strong>${num(s.warehouse.seriesRows)}</strong><span class="muted small">across every series</span></div>
     </div>

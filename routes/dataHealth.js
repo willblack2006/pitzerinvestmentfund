@@ -18,7 +18,11 @@ router.get("/admin/data-health", requireAdmin, async (req, res) => {
     database.migrations = Number((await adb.one("SELECT COUNT(*) AS n FROM public.schema_migrations")).n);
     database.bytes = Number((await adb.one("SELECT pg_database_size(current_database()) AS b")).b);
   }
-  res.json({ ...out, database });
+  res.json({ ...out, database, checks: await require("../lib/data/validate").latest() });
+});
+
+router.post("/admin/data-checks/run", requireAdmin, async (req, res) => {
+  res.json(await require("../lib/data/validate").validate());
 });
 
 const runningByHand = new Set();
