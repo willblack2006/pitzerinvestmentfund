@@ -113,6 +113,7 @@ app.use("/api", positionsRouter);
 app.use("/api", researchRouter);
 app.use("/api", macroRouter);
 app.use("/api", screenerRouter);
+app.use("/api", require("./routes/dataScreen"));
 app.use("/api", insidersRouter);
 app.use("/api", shortPressureRouter);
 app.use("/api", estimateRevisionsRouter);

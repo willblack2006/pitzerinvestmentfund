@@ -13,6 +13,7 @@ const PAGES = [
   ["Alerts", "#/alerts", "needs attention"],
   ["Research", "#/research", "ticker lookup"],
   ["Ideas: Discovery", "#/screener", "screener"],
+  ["Screener: all stocks", "#/screen", "screen"],
   ["Ideas: Watchlist", "#/watchlist", "lists"],
   ["Ideas: Pitches", "#/pitches", "votes"],
   ["Ideas: Track record", "#/track-record", ""],
