@@ -1,7 +1,6 @@
 const express = require("express");
 const adb = require("../lib/db");
 const { sqlNow } = require("../lib/db/time");
-const db = require("../db"); // only for pitchReview.seedTripwires(db, p) until P1-13 ports lib/pitchReview.js
 const { requireSignedIn, optionalMember } = require("../middleware/auth");
 const { getSettings } = require("../lib/settings");
 const { latestPrices } = require("../lib/prices");
@@ -56,7 +55,7 @@ async function tally(pitchId) {
   `, [pitchId]);
   const t = { yes: 0, no: 0, abstain: 0 };
   votes.forEach((v) => t[v.vote]++);
-  const s = getSettings();
+  const s = await getSettings();
   const decisive = t.yes + t.no;
   const yesPct = decisive ? (t.yes / decisive) * 100 : 0;
   const quorumMet = votes.length >= s.voteQuorum;
@@ -172,7 +171,7 @@ router.post("/pitches/:id/status", requireSignedIn, async (req, res) => {
   } else if (action === "executed" && p.status === "approved") {
     status = "executed";
     await adb.run("UPDATE pitches SET status='executed', updatedAt=? WHERE id=?", [now, p.id]);
-    pitchReview.seedTripwires(db, p);
+    await pitchReview.seedTripwires(p);
   } else if (action === "withdraw" && ["draft", "voting"].includes(p.status)) {
     status = "withdrawn";
     await adb.run("UPDATE pitches SET status='withdrawn', decidedAt=?, updatedAt=? WHERE id=?", [now, now, p.id]);
@@ -192,11 +191,11 @@ router.post("/pitches/:id/status", requireSignedIn, async (req, res) => {
     const agents = require("../lib/agents");
     await agents.recordEvent({ dedupeKey: `pitch:${p.id}:voting:${new Date().toISOString().slice(0, 16)}`, symbol: p.symbol, type: "PITCH_SUBMITTED", title: `Pitch #${p.id} ${p.symbol} opened for a vote`, payload: { pitchId: p.id } });
     agents.kick();
-    notify("all", { type: "pitchVoting", title: `Vote open: ${pitchLabel(p)}`, body: `Pitched by ${p.author}.`, link }, { except: await authorIdOf(p) });
+    await notify("all", { type: "pitchVoting", title: `Vote open: ${pitchLabel(p)}`, body: `Pitched by ${p.author}.`, link }, { except: await authorIdOf(p) });
   } else if (["approved", "rejected", "executed"].includes(status)) {
     const voters = (await adb.many("SELECT memberId FROM votes WHERE pitchId = ?", [p.id])).map((v) => v.memberId);
     const what = status === "executed" ? "was carried out in the real fund" : `was ${status}`;
-    notify([await authorIdOf(p), ...voters].filter((id) => id != null), { type: "pitchResult", title: `${pitchLabel(p)} ${what}`, body: status === "executed" ? "" : `${(await tally(p.id)).counts.yes} yes, ${(await tally(p.id)).counts.no} no.${action === "close" && req.body?.note ? ` ${String(req.body.note).trim().slice(0, 200)}` : ""}`, link }, { except: req.member.id });
+    await notify([await authorIdOf(p), ...voters].filter((id) => id != null), { type: "pitchResult", title: `${pitchLabel(p)} ${what}`, body: status === "executed" ? "" : `${(await tally(p.id)).counts.yes} yes, ${(await tally(p.id)).counts.no} no.${action === "close" && req.body?.note ? ` ${String(req.body.note).trim().slice(0, 200)}` : ""}`, link }, { except: req.member.id });
   }
   res.json({ ...await adb.one("SELECT * FROM pitches WHERE id = ?", [p.id]), tally: await viewTally(p.id, status, req.member) });
 });

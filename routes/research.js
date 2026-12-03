@@ -216,7 +216,7 @@ router.get("/research/:symbol", async (req, res) => {
     peers: settledValue(peers) || [],
     thesis: note || null,
     aiEnabled: ai.configured(),
-    redFlags: overviewFlags(symbol, settledValue(quickFilings) || []),
+    redFlags: await overviewFlags(symbol, settledValue(quickFilings) || []),
     errors: {
       chart: errOf(chart), quoteSummary: errOf(quoteSummary), peers: errOf(peers), financials: errOf(facts), news: errOf(news),
     },
@@ -268,8 +268,8 @@ async function redFlagsFor(symbol) {
 
 // The Overview badge: the full scan if one is cached, else the cheap item-code scan (which
 // can only see restatements, auditor changes and late filings without reading anything).
-function overviewFlags(symbol, quickFilings) {
-  const full = getCached(`red_flags_v2_${symbol}`);
+async function overviewFlags(symbol, quickFilings) {
+  const full = await getCached(`red_flags_v2_${symbol}`);
   if (full) return { ...full.status, full: true };
   const since = flagsSince();
   const flags = scanRedFlags(quickFilings.filter((f) => f.filingDate >= since));
@@ -455,7 +455,7 @@ router.get("/research/:symbol/comps", async (req, res) => {
 router.get("/research/:symbol/risk", async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   let benchmark;
-  try { benchmark = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
+  try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   // The asset/benchmark charts don't depend on the sector lookup, so kick them off in
   // parallel with it instead of waiting for it to finish first (that serial round trip was
   // pure added latency on every Risk tab load).
@@ -492,7 +492,7 @@ router.get("/research/:symbol/filings", async (req, res) => {
     const filings = await sec.getRecentFilings(symbol);
     res.json({
       aiEnabled: ai.configured(),
-      filings: filings.slice(0, 12).map((f) => ({ ...f, summary: ai.cachedSummary(f.accession) })),
+      filings: await Promise.all(filings.slice(0, 12).map(async (f) => ({ ...f, summary: await ai.cachedSummary(f.accession) }))),
     });
   } catch (e) {
     res.json({ aiEnabled: ai.configured(), filings: [], error: e.message });

@@ -27,7 +27,7 @@ router.get("/backtest", async (req, res) => {
   const costBps = Math.min(200, Math.max(0, Number(req.query.costBps) || 20));
 
   let bench;
-  try { bench = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
+  try { bench = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];

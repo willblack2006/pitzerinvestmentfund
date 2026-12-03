@@ -7,6 +7,7 @@
 //   isAdmin    → members, fund settings, paper seasons
 // EDIT_PASSWORD only unlocks creating the very first admin account (see routes/auth.js).
 const crypto = require("crypto");
+const adb = require("../lib/db");
 
 const EDIT_PASSWORD = process.env.EDIT_PASSWORD || "pitzerfund";
 if (!process.env.EDIT_PASSWORD) {
@@ -66,62 +67,60 @@ function clearSessionCookie(res) {
 }
 
 // New session for a member: returns the raw token (only its hash is stored).
-function createSession(memberId) {
-  const db = require("../db");
+async function createSession(memberId) {
   const token = crypto.randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
-  db.prepare("INSERT INTO member_sessions (token, memberId, expiresAt, lastUsedAt) VALUES (?, ?, ?, ?)").run(sha256(token), memberId, expires, new Date().toISOString());
+  await adb.run("INSERT INTO member_sessions (token, memberId, expiresAt, lastUsedAt) VALUES (?, ?, ?, ?)", [sha256(token), memberId, expires, new Date().toISOString()]);
   return token;
 }
 
-function endSession(req) {
+async function endSession(req) {
   const token = readCookie(req, SESSION_COOKIE);
-  if (token) require("../db").prepare("DELETE FROM member_sessions WHERE token = ?").run(sha256(token));
+  if (token) await adb.run("DELETE FROM member_sessions WHERE token = ?", [sha256(token)]);
 }
 
 const publicMember = (m) => (m ? { id: m.id, name: m.name, email: m.email || null, title: m.role || "", isAdmin: !!m.isAdmin, canTrade: !!m.canTrade, canUseAi: !!(m.canUseAi || m.isAdmin) } : null);
 
 // The signed-in member for this request (or null). Sessions slide: each use (at most once a
 // minute) pushes expiry out another 30 days.
-function memberFromRequest(req) {
+async function memberFromRequest(req) {
   if (req._member !== undefined) return req._member;
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) return (req._member = null);
-  const db = require("../db");
-  const row = db.prepare(`
+  const row = await adb.one(`
     SELECT m.*, s.token AS sessionHash, s.expiresAt, s.lastUsedAt FROM member_sessions s JOIN members m ON m.id = s.memberId
     WHERE s.token = ? AND m.active = 1
-  `).get(sha256(token));
+  `, [sha256(token)]);
   if (!row || (row.expiresAt && row.expiresAt < new Date().toISOString())) return (req._member = null);
   if (!row.lastUsedAt || Date.now() - Date.parse(row.lastUsedAt) > 60e3) {
     const now = new Date().toISOString();
-    db.prepare("UPDATE member_sessions SET lastUsedAt = ?, expiresAt = ? WHERE token = ?").run(now, new Date(Date.now() + SESSION_DAYS * 864e5).toISOString(), row.sessionHash);
-    db.prepare("UPDATE members SET lastSeenAt = ? WHERE id = ?").run(now, row.id);
+    await adb.run("UPDATE member_sessions SET lastUsedAt = ?, expiresAt = ? WHERE token = ?", [now, new Date(Date.now() + SESSION_DAYS * 864e5).toISOString(), row.sessionHash]);
+    await adb.run("UPDATE members SET lastSeenAt = ? WHERE id = ?", [now, row.id]);
   }
   return (req._member = publicMember(row));
 }
 
-function attach(req) {
-  req.member = memberFromRequest(req);
+async function attach(req) {
+  req.member = await memberFromRequest(req);
   return req.member;
 }
 
-function optionalMember(req, res, next) { attach(req); next(); }
+async function optionalMember(req, res, next) { await attach(req); next(); }
 
-function requireSignedIn(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+async function requireSignedIn(req, res, next) {
+  if (!(await attach(req))) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   next();
 }
 
-function requireTrader(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+async function requireTrader(req, res, next) {
+  if (!(await attach(req))) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   if (!req.member.canTrade) return res.status(403).json({ error: "Only portfolio managers can change the fund's holdings, trades and cash.", code: "trader_required" });
   next();
 }
 
 const AI_PER_HOUR = () => Math.max(1, parseInt(process.env.AI_RATE_PER_HOUR, 10) || 60);
-function requireAi(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+async function requireAi(req, res, next) {
+  if (!(await attach(req))) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   if (!(req.member.canUseAi || req.member.isAdmin)) return res.status(403).json({ error: "AI features are turned on per member by an admin. Ask an admin for access in Settings.", code: "ai_required" });
   // Anything that starts an AI run (POST) is capped per member per hour, on top of the fund-wide
   // spending cap, so one runaway page or script can't use up everyone's budget.
@@ -131,8 +130,8 @@ function requireAi(req, res, next) {
   next();
 }
 
-function requireAdmin(req, res, next) {
-  if (!attach(req)) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
+async function requireAdmin(req, res, next) {
+  if (!(await attach(req))) return res.status(401).json({ error: "Sign in to do this.", code: "signin_required" });
   if (!req.member.isAdmin) return res.status(403).json({ error: "Only admins can do this.", code: "admin_required" });
   next();
 }
@@ -145,10 +144,9 @@ function requireAppHeader(req, res, next) {
 }
 
 // Record who changed what (real-fund changes, member administration).
-function logActivity(req, action, detail = {}) {
-  const db = require("../db");
-  db.prepare("INSERT INTO activity_log (memberId, memberName, action, detail) VALUES (?, ?, ?, ?)")
-    .run(req.member?.id ?? null, req.member?.name || "", action, JSON.stringify(detail));
+async function logActivity(req, action, detail = {}) {
+  await adb.run("INSERT INTO activity_log (memberId, memberName, action, detail) VALUES (?, ?, ?, ?)",
+    [req.member?.id ?? null, req.member?.name || "", action, JSON.stringify(detail)]);
 }
 
 module.exports = {

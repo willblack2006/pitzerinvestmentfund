@@ -104,7 +104,7 @@ function seed() {
   return { id: Number(m.lastInsertRowid), name: "Ada" };
 }
 let member;
-test.before(() => { member = seed(); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
+test.before(async () => { member = seed(); await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
 
 test("pillars: create, validate, member override beats rules until released", async () => {
   await assert.rejects(store.createPillar({ symbol: "NVDA", text: "short" }), /8\+ characters/);

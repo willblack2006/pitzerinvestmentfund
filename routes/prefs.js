@@ -4,12 +4,12 @@ const { getPrefs, setPrefs } = require("../lib/prefs");
 
 const router = express.Router();
 
-router.get("/prefs", requireSignedIn, (req, res) => res.json(getPrefs(req.member.id)));
+router.get("/prefs", requireSignedIn, async (req, res) => res.json(await getPrefs(req.member.id)));
 
 // Merge: only the keys sent change; null clears a key back to the default.
-router.put("/prefs", requireSignedIn, (req, res) => {
+router.put("/prefs", requireSignedIn, async (req, res) => {
   try {
-    res.json(setPrefs(req.member.id, req.body || {}));
+    res.json(await setPrefs(req.member.id, req.body || {}));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }

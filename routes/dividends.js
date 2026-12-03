@@ -27,7 +27,7 @@ router.post("/dividends/received", requireTrader, async (req, res) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date || "") ? req.body.date : undefined;
   try {
     const tx = await dividends.markReceived({ symbol, exDate, amount, date, createdBy: req.member.name });
-    fundChanged(req, "dividend.received", { symbol, exDate, amount: tx.amount });
+    await fundChanged(req, "dividend.received", { symbol, exDate, amount: tx.amount });
     res.status(201).json(tx);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -40,7 +40,7 @@ router.post("/dividends/skip", requireTrader, async (req, res) => {
   if (!symbol || !exDate) return res.status(400).json({ error: "Pass symbol and exDate (YYYY-MM-DD)." });
   try {
     await dividends.setSkipped({ symbol, exDate, skipped: req.body.skipped !== false });
-    fundChanged(req, req.body.skipped !== false ? "dividend.notOwed" : "dividend.owedAgain", { symbol, exDate });
+    await fundChanged(req, req.body.skipped !== false ? "dividend.notOwed" : "dividend.owedAgain", { symbol, exDate });
     res.status(204).end();
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });

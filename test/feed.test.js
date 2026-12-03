@@ -82,6 +82,7 @@ test("comments: @member notifies, @agent runs and replies in the thread", async 
   const runner = async (hit) => { calls.push(hit); return { runId: null, text: `Answer from ${hit.agent?.slug || "pif"}` }; };
   const r = comments.add(ana, item, "@Ben what do you think? @nvda-watch is this priced in? @pif too", { runner });
   assert.deepEqual(r.comment.mentions.members, [ben.id]);
+  await new Promise((res) => setTimeout(res, 30)); // the mention notification is sent without waiting
   assert.deepEqual(r.agentRuns.map((a) => a.slug), ["nvda-watch", "pif"]);
   const inbox = db.prepare("SELECT * FROM notifications WHERE memberId = ? AND type = 'mention'").all(ben.id);
   assert.equal(inbox.length, 1);
@@ -147,8 +148,8 @@ test("share an Ask run: posts once, teammates can read it and ask a follow-up", 
   assert.equal(query.get(ben, s.itemId), null);
 });
 
-test("follow notifications honour the level and fold bursts", () => {
-  follows.notifyNew(); // first pass only sets the watermark
+test("follow notifications honour the level and fold bursts", async () => {
+  await follows.notifyNew(); // first pass only sets the watermark
   follows.follow(ben, teamAgent, "inbox");
   follows.follow(admin, teamAgent, "all");
   follows.follow(viv, teamAgent, "off");
@@ -156,26 +157,26 @@ test("follow notifications honour the level and fold bursts", () => {
   feed.post({ kind: "agent_brief", actorType: "agent", agentId: teamAgent, symbol: "NVDA", title: "routine" });
   feed.post({ kind: "agent_alert", actorType: "agent", agentId: teamAgent, symbol: "NVDA", title: "Thesis weakened", importance: "high" });
   feed.post({ kind: "agent_brief", actorType: "agent", agentId: privAgent, title: "private" });
-  follows.notifyNew();
+  await follows.notifyNew();
   const n = (m) => db.prepare("SELECT title FROM notifications WHERE memberId = ? AND type = 'agentFollowed'").all(m.id).map((r) => r.title);
   assert.deepEqual(n(ben), ["NVDA watch: Thesis weakened"], "inbox level: only the important one");
   assert.deepEqual(n(admin), ["NVDA watch posted 2 times"], "all level: one folded notification");
   assert.deepEqual(n(viv), []);
-  assert.equal(follows.notifyNew(), 0, "nothing new, nothing sent");
+  assert.equal(await follows.notifyNew(), 0, "nothing new, nothing sent");
   assert.throws(() => follows.follow(ben, teamAgent, "loud"), /Notify level/);
 });
 
-test("evening digest for followed agents: weekdays after 22:00 UTC, once a day", () => {
+test("evening digest for followed agents: weekdays after 22:00 UTC, once a day", async () => {
   db.prepare("DELETE FROM notifications").run();
   db.prepare("INSERT OR REPLACE INTO feed_cursors (name, lastId) VALUES ('follow_digest', 0)").run();
   const fri = new Date("2026-11-20T23:00:00Z");
-  assert.equal(follows.maybeSendDigest({ now: new Date("2026-11-20T12:00:00Z") }), null);
-  const r = follows.maybeSendDigest({ now: fri });
+  assert.equal(await follows.maybeSendDigest({ now: new Date("2026-11-20T12:00:00Z") }), null);
+  const r = await follows.maybeSendDigest({ now: fri });
   assert.ok(r.sent >= 1);
   const ben1 = db.prepare("SELECT title, body FROM notifications WHERE memberId = ? AND type = 'agentFollowed'").get(ben.id);
   assert.match(ben1.title, /Agents you follow/);
   assert.match(ben1.body, /routine/);
-  assert.equal(follows.maybeSendDigest({ now: fri }), null, "only once a day");
+  assert.equal(await follows.maybeSendDigest({ now: fri }), null, "only once a day");
 });
 
 test("activity hooks post member actions to the feed", () => {

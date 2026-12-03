@@ -18,7 +18,7 @@ const adminCount = async () => (await adb.one("SELECT COUNT(*) AS c FROM members
 
 // Who am I? Also tells a fresh install that the first admin still needs creating.
 router.get("/auth/session", optionalMember, async (req, res) => {
-  res.json({ member: req.member, prefs: req.member ? require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: (await adminCount()) === 0 });
+  res.json({ member: req.member, prefs: req.member ? await require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: (await adminCount()) === 0 });
 });
 
 // One-time bootstrap: create the first admin, proven by the server's EDIT_PASSWORD. Refused
@@ -64,7 +64,7 @@ router.post("/auth/setup", loginLimiter("setup"), async (req, res) => {
     return res.status(500).json({ error: `Couldn't create the account: ${err.message}` });
   }
   try {
-    setSessionCookie(res, createSession(Number(id)));
+    setSessionCookie(res, await createSession(Number(id)));
   } catch (err) {
     console.error("[auth] first-admin session failed:", err.message);
     return res.status(500).json({ error: `Your admin account was created, but signing you in failed (${err.message}). Try Sign in.` });
@@ -81,12 +81,12 @@ router.post("/auth/login", loginLimiter("login", (req) => normEmail(req.body?.em
     return res.status(401).json({ error: "Wrong email or password." });
   }
   req.loginSucceeded();
-  setSessionCookie(res, createSession(m.id));
+  setSessionCookie(res, await createSession(m.id));
   res.json({ member: publicMember(m) });
 });
 
-router.post("/auth/logout", (req, res) => {
-  endSession(req);
+router.post("/auth/logout", async (req, res) => {
+  await endSession(req);
   clearSessionCookie(res);
   res.status(204).end();
 });
@@ -109,7 +109,7 @@ router.post("/auth/password", requireSignedIn, loginLimiter("password", (req) =>
   await adb.run("UPDATE members SET passwordHash = ? WHERE id = ?", [await hashSecretAsync(req.body.newPassword), m.id]);
   // Changing a password signs out every other device.
   await adb.run("DELETE FROM member_sessions WHERE memberId = ?", [m.id]);
-  setSessionCookie(res, createSession(m.id));
+  setSessionCookie(res, await createSession(m.id));
   res.status(204).end();
 });
 
@@ -149,7 +149,7 @@ router.post("/auth/invite/:token", loginLimiter("invite"), async (req, res) => {
   await adb.run("UPDATE members SET passwordHash = ? WHERE id = ?", [pwHash, found.m.id]);
   await adb.run("UPDATE invites SET usedAt = ? WHERE tokenHash = ?", [sqlNow(), found.inv.tokenHash]);
   await adb.run("DELETE FROM member_sessions WHERE memberId = ?", [found.m.id]); // a reset signs out old devices
-  setSessionCookie(res, createSession(found.m.id));
+  setSessionCookie(res, await createSession(found.m.id));
   res.json({ member: publicMember(found.m) });
 });
 
@@ -167,13 +167,13 @@ router.post("/auth/join-link", requireAdmin, async (req, res) => {
   await adb.run("UPDATE join_links SET revokedAt = ? WHERE revokedAt IS NULL", [sqlNow()]);
   const token = crypto.randomBytes(18).toString("base64url");
   await adb.run("INSERT INTO join_links (token, createdBy, expiresAt) VALUES (?, ?, ?)", [token, req.member.id, new Date(Date.now() + days * 864e5).toISOString()]);
-  logActivity(req, "joinLink.create", { days });
+  await logActivity(req, "joinLink.create", { days });
   res.status(201).json({ link: joinView(await liveJoinLink()) });
 });
 
 router.delete("/auth/join-link", requireAdmin, async (req, res) => {
   await adb.run("UPDATE join_links SET revokedAt = ? WHERE revokedAt IS NULL", [sqlNow()]);
-  logActivity(req, "joinLink.revoke", {});
+  await logActivity(req, "joinLink.revoke", {});
   res.status(204).end();
 });
 
@@ -216,10 +216,10 @@ router.post("/auth/join/:token", loginLimiter("join"), async (req, res) => {
   }
   await adb.run("UPDATE join_links SET uses = uses + 1 WHERE token = ?", [link.token]);
   const m = await adb.one("SELECT * FROM members WHERE id = ?", [id]);
-  logActivity({ member: m }, "member.join", { id, name: cleanName });
+  await logActivity({ member: m }, "member.join", { id, name: cleanName });
   const admins = (await adb.many("SELECT id FROM members WHERE isAdmin = 1 AND active = 1")).map((a) => a.id);
-  require("../lib/notify").notify(admins, { type: "memberJoined", title: `${cleanName} joined with the sign-up link`, body: "They start as an Analyst. Change their title or access in Settings.", link: "#/settings" });
-  setSessionCookie(res, createSession(id));
+  await require("../lib/notify").notify(admins, { type: "memberJoined", title: `${cleanName} joined with the sign-up link`, body: "They start as an Analyst. Change their title or access in Settings.", link: "#/settings" });
+  setSessionCookie(res, await createSession(id));
   res.status(201).json({ member: publicMember(m) });
 });
 

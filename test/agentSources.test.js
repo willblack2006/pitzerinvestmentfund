@@ -29,10 +29,10 @@ function mock(r) {
 test.afterEach(() => { global.fetch = realFetch; delete process.env.FMP_API_KEY; delete process.env.FRED_API_KEY; });
 
 // The SEC ticker directory every company lookup starts from.
-setCached("sec_company_directory", [{ ticker: "MU", cik: "0000723125", name: "MICRON TECHNOLOGY INC" }, { ticker: "LLY", cik: "0000059478", name: "ELI LILLY & Co" }], 3600, "test");
+test.before(async () => { await setCached("sec_company_directory", [{ ticker: "MU", cik: "0000723125", name: "MICRON TECHNOLOGY INC" }, { ticker: "LLY", cik: "0000059478", name: "ELI LILLY & Co" }], 3600, "test"); });
 
 test("earnings call: free route reads the press release exhibit of the latest Item 2.02 8-K", async () => {
-  setCached("sec_filings_all_MU", [
+  await setCached("sec_filings_all_MU", [
     { form: "8-K", filingDate: "2026-10-01", items: "5.02", accession: "a1", url: "https://www.sec.gov/Archives/edgar/data/723125/0001/a.htm" },
     { form: "8-K", filingDate: "2026-09-24", reportDate: "2026-08-28", items: "2.02,9.01", accession: "a2", url: "https://www.sec.gov/Archives/edgar/data/723125/0002/mu-8k.htm" },
   ], 3600, "test");

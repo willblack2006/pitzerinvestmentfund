@@ -20,8 +20,8 @@ const router = express.Router();
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function readBenchmark(req, res) {
-  try { return benchmarkFor(req); } catch (e) { res.status(400).json({ error: e.message }); return null; }
+async function readBenchmark(req, res) {
+  try { return await benchmarkFor(req); } catch (e) { res.status(400).json({ error: e.message }); return null; }
 }
 
 // Things that happened to the fund, for markers on the value chart. Every source is optional
@@ -76,7 +76,7 @@ async function gather(benchmark) {
 }
 
 router.get("/cockpit", async (req, res) => {
-  const benchmark = readBenchmark(req, res);
+  const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const g = await gather(benchmark);
   const { positions, hist, prices, bench, alloc, cash } = g;
@@ -156,7 +156,7 @@ router.get("/cockpit", async (req, res) => {
 
 // Contribution waterfall for any range: ?period=1m or ?from=YYYY-MM-DD[&to=YYYY-MM-DD].
 router.get("/cockpit/contribution", async (req, res) => {
-  const benchmark = readBenchmark(req, res);
+  const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const period = A.PERIOD_KEYS.includes(req.query.period) ? req.query.period : null;
   const from = period || (DATE.test(req.query.from || "") ? req.query.from : null);
@@ -193,7 +193,7 @@ router.get("/cockpit/contribution", async (req, res) => {
 // Exposures: sector vs benchmark, market-cap buckets, factor tilts (lazy: quote summaries are
 // slower, so the cockpit loads this after the first paint).
 router.get("/cockpit/exposures", async (req, res) => {
-  const benchmark = readBenchmark(req, res);
+  const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const alloc = await portfolio.allocation(benchmark).catch(() => null);
   if (!alloc) return res.status(502).json({ error: "Allocation is unavailable right now." });
@@ -221,7 +221,7 @@ router.get("/cockpit/exposures", async (req, res) => {
 // Rolling 3/6/12-month return, beta and Sharpe; drawdown; daily return distribution;
 // benchmark-relative cumulative return. On today's holdings over two years.
 router.get("/cockpit/performance", async (req, res) => {
-  const benchmark = readBenchmark(req, res);
+  const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const s = await getSettings();
   const positions = await adb.many("SELECT symbol, shares FROM positions");
@@ -246,7 +246,7 @@ router.get("/cockpit/performance", async (req, res) => {
 // Brinson attribution by sector for a period: allocation vs selection. Benchmark sector
 // returns come from the SPDR sector ETFs (a proxy; the page says so).
 router.get("/cockpit/attribution", async (req, res) => {
-  const benchmark = readBenchmark(req, res);
+  const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const period = A.PERIOD_KEYS.includes(req.query.period) ? req.query.period : "3m";
   const s = await getSettings();

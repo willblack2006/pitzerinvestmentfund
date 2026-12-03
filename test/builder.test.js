@@ -109,7 +109,7 @@ test("draft: model intent is clamped to known events, tools and metrics", () => 
 
 test("draft: uses the cheap model with a strict schema, falls back to keywords on failure", async () => {
   const draft = require("../lib/agents/draft");
-  require("../lib/settings").setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
+  await require("../lib/settings").setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
   const realFetch = global.fetch;
   let req = null, fail = false;
   global.fetch = async (url, opts) => {
