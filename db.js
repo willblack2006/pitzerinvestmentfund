@@ -34,7 +34,12 @@ function toPositional(sql) {
 const isPlainObject = (v) => v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Buffer);
 
 const rawPrepare = db.prepare.bind(db);
+const SQL_LOG = process.env.DB_SQL_LOG;   // dialect corpus: scripts/sql-corpus.js reads what tests run
 db.prepare = (sql) => {
+  if (SQL_LOG) {
+    const frame = (new Error().stack.split("\n").slice(2).find((l) => !/\/(db\.js|lib\/db\/)/.test(l) && !/node:internal/.test(l)) || "").match(/\(?([^()\s]+):\d+:\d+\)?$/);
+    try { require("fs").appendFileSync(SQL_LOG, JSON.stringify({ sql, file: frame ? path.relative(__dirname, frame[1]) : "?" }) + "\n"); } catch { /* logging only */ }
+  }
   const { text, names } = toPositional(sql);
   const stmt = rawPrepare(text);
   const bind = (args) => {
