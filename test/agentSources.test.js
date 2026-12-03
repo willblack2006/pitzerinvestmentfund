@@ -8,7 +8,7 @@ const fs = require("node:fs");
 
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-agenta-")), "agenta.db");
 
-const db = require("../db");
+const adb = require("../lib/db");
 const tools = require("../lib/agents/tools");
 const { setCached } = require("../lib/cache");
 
@@ -66,13 +66,13 @@ test("earnings call: with FMP_API_KEY the newest transcript comes first, and the
 });
 
 test("my notes: the asking member's notes and club-shared notes, never another member's private notes", async () => {
-  const me = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Me', 'Analyst', '')").run().lastInsertRowid);
-  const other = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Other', 'Analyst', '')").run().lastInsertRowid);
-  const add = db.prepare("INSERT INTO notes (memberId, symbol, body, visibility) VALUES (?, ?, ?, ?)");
-  add.run(me, "MU", "my private MU note", "private");
-  add.run(other, "MU", "other's private note", "private");
-  add.run(other, "MU", "other's shared note", "club");
-  add.run(me, "NVDA", "NVDA thoughts 50%_off", "private");
+  const me = (await adb.one("INSERT INTO members (name, role, pinHash) VALUES ('Me', 'Analyst', '') RETURNING id")).id;
+  const other = (await adb.one("INSERT INTO members (name, role, pinHash) VALUES ('Other', 'Analyst', '') RETURNING id")).id;
+  const add = (m, sym, body, vis) => adb.run("INSERT INTO notes (memberId, symbol, body, visibility) VALUES (?, ?, ?, ?)", [m, sym, body, vis]);
+  await add(me, "MU", "my private MU note", "private");
+  await add(other, "MU", "other's private note", "private");
+  await add(other, "MU", "other's shared note", "club");
+  await add(me, "NVDA", "NVDA thoughts 50%_off", "private");
   const r = await tools.callTool("get_my_notes", { symbol: "MU", query: "" }, { memberId: me });
   assert.deepEqual(r.data.notes.map((n) => n.body).sort(), ["my private MU note", "other's shared note"]);
   assert.equal(r.data.notes.find((n) => n.mine).author, "you");
@@ -83,8 +83,8 @@ test("my notes: the asking member's notes and club-shared notes, never another m
 
 test("my notes: a run passes its member to tools", async () => {
   const runs = require("../lib/agents/runs");
-  const id = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Asker2', 'Analyst', '')").run().lastInsertRowid);
-  db.prepare("INSERT INTO notes (memberId, symbol, body) VALUES (?, 'AMD', 'amd note')").run(id);
+  const id = (await adb.one("INSERT INTO members (name, role, pinHash) VALUES ('Asker2', 'Analyst', '') RETURNING id")).id;
+  await adb.run("INSERT INTO notes (memberId, symbol, body) VALUES (?, 'AMD', 'amd note')", [id]);
   const out = await runs.run({ workflow: "t", memberId: id }, (ctx) => ctx.tool("get_my_notes", { symbol: "AMD", query: "" }));
   assert.equal(out.output.data.notes[0].body, "amd note");
 });

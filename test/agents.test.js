@@ -358,6 +358,7 @@ test("data check: SEC vs Yahoo mismatches over 15% are listed with a likely caus
   const s = require("../lib/agents/workflows/scheduled");
   const sec = require("../lib/sources/sec"), yahoo = require("../lib/sources/yahoo");
   const orig = [sec.getCompanyFacts, yahoo.getQuoteSummary];
+  await adb.run("INSERT INTO positions (symbol, shares, marketValue) VALUES ('NVDA', 10, 100) ON CONFLICT (symbol) DO NOTHING");
   const top = (await adb.one("SELECT symbol FROM positions ORDER BY marketValue DESC")).symbol;
   sec.getCompanyFacts = async (sym) => sym === top ? { longTermDebt: [{ end: "2026-09-30", val: 1000 }], shortTermDebt: [{ end: "2026-09-30", val: 0 }], cash: [{ val: 500 }], sharesOutstanding: [{ val: 100 }] } : null;
   yahoo.getQuoteSummary = async () => ({ financialData: { totalDebt: { raw: 1600 }, totalCash: { raw: 520 } }, defaultKeyStatistics: { sharesOutstanding: { raw: 100 } } });
@@ -372,8 +373,9 @@ test("data check: SEC vs Yahoo mismatches over 15% are listed with a likely caus
 test("thesis check: a flash on a holding with a thesis queues a check; the status changes only on approval", async () => {
   const s = require("../lib/agents/workflows/scheduled");
   const proposals = require("../lib/agents/proposals");
+  await adb.run("INSERT INTO positions (symbol, shares, marketValue) VALUES ('NVDA', 10, 100) ON CONFLICT (symbol) DO NOTHING"); // SQLite seeds positions, Postgres does not
   const sym = (await adb.one("SELECT symbol FROM positions LIMIT 1")).symbol;
-  await adb.run("INSERT OR REPLACE INTO research_notes (symbol, thesis) VALUES (?, 'Margins expand as the new fab ramps.')", [sym]);
+  await adb.run("INSERT INTO research_notes (symbol, thesis) VALUES (?, 'Margins expand as the new fab ramps.') ON CONFLICT (symbol) DO UPDATE SET thesis = excluded.thesis", [sym]);
   const brief = { headline: "Fab delayed a year", bottomLine: "The new fab is delayed to 2028.", points: [{ text: "Fab delayed", quote: "The fab is now expected in 2028.", verified: true }] };
   const briefRunId = Number((await adb.run("INSERT INTO agent_runs (workflow, status, output) VALUES ('filing_flash', 'done', ?)", [JSON.stringify(brief)])).lastInsertRowid);
   replies.push(msg(JSON.stringify({ status: "weakened", reason: "The ramp the thesis needs is a year later.", evidence: "The fab is now expected in 2028." })));

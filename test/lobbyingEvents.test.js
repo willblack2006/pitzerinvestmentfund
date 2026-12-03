@@ -38,7 +38,7 @@ test("collect keeps only filings whose client resolves to the ticker, oldest-che
   const r1 = await lobbying.collect({ symbols: ["MU", "AAPL"], fetchFilings, match, perRun: 1, pauseMs: 0 });
   assert.deepStrictEqual(asked, ["AAPL"]);
   assert.equal(r1.rows, 1);
-  await adb.run("UPDATE wh.lda_checked SET checked_at = '2026-01-01' WHERE ticker = 'AAPL'");
+  await adb.run("UPDATE lda_checked SET checked_at = '2026-01-01' WHERE ticker = 'AAPL'");
   await lobbying.collect({ symbols: ["MU", "AAPL"], fetchFilings, match, perRun: 1, pauseMs: 0 });
   assert.deepStrictEqual(asked, ["AAPL", "MU"]);
   const evs = await altEvents.list({ ticker: "AAPL", kinds: ["lobbying"] });

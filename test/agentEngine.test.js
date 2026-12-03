@@ -334,8 +334,9 @@ test("dry run replays a price-move trigger and conditions over stored closes wit
 test("API: templates, validate, create, run, version, fork, follow, permissions", async () => {
   global.fetch = realFetch;
   const { startServer } = require("./helpers");
-  const s = await startServer();
+  const s = await startServer({ shareDb: true });
   try {
+    await s.dbRun("INSERT INTO positions (symbol, shares, marketValue) VALUES ('NVDA', 10, 100) ON CONFLICT (symbol) DO NOTHING"); // SQLite seeds positions, Postgres does not
     const t = await s.api("/api/platform/agents/templates", { auth: true });
     assert.equal(t.status, 200);
     assert.equal(t.body.templates.length, 12);

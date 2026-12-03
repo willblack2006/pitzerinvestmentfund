@@ -15,8 +15,10 @@ const finraSv = require("../lib/collectors/finraShortVolume");
 
 test("warehouse: a separate file next to pif.db, attached as wh", async () => {
   await warehouse.attach();
-  assert.equal(warehouse.path, path.join(dir, "warehouse.db"));
-  assert.ok((await adb.many("PRAGMA database_list")).some((r) => r.name === "wh"));
+  if (adb.driver !== "postgres") { // on Postgres the warehouse is the facts schema, not an attached file
+    assert.equal(warehouse.path, path.join(dir, "warehouse.db"));
+    assert.ok((await adb.many("PRAGMA database_list")).some((r) => r.name === "wh"));
+  }
   await warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 2 }, { source: "t", entity: "X", metric: "m", date: "2026-01-01", value: 1 }]);
   await warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 3 }]); // upsert
   assert.deepStrictEqual(await warehouse.getSeries({ source: "t", entity: "X", metric: "m" }), [{ date: "2026-01-01", value: 1 }, { date: "2026-01-02", value: 3 }]);

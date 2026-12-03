@@ -9,7 +9,7 @@ const fs = require("node:fs");
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-desk-")), "desk.db");
 process.env.OPENAI_API_KEY = "test-key";
 
-const db = require("../db");
+const adb = require("../lib/db");
 const prices = require("../lib/prices");
 const portfolio = require("../lib/portfolio");
 prices.latestPrices = async (syms) => Object.fromEntries(syms.map((s) => [s, { price: 50 }]));
@@ -73,7 +73,7 @@ test("what-if rejects bad trades before any AI spend", async () => {
 
 test("what-if agent: simulated figures back the answer; it is billed to the member and tagged", async () => {
   stubAllocation();
-  const m = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Desk', 'Analyst', '')").run().lastInsertRowid);
+  const m = (await adb.one("INSERT INTO members (name, role, pinHash) VALUES ('Desk', 'Analyst', '') RETURNING id")).id;
   replies.push(call("get_research_overview", { symbol: "AMD" }), answer("Buying AMD takes tech from 30% to 45% of the fund.", [{ text: "Simulated weights", source_url: "#/agents/desk", quote: "" }]));
   const r = await runs.run({ workflow: "what_if", memberId: m }, (ctx) => desk.whatIf({ trades: [{ symbol: "AMD", action: "buy", pct: 15 }] }, ctx));
   assert.equal(r.output.kind, "what_if");
@@ -81,7 +81,7 @@ test("what-if agent: simulated figures back the answer; it is billed to the memb
   assert.equal(r.output.simulation.after.cashPct, 35);
   assert.deepEqual(r.output.unbackedNumbers, [], "30% and 45% come from the simulation");
   assert.match(requests[0].input[1].content, /Simulated result/);
-  assert.equal(db.prepare("SELECT memberId FROM agent_runs WHERE id = ?").get(r.runId).memberId, m);
+  assert.equal((await adb.one("SELECT memberId FROM agent_runs WHERE id = ?", [r.runId])).memberId, m);
   assert.equal(requests[0].tools.some((t) => t.name === "get_fund_policy"), true);
 });
 
