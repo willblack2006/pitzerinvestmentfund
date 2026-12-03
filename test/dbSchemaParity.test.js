@@ -22,7 +22,7 @@ test("Postgres schema matches the SQLite schema", { skip: !url && "set PG_TEST_U
   const pool = new Pool({ connectionString: u.toString(), max: 2 });
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`); await admin.end(); });
 
-  assert.deepStrictEqual(await migrate(pool), [1, 2, 3, 4, 5, 6].slice(0, listMigrations().length));
+  assert.deepStrictEqual(await migrate(pool), listMigrations().map((m) => m.version));
   assert.deepStrictEqual(await migrate(pool), [], "second run applies nothing");
 
   // SQLite side, in a child process so db.js opens a temp file
