@@ -15,6 +15,7 @@ async function prepareAll(url, corpus) {
     const c = await pool.connect();
     try {
       for (const [i, { file, sql }] of corpus.entries()) {
+        if (/sqlite_master|pragma_table_info/i.test(sql)) continue;   // the SQLite branch of lib/db/introspect.js
         let text;
         try { text = translate(sql).text; } catch (e) { failures.push({ file, sql, error: e.message }); continue; }
         try { await c.query(`PREPARE s${i} AS ${text}`); await c.query(`DEALLOCATE s${i}`); }

@@ -88,3 +88,11 @@ test("a tx that runs too long is rolled back and rejected, and the queue keeps m
 test("an array with @named SQL is refused instead of binding by position", async () => {
   await assert.rejects(adb.one("SELECT * FROM adb_t WHERE name = @a AND n = @b", ["a", 1]), /object for @named/);
 });
+
+test("a statement that threw (UNIQUE) does not poison later calls with the same SQL", async () => {
+  await adb.exec("CREATE TABLE IF NOT EXISTS adb_u (name TEXT UNIQUE)");
+  await adb.run("INSERT INTO adb_u (name) VALUES (?)", ["a"]);
+  await assert.rejects(adb.run("INSERT INTO adb_u (name) VALUES (?)", ["a"]), /UNIQUE/);
+  await adb.run("INSERT INTO adb_u (name) VALUES (?)", ["b"]);
+  assert.equal((await adb.many("SELECT name FROM adb_u ORDER BY name")).length, 2);
+});
