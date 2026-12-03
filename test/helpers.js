@@ -9,7 +9,7 @@ const PASSWORD = "test-edit-password";       // the server's EDIT_PASSWORD (firs
 const ADMIN_PASSWORD = "test-admin-password";
 
 // `dir` reuses an existing database folder (to restart against the same data).
-async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")) } = {}) {
+async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {} } = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
@@ -20,6 +20,7 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
       EDIT_PASSWORD: PASSWORD,
       DISABLE_SCHEDULER: "true",
       AUTO_REFRESH_PRICES: "false",
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -81,4 +82,19 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
   };
 }
 
-module.exports = { startServer, PASSWORD, ADMIN_PASSWORD };
+// On Postgres (the suite runner sets PG_SUITE_TEMPLATE), a clone of the migrated template to run a server
+// against an empty database. Returns { url, drop } or null on SQLite.
+async function freshPgDatabase() {
+  if (process.env.DB_DRIVER !== "postgres" || !process.env.PG_SUITE_TEMPLATE) return null;
+  const pg = require("pg");
+  const u = new URL(process.env.DATABASE_URL);
+  const name = `pif_t_fresh_${process.pid}_${Math.floor(Math.random() * 1e6)}`;
+  const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  admin.on("error", () => {});
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${process.env.PG_SUITE_TEMPLATE}`);
+  u.pathname = `/${name}`;
+  return { url: u.toString(), drop: async () => { await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(() => {}); await admin.end(); }, client: () => new pg.Client({ connectionString: u.toString() }) };
+}
+
+module.exports = { freshPgDatabase, startServer, PASSWORD, ADMIN_PASSWORD };

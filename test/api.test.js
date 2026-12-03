@@ -2,7 +2,7 @@
 // external market data (where a route fetches prices, offline failures must degrade, not crash).
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { startServer, PASSWORD, ADMIN_PASSWORD } = require("./helpers");
+const { startServer, freshPgDatabase, PASSWORD, ADMIN_PASSWORD } = require("./helpers");
 
 let s;
 test.before(async () => { s = await startServer(); });
@@ -51,7 +51,7 @@ test("unknown API route returns 404", async () => {
 test("positions: seeded, writes require auth, validation", async () => {
   const list = await s.api("/api/positions");
   assert.equal(list.status, 200);
-  assert.ok(list.body.length >= 30, "seed data present");
+  if (process.env.DB_DRIVER !== "postgres") assert.ok(list.body.length >= 30, "seed data present"); // only SQLite seeds positions
 
   assert.equal((await s.api("/api/positions", { method: "POST", body: { symbol: "TST", shares: 1 } })).status, 401);
   assert.equal((await s.api("/api/positions", { method: "POST", auth: true, body: { symbol: "TST", shares: 0 } })).status, 400);
@@ -688,13 +688,21 @@ test("server log has no unexpected errors (after the newest features)", () => {
 
 test("first-admin setup takes over an old PIN-era member with the same name", async () => {
   // Boot once so the schema exists, then add the kind of row the old PIN system left behind.
-  const first = await startServer();
+  const pgDb = await freshPgDatabase(); // Postgres: an empty database of its own (the shared one already has an admin)
+  const env = pgDb ? { DATABASE_URL: pgDb.url } : {};
+  const first = await startServer({ env });
   await first.stop({ keep: true });
-  const Database = require("libsql");
-  const raw = new Database(first.dbPath);
-  raw.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Old Member', 'analyst', 'salt:hash')").run();
-  raw.close();
-  const t = await startServer({ dir: first.dir });
+  if (pgDb) {
+    const c = pgDb.client(); await c.connect();
+    await c.query("INSERT INTO app.members (name, role, pinHash) VALUES ('Old Member', 'analyst', 'salt:hash')");
+    await c.end();
+  } else {
+    const Database = require("libsql");
+    const raw = new Database(first.dbPath);
+    raw.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Old Member', 'analyst', 'salt:hash')").run();
+    raw.close();
+  }
+  const t = await startServer({ dir: first.dir, env });
   try {
     const r = await t.api("/api/auth/setup", { method: "POST", body: { setupPassword: PASSWORD, name: "Old Member", email: "old@test.edu", password: ADMIN_PASSWORD } });
     assert.equal(r.status, 201, r.text);
@@ -702,7 +710,7 @@ test("first-admin setup takes over an old PIN-era member with the same name", as
     assert.ok(r.cookie, "signed in");
     const again = await t.api("/api/auth/setup", { method: "POST", body: { setupPassword: PASSWORD, name: "Someone", email: "x@test.edu", password: ADMIN_PASSWORD } });
     assert.equal(again.status, 409);
-  } finally { await t.stop(); }
+  } finally { await t.stop(); await pgDb?.drop(); }
 });
 
 test("admins can delete a test or duplicate account so the person can sign up again", async () => {
