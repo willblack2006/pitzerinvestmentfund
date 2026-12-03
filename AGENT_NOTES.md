@@ -368,3 +368,7 @@ Format:
 ## 2026-12-03 — Claude (Phase 2 start: provider layer, Finviz screener)
 - Did: `lib/data/license.js` (`tag`, `canExpose`), `lib/data/finviz.js` (rate-limited CSV export client, header-driven parsing, filter builder), `lib/data/screen.js` (Finviz when `FINVIZ_API_TOKEN` is set, else last snapshot; unfiltered pulls saved to `screen_snapshot`, cache schema, migration 0008 + `lib/schema/screen.js`), `routes/dataScreen.js` (`/api/data/screen`, `/api/data/status`), page `#/screen`.
 - **Unverified until Will adds the key:** Finviz's real endpoint, auth parameter and column names (their API docs are behind the Elite login). Defaults assume the classic export (`https://elite.finviz.com/export.ashx?v=152&f=...&auth=TOKEN`); override with `FINVIZ_EXPORT_URL` / `FINVIZ_AUTH_PARAM`, and the header map in `lib/data/finviz.js` `COLUMNS`. Tests use `test/fixtures/finviz-screen.csv`.
+
+## 2026-12-03 — Claude (Phase 1 batch P1-12: fund modules on adb)
+- Did: thirteenFLive, portfolio (transactions via `adb.tx`), paperSeason, dividends, today, signals on `adb`. News editions are kept 90 days now (was 12). `.gitignore` had `data/` which also hid `lib/data/`; it is `/data/` now.
+- Gotchas: `lib/settings.js` getSettings/setSettings and `notify()` are still sync (P1-13) and are awaited at call sites already.

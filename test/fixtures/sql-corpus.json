@@ -932,6 +932,14 @@
   "sql": "SELECT metric, value FROM alt_series a WHERE source = ? AND entity = ?\n    AND date = (SELECT MAX(date) FROM alt_series b WHERE b.source = a.source AND b.entity = a.entity AND b.metric = a.metric)"
  },
  {
+  "file": "lib/data/screen.js",
+  "sql": "INSERT INTO screen_snapshot (symbol, payload, source, as_of, license) VALUES (@symbol, @payload, @source, @as_of, @license) ON CONFLICT (symbol) DO UPDATE SET payload = excluded.payload, source = excluded.source, as_of = excluded.as_of, license = excluded.license"
+ },
+ {
+  "file": "lib/data/screen.js",
+  "sql": "SELECT payload FROM screen_snapshot ORDER BY symbol"
+ },
+ {
   "file": "lib/feed/agents.js",
   "sql": "SELECT * FROM agents WHERE slug = ?"
  },
@@ -1401,15 +1409,7 @@
  },
  {
   "file": "lib/paperSeason.js",
-  "sql": "INSERT INTO paper_seasons (name) VALUES (?)"
- },
- {
-  "file": "lib/paperSeason.js",
-  "sql": "SELECT * FROM paper_seasons WHERE endedAt IS NULL ORDER BY id DESC LIMIT 1"
- },
- {
-  "file": "lib/paperSeason.js",
-  "sql": "SELECT * FROM paper_seasons WHERE id = ?"
+  "sql": "INSERT INTO paper_seasons (name) VALUES (?) RETURNING *"
  },
  {
   "file": "lib/paperSeason.js",
@@ -1481,11 +1481,7 @@
  },
  {
   "file": "lib/portfolio.js",
-  "sql": "\n    INSERT INTO transactions (date, type, symbol, shares, price, amount, note, pitchId, costBasis, realizedGain, createdBy)\n    VALUES (@date, @type, @symbol, @shares, @price, @amount, @note, @pitchId, @costBasis, @realizedGain, @createdBy)\n  "
- },
- {
-  "file": "lib/portfolio.js",
-  "sql": "DELETE FROM positions WHERE id = ?"
+  "sql": "\n    INSERT INTO transactions (date, type, symbol, shares, price, amount, note, pitchId, costBasis, realizedGain, createdBy)\n    VALUES (@date, @type, @symbol, @shares, @price, @amount, @note, @pitchId, @costBasis, @realizedGain, @createdBy)\n    RETURNING id\n  "
  },
  {
   "file": "lib/portfolio.js",
@@ -1493,7 +1489,7 @@
  },
  {
   "file": "lib/portfolio.js",
-  "sql": "INSERT INTO nav_history (date, totalValue, netFlow) VALUES (?, 0, ?)\n      ON CONFLICT(date) DO UPDATE SET netFlow = netFlow + excluded.netFlow"
+  "sql": "INSERT INTO nav_history (date, totalValue, netFlow) VALUES (?, 0, ?)\n      ON CONFLICT(date) DO UPDATE SET netFlow = nav_history.netFlow + excluded.netFlow"
  },
  {
   "file": "lib/portfolio.js",
@@ -1525,19 +1521,15 @@
  },
  {
   "file": "lib/portfolio.js",
-  "sql": "UPDATE positions SET lastPrice = ?, marketValue = ?, updatedAt = datetime('now') WHERE symbol = ?"
+  "sql": "UPDATE positions SET shares=?, totalCost=?, avgCost=?, lastPrice=?, marketValue=?, updatedAt=? WHERE id=?"
  },
  {
   "file": "lib/portfolio.js",
-  "sql": "UPDATE positions SET shares=?, totalCost=?, avgCost=?, lastPrice=?, marketValue=?, updatedAt=datetime('now') WHERE id=?"
+  "sql": "UPDATE positions SET shares=?, totalCost=?, avgCost=?, marketValue=?, updatedAt=? WHERE id=?"
  },
  {
   "file": "lib/portfolio.js",
-  "sql": "UPDATE positions SET shares=?, totalCost=?, avgCost=?, marketValue=?, updatedAt=datetime('now') WHERE id=?"
- },
- {
-  "file": "lib/portfolio.js",
-  "sql": "UPDATE positions SET shares=?, totalCost=?, lastPrice=?, marketValue=?, updatedAt=datetime('now') WHERE id=?"
+  "sql": "UPDATE positions SET shares=?, totalCost=?, lastPrice=?, marketValue=?, updatedAt=? WHERE id=?"
  },
  {
   "file": "lib/prefs.js",
@@ -1689,7 +1681,7 @@
  },
  {
   "file": "lib/signals.js",
-  "sql": "\n    DELETE FROM api_cache\n    WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%f', 'now')\n       OR source = 'finra_shvol'\n       OR (cache_key LIKE 'filing_diff_%' AND cache_key NOT LIKE 'filing_diff_v2_%')\n  "
+  "sql": "\n    DELETE FROM api_cache\n    WHERE expires_at <= ?\n       OR source = 'finra_shvol'\n       OR (lower(cache_key) LIKE 'filing_diff_%' AND lower(cache_key) NOT LIKE 'filing_diff_v2_%')\n  "
  },
  {
   "file": "lib/signals.js",
@@ -1842,10 +1834,6 @@
  {
   "file": "lib/thesis/store.js",
   "sql": "UPDATE thesis_pillars SET lastCheckAt = ?, updatedAt = ? WHERE id = ?"
- },
- {
-  "file": "lib/thirteenFLive.js",
-  "sql": "INSERT OR IGNORE INTO thirteenf_filings (accession, cik, name, filedAt) VALUES (@accession, @cik, @name, @filedAt)"
  },
  {
   "file": "lib/thirteenFLive.js",
@@ -3362,6 +3350,10 @@
  {
   "file": "test/collectors.test.js",
   "sql": "INSERT INTO positions (symbol, shares) VALUES ('AAPL', 1) ON CONFLICT (symbol) DO NOTHING"
+ },
+ {
+  "file": "test/dataScreen.test.js",
+  "sql": "SELECT symbol FROM screen_snapshot"
  },
  {
   "file": "test/db.test.js",
