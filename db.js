@@ -611,23 +611,7 @@ db.exec(`
 // Tripwires seeded from a pitch when it is executed point back at it.
 addColumn("tripwires", "pitchId", "INTEGER");
 
-// Defaults (editable on the Settings page). Policy limits start unset ("") so the fund
-// enters its own IPS rather than inheriting placeholder numbers.
-const DEFAULT_SETTINGS = {
-  maxPositionPct: "",
-  maxSectorPct: "",
-  minPositions: "",
-  maxPositions: "",
-  minCashPct: "",
-  cash: "0",
-  benchmark: "SPY",
-  voteThresholdPct: "50",
-  voteQuorum: "3",
-  // AI spending caps in US dollars (lib/agents/budget.js): the fund-wide monthly cap stops new
-  // agent runs once reached; the per-member daily cap applies to runs a member starts.
-  aiMonthlyCapUsd: "25",
-  aiMemberDailyUsd: "0.5",
-};
+const { DEFAULT_SETTINGS } = require("./lib/db/defaults");
 const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
 

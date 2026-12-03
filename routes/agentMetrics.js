@@ -1,7 +1,6 @@
 // Agent observability API (plan WS8): run traces, per-agent stats, the fund's AI spend for
 // admins, health problems and feedback reasons. Mounted under /api by WS1's router auto-mount.
 const express = require("express");
-const db = require("../db"); // only for schema.ensure(db) (lib/schema/observability, not in this batch)
 const adb = require("../lib/db");
 const { sqlNow } = require("../lib/db/time");
 const { requireAi, requireAdmin } = require("../middleware/auth");
@@ -30,7 +29,7 @@ router.get("/agents/runs/:id/trace", requireAi, async (req, res) => {
   if (!r) return res.status(404).json({ error: "No such run." });
   const event = r.eventId ? await adb.one("SELECT id, title, sourceUrl, type, symbol FROM agent_events WHERE id = ?", [r.eventId]) : null;
   const parent = r.parentRunId ? await adb.one("SELECT id, workflow, status FROM agent_runs WHERE id = ?", [r.parentRunId]) : null;
-  schema.ensure(db);
+  if (adb.driver !== "postgres") schema.ensure(require("../db"));   // SQLite boot DDL; Postgres migrations own the schema
   const fb = await adb.many("SELECT verdict, reasons, memberId FROM agent_feedback WHERE runId = ?", [r.id]);
   const feedback = { useful: 0, not_useful: 0, wrong: 0, mine: null, myReasons: [], reasons: {} };
   for (const f of fb) {
@@ -78,7 +77,7 @@ router.get("/agents/feedback-reasons", requireAi, (req, res) => {
 });
 
 router.post("/agents/runs/:id/reasons", requireAi, async (req, res) => {
-  schema.ensure(db);
+  if (adb.driver !== "postgres") schema.ensure(require("../db"));   // SQLite boot DDL; Postgres migrations own the schema
   const id = Number(req.params.id);
   const r = await adb.one("SELECT id, memberId FROM agent_runs WHERE id = ?", [id]);
   if (!r || (r.memberId && r.memberId !== req.member.id)) return res.status(404).json({ error: "No such run." });
