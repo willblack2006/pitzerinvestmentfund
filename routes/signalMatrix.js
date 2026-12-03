@@ -2,7 +2,8 @@
 // built from the existing per-signal functions (each cached), the whole result cached for
 // 20 minutes so the page and the dashboard widget don't fan out on every load.
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
+const { hasTable } = require("../lib/db/introspect");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
 const finnhub = require("../lib/sources/finnhub");
@@ -13,7 +14,6 @@ const { buildMatrix, topMovers } = require("../lib/signalMatrix");
 
 const router = express.Router();
 const settle = async (fn) => { try { return await fn(); } catch { return null; } };
-const hasTable = (name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 
 // Run `fn` over items with at most `n` in flight (Yahoo and SEC both rate-limit bursts).
 async function pool(items, n, fn) {
@@ -25,18 +25,18 @@ async function pool(items, n, fn) {
   return out;
 }
 
-function universe(scope) {
-  const positions = db.prepare("SELECT symbol, shares FROM positions").all();
+async function universe(scope) {
+  const positions = await adb.many("SELECT symbol, shares FROM positions");
   const owned = positions.map((p) => p.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   return { symbols, owned: new Set(owned) };
 }
 
-function thesisFor(symbol) {
-  const note = db.prepare("SELECT thesisStatus FROM research_notes WHERE symbol = ?").get(symbol);
+async function thesisFor(symbol) {
+  const note = await adb.one("SELECT thesisStatus FROM research_notes WHERE symbol = ?", [symbol]);
   let pillars = [];
-  if (hasTable("thesis_pillars")) pillars = db.prepare("SELECT status FROM thesis_pillars WHERE symbol = ? AND retiredAt IS NULL").all(symbol);
+  if (await hasTable("thesis_pillars")) pillars = await adb.many("SELECT status FROM thesis_pillars WHERE symbol = ? AND retiredAt IS NULL", [symbol]);
   if (!note && !pillars.length) return null;
   return { status: note?.thesisStatus || null, pillars };
 }
@@ -55,11 +55,11 @@ async function inputsFor(symbol, owned) {
       return h?.summary ? { percentile: h.summary.percentile, current: h.summary.current, median: h.summary.median } : { reason: facts ? "Not enough positive earnings for a P/E history" : "No SEC earnings (ETF or foreign filer)" };
     }),
   ]);
-  return { symbol, owned, closes: (bars || []).map((b) => b.close), revision, insider, short, crowding, pe, thesis: thesisFor(symbol) };
+  return { symbol, owned, closes: (bars || []).map((b) => b.close), revision, insider, short, crowding, pe, thesis: await thesisFor(symbol) };
 }
 
 async function signalMatrix(scope = "holdings") {
-  const { symbols, owned } = universe(scope);
+  const { symbols, owned } = await universe(scope);
   const key = `signal_matrix_v1_${scope}_${symbols.slice().sort().join(",")}`;
   return cached(key, 20 * 60, "signal_matrix", async () => {
     const inputs = await pool(symbols, 4, (s) => inputsFor(s, owned.has(s)));
