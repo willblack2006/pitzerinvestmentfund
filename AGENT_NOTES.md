@@ -390,3 +390,4 @@ Format:
 - scheduler price refresh and session cleanup use `adb`; backup stays SQLite-only.
 - Checked: full suite with PG_TEST_URL passes; server boots on Postgres and /healthz answers.
 - Still open: seed.js and scripts/eval-agents.js still use sync db (SQLite only).
+- P1-14 note: routes/agentMetrics.js is outside lane A; listed in PR 87 body.
