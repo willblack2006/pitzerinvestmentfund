@@ -11,6 +11,7 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-engin
 process.env.OPENAI_API_KEY = "test-key";
 
 const db = require("../db");
+const adb = require("../lib/db");
 const { setSettings } = require("../lib/settings");
 const spec = require("../lib/agents/spec");
 const conditions = require("../lib/agents/conditions");
@@ -46,12 +47,12 @@ let replies = [], requests = [];
 const msg = (obj, usage = { input_tokens: 800, output_tokens: 90 }) => ({ model: "gpt-6-luna", status: "completed", usage, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(obj) }] }] });
 
 let owner, other;
-test.before(() => {
+test.before(async () => {
   setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5, maxPositionPct: 20 });
-  owner = Number(db.prepare("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Owner', 'Analyst', '', 1)").run().lastInsertRowid);
-  other = Number(db.prepare("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Fan', 'Analyst', '', 1)").run().lastInsertRowid);
-  db.prepare("DELETE FROM positions").run();
-  db.prepare("INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue) VALUES ('NVDA', 10, 100, 80, 800, 1000), ('XOM', 5, 100, 100, 500, 500)").run();
+  owner = Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Owner', 'Analyst', '', 1)")).lastInsertRowid);
+  other = Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Fan', 'Analyst', '', 1)")).lastInsertRowid);
+  await adb.run("DELETE FROM positions");
+  await adb.run("INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue) VALUES ('NVDA', 10, 100, 80, 800, 1000), ('XOM', 5, 100, 100, 500, 500)");
   tools.setBaseUrl("http://app.test");
 });
 test.beforeEach(() => {
@@ -66,13 +67,13 @@ test.beforeEach(() => {
 test.afterEach(() => { global.fetch = realFetch; });
 
 let n = 0;
-function makeAgent(s, { status = "active", ownerId = owner, name } = {}) {
+async function makeAgent(s, { status = "active", ownerId = owner, name } = {}) {
   const { spec: clean } = spec.validate(s);
   const slug = `t-${++n}`;
-  const id = Number(db.prepare("INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, status, spec) VALUES (?, ?, 'custom', 'engine', ?, 'team', ?, ?)").run(slug, name || `Test agent ${n}`, ownerId, status, JSON.stringify(clean)).lastInsertRowid);
-  return engine.getAgent(id);
+  const id = Number((await adb.run("INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, status, spec) VALUES (?, ?, 'custom', 'engine', ?, 'team', ?, ?)", [slug, name || `Test agent ${n}`, ownerId, status, JSON.stringify(clean)])).lastInsertRowid);
+  return await engine.getAgent(id);
 }
-const feedFor = (agentId) => db.prepare("SELECT * FROM feed_items WHERE agentId = ? ORDER BY id").all(agentId);
+const feedFor = async (agentId) => await adb.many("SELECT * FROM feed_items WHERE agentId = ? ORDER BY id", [agentId]);
 
 // ---- Spec ----
 
@@ -159,49 +160,49 @@ test("metrics: registry lists ~50 metrics; price math on a known series", async 
 
 test("rule-only agent runs on its schedule once per slot, posts to the feed, costs nothing", async () => {
   testValues.NVDA = 30; testValues.XOM = 3;
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "schedule", preset: "daily" }], conditions: [{ metric: "test.value", op: ">", value: 10 }], outputs: [{ type: "feed" }, { type: "notify", who: "owner", tier: "inbox", when: "always" }] });
-  triggers.reschedule(a.id);
-  assert.ok(engine.getAgent(a.id).nextRunAt, "nextRunAt is set from the preset");
-  db.prepare("UPDATE agents SET nextRunAt = '2026-01-01 00:00:00' WHERE id = ?").run(a.id);
-  const r = triggers.scheduleTick(new Date());
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "schedule", preset: "daily" }], conditions: [{ metric: "test.value", op: ">", value: 10 }], outputs: [{ type: "feed" }, { type: "notify", who: "owner", tier: "inbox", when: "always" }] });
+  await triggers.reschedule(a.id);
+  assert.ok((await engine.getAgent(a.id)).nextRunAt, "nextRunAt is set from the preset");
+  await adb.run("UPDATE agents SET nextRunAt = '2026-01-01 00:00:00' WHERE id = ?", [a.id]);
+  const r = await triggers.scheduleTick(new Date());
   assert.equal(r.queued, 2, "one job per holding");
   await triggers.idle();
-  const ran = db.prepare("SELECT * FROM agent_runs WHERE agentId = ?").all(a.id);
+  const ran = await adb.many("SELECT * FROM agent_runs WHERE agentId = ?", [a.id]);
   assert.equal(ran.length, 1, "XOM failed its condition, so no run row");
   assert.equal(ran[0].symbol, "NVDA");
   assert.equal(ran[0].status, "done");
   assert.equal(ran[0].costUsd, 0);
   assert.equal(ran[0].trigger, "schedule");
-  const items = feedFor(a.id);
+  const items = await feedFor(a.id);
   assert.equal(items.length, 1);
   assert.match(JSON.parse(items[0].body).summary, /test.value is 30/);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE memberId = ? AND type = 'agentRun'").get(owner).n, 1);
-  const log = db.prepare("SELECT outcome FROM agent_trigger_log WHERE agentId = ? ORDER BY symbol").all(a.id).map((x) => x.outcome);
+  assert.equal((await adb.one("SELECT COUNT(*) AS n FROM notifications WHERE memberId = ? AND type = 'agentRun'", [owner])).n, 1);
+  const log = (await adb.many("SELECT outcome FROM agent_trigger_log WHERE agentId = ? ORDER BY symbol", [a.id])).map((x) => x.outcome);
   assert.deepEqual(log, ["ran", "skipped"]);
-  assert.ok(engine.getAgent(a.id).nextRunAt > "2026-11-19", "moved to the next slot");
-  assert.equal(triggers.scheduleTick(new Date()).queued, 0, "the same slot never runs twice");
+  assert.ok((await engine.getAgent(a.id)).nextRunAt > "2026-11-19", "moved to the next slot");
+  assert.equal((await triggers.scheduleTick(new Date())).queued, 0, "the same slot never runs twice");
 });
 
 test("rule-only agent on an event: matching filter runs once per event, others ignored", async () => {
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "event", on: "price_move", sigma: 2 }], outputs: [{ type: "feed" }] });
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "event", on: "price_move", sigma: 2 }], outputs: [{ type: "feed" }] });
   await bus.emit("price_move", { symbol: "NVDA", sigma: -1.2, changePct: -1, date: "2026-11-19" }, { sync: true });
   await bus.emit("price_move", { symbol: "AAPL", sigma: -4, changePct: -6, date: "2026-11-19" }, { sync: true }); // not a holding
   await triggers.idle();
-  assert.equal(feedFor(a.id).length, 0);
+  assert.equal((await feedFor(a.id)).length, 0);
   await bus.emit("price_move", { symbol: "NVDA", sigma: -3.1, changePct: -6.2, date: "2026-11-19" }, { sync: true });
   await bus.emit("price_move", { symbol: "NVDA", sigma: -3.3, changePct: -6.5, date: "2026-11-19" }, { sync: true }); // same day: deduped
   await triggers.idle();
-  const items = feedFor(a.id);
+  const items = await feedFor(a.id);
   assert.equal(items.length, 1);
   assert.match(items[0].title, /NVDA moved -6.2%/);
-  const run = db.prepare("SELECT trigger, output FROM agent_runs WHERE agentId = ?").get(a.id);
+  const run = await adb.one("SELECT trigger, output FROM agent_runs WHERE agentId = ?", [a.id]);
   assert.equal(run.trigger, "event");
   assert.equal(JSON.parse(run.output).ai, false);
 });
 
 test("changed conditions get a baseline even when they keep the agent from running", async () => {
   testValues.XOM = 5;
-  const a = makeAgent({ scope: { universe: "symbols", symbols: ["XOM"] }, triggers: [{ type: "manual" }], conditions: [{ metric: "test.value", op: "changed" }], outputs: [{ type: "feed" }] });
+  const a = await makeAgent({ scope: { universe: "symbols", symbols: ["XOM"] }, triggers: [{ type: "manual" }], conditions: [{ metric: "test.value", op: "changed" }], outputs: [{ type: "feed" }] });
   const first = await engine.runAgent(a.id, { symbol: "XOM" });
   assert.equal(first.skipped, true);
   const same = await engine.runAgent(a.id, { symbol: "XOM" });
@@ -215,12 +216,12 @@ test("changed conditions get a baseline even when they keep the agent from runni
 // ---- AI agents ----
 
 test("AI agent: tool step + AI verdict -> feed, thesis check, memory, proposal, follower notification", async () => {
-  const a = makeAgent({
+  const a = await makeAgent({
     scope: { universe: "holdings" }, triggers: [{ type: "manual" }],
     steps: [{ id: "d1", type: "tool", tool: "get_research_overview" }, { id: "a1", type: "ai", tier: "cheap", output: "verdict", maxSteps: 2, instructions: "Check the thesis against the latest data and give a verdict." }],
     outputs: [{ type: "feed" }, { type: "thesis_check" }, { type: "memory", scope: "symbol", kind: "observation" }, { type: "proposal", kind: "thesis_status", when: "verdict_not:intact" }, { type: "notify", who: "followers", tier: "inbox", when: "verdict_not:intact" }],
   });
-  db.prepare("INSERT INTO agent_follows (agentId, memberId) VALUES (?, ?)").run(a.id, other);
+  await adb.run("INSERT INTO agent_follows (agentId, memberId) VALUES (?, ?)", [a.id, other]);
   replies.push(msg({ summary: "Margins fell two quarters running.", claims: [{ text: "Gross margin fell", source_url: "#/research/NVDA" }], verdict: "weakened", reason: "The margin pillar is not holding." }));
   const r = await engine.runAgent(a.id, { symbol: "NVDA", triggeredBy: owner });
   assert.equal(r.output.verdict, "weakened");
@@ -232,18 +233,18 @@ test("AI agent: tool step + AI verdict -> feed, thesis check, memory, proposal, 
   assert.match(requests[0].input[0].content, /No buy or sell instructions/);
   const outs = Object.fromEntries(r.output.outputs.map((o) => [o.type, o]));
   assert.ok(outs.feed.id && outs.thesis_check.id && outs.memory.id && outs.proposal.id);
-  assert.equal(db.prepare("SELECT importance, kind FROM feed_items WHERE id = ?").get(outs.feed.id).kind, "agent_alert");
-  assert.equal(db.prepare("SELECT status FROM thesis_checks WHERE id = ?").get(outs.thesis_check.id).status, "weakened");
-  assert.equal(db.prepare("SELECT kind, scopeKey FROM agent_memory WHERE id = ?").get(outs.memory.id).scopeKey, "NVDA");
-  const p = db.prepare("SELECT kind, payload FROM agent_proposals WHERE id = ?").get(outs.proposal.id);
+  assert.equal((await adb.one("SELECT importance, kind FROM feed_items WHERE id = ?", [outs.feed.id])).kind, "agent_alert");
+  assert.equal((await adb.one("SELECT status FROM thesis_checks WHERE id = ?", [outs.thesis_check.id])).status, "weakened");
+  assert.equal((await adb.one("SELECT kind, scopeKey FROM agent_memory WHERE id = ?", [outs.memory.id])).scopeKey, "NVDA");
+  const p = await adb.one("SELECT kind, payload FROM agent_proposals WHERE id = ?", [outs.proposal.id]);
   assert.equal(p.kind, "thesis_status");
   assert.equal(JSON.parse(p.payload).status, "weakened");
   assert.equal(outs.notify.sent, 2, "owner and follower");
-  assert.equal(db.prepare("SELECT memberId FROM agent_runs WHERE id = ?").get(r.runId).memberId, owner, "billed to the member who ran it");
+  assert.equal((await adb.one("SELECT memberId FROM agent_runs WHERE id = ?", [r.runId])).memberId, owner, "billed to the member who ran it");
 
   // Second run: same verdict, so "changed" outputs stay quiet; memory from the first run is recalled.
   replies.push(msg({ summary: "Still weak.", claims: [], verdict: "weakened", reason: "Same." }));
-  const a2 = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], steps: [{ id: "a1", type: "ai", instructions: "Check again and give a verdict.", output: "verdict", maxSteps: 1 }], outputs: [{ type: "feed", when: "changed" }] });
+  const a2 = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], steps: [{ id: "a1", type: "ai", instructions: "Check again and give a verdict.", output: "verdict", maxSteps: 1 }], outputs: [{ type: "feed", when: "changed" }] });
   await engine.runAgent(a2.id, { symbol: "NVDA" });
   assert.match(requests[1].input[1].content, /<memory[\s\S]*Margins fell two quarters running/);
   replies.push(msg({ summary: "Still weak.", claims: [], verdict: "weakened", reason: "Same." }));
@@ -252,31 +253,31 @@ test("AI agent: tool step + AI verdict -> feed, thesis check, memory, proposal, 
 });
 
 test("budget: an agent stops at its per-run cap and is refused once its month is spent", async () => {
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], steps: [{ id: "a1", type: "ai", instructions: "Look around with tools and report.", tools: ["get_research_overview"], maxSteps: 4, output: "brief" }], outputs: [], budget: { perRunUsd: 0.0001, perMonthUsd: 0.001 } });
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], steps: [{ id: "a1", type: "ai", instructions: "Look around with tools and report.", tools: ["get_research_overview"], maxSteps: 4, output: "brief" }], outputs: [], budget: { perRunUsd: 0.0001, perMonthUsd: 0.001 } });
   const big = { input_tokens: 4000, output_tokens: 400 };
   replies.push({ model: "gpt-6-luna", status: "completed", usage: big, output: [{ type: "function_call", call_id: "c1", name: "get_research_overview", arguments: JSON.stringify({ symbol: "NVDA" }) }] });
   await assert.rejects(engine.runAgent(a.id, { symbol: "NVDA" }), /per-run budget/);
-  const row = db.prepare("SELECT status FROM agent_runs WHERE agentId = ?").get(a.id);
+  const row = await adb.one("SELECT status FROM agent_runs WHERE agentId = ?", [a.id]);
   assert.equal(row.status, "refused");
-  db.prepare("UPDATE agent_runs SET costUsd = 0.01 WHERE agentId = ?").run(a.id);
+  await adb.run("UPDATE agent_runs SET costUsd = 0.01 WHERE agentId = ?", [a.id]);
   const r = await engine.runAgent(a.id, { symbol: "NVDA" });
   assert.equal(r.skipped, true);
   assert.equal(r.code, "agent_month_cap");
-  assert.equal(engine.getAgent(a.id).status, "active", "running out of budget doesn't pause the agent");
+  assert.equal((await engine.getAgent(a.id)).status, "active", "running out of budget doesn't pause the agent");
 });
 
 test("auto-pause after 3 failed runs in a row, with a feed item; suspended and paused agents don't run", async () => {
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }, { type: "event", on: "tripwire" }], steps: [{ id: "a1", type: "ai", instructions: "Say something useful about it.", maxSteps: 1 }], outputs: [] });
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }, { type: "event", on: "tripwire" }], steps: [{ id: "a1", type: "ai", instructions: "Say something useful about it.", maxSteps: 1 }], outputs: [] });
   for (let i = 0; i < 3; i++) await assert.rejects(engine.runAgent(a.id, { symbol: "NVDA" })); // OpenAI 500s
-  assert.equal(engine.getAgent(a.id).status, "paused");
-  assert.match(feedFor(a.id).at(-1).title, /paused after 3 failed runs/);
+  assert.equal((await engine.getAgent(a.id)).status, "paused");
+  assert.match((await feedFor(a.id)).at(-1).title, /paused after 3 failed runs/);
   await assert.rejects(engine.runAgent(a.id, { symbol: "NVDA", trigger: "event" }), /paused/);
-  db.prepare("UPDATE agents SET status = 'suspended' WHERE id = ?").run(a.id);
+  await adb.run("UPDATE agents SET status = 'suspended' WHERE id = ?", [a.id]);
   await assert.rejects(engine.runAgent(a.id, { symbol: "NVDA" }), /suspended/);
 });
 
 test("max runs per day", async () => {
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], outputs: [], maxRunsPerDay: 2 });
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }], outputs: [], maxRunsPerDay: 2 });
   assert.ok((await engine.runAgent(a.id, { symbol: "NVDA" })).runId);
   assert.ok((await engine.runAgent(a.id, { symbol: "NVDA" })).runId);
   const third = await engine.runAgent(a.id, { symbol: "NVDA" });
@@ -286,22 +287,22 @@ test("max runs per day", async () => {
 // ---- Agents talking to each other ----
 
 test("handoffs and agent_output chains: topic subscribers run, never the sender, and depth stops at 3", async () => {
-  const a = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }, { type: "handoff", topic: "loop" }], outputs: [{ type: "handoff", topic: "loop" }] }, { name: "Ping" });
-  const b = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "handoff", topic: "loop" }], outputs: [{ type: "handoff", topic: "loop" }] }, { name: "Pong" });
+  const a = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "manual" }, { type: "handoff", topic: "loop" }], outputs: [{ type: "handoff", topic: "loop" }] }, { name: "Ping" });
+  const b = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "handoff", topic: "loop" }], outputs: [{ type: "handoff", topic: "loop" }] }, { name: "Pong" });
   await engine.runAgent(a.id, { symbol: "NVDA" });
   for (let i = 0; i < 10; i++) { await new Promise((r) => setImmediate(r)); await triggers.idle(); }
-  const runsA = db.prepare("SELECT COUNT(*) AS n FROM agent_runs WHERE agentId = ?").get(a.id).n;
-  const runsB = db.prepare("SELECT COUNT(*) AS n FROM agent_runs WHERE agentId = ?").get(b.id).n;
+  const runsA = (await adb.one("SELECT COUNT(*) AS n FROM agent_runs WHERE agentId = ?", [a.id])).n;
+  const runsB = (await adb.one("SELECT COUNT(*) AS n FROM agent_runs WHERE agentId = ?", [b.id])).n;
   assert.ok(runsB >= 1, "Pong picked up Ping's handoff");
   assert.ok(runsA + runsB <= 4, `the ping-pong stops (A ${runsA}, B ${runsB})`);
-  const msgs = db.prepare("SELECT payload FROM agent_messages WHERE fromAgentId IN (?, ?)").all(a.id, b.id).map((m) => JSON.parse(m.payload).depth);
+  const msgs = (await adb.many("SELECT payload FROM agent_messages WHERE fromAgentId IN (?, ?)", [a.id, b.id])).map((m) => JSON.parse(m.payload).depth);
   assert.ok(Math.max(...msgs) <= 3);
-  const child = db.prepare("SELECT parentRunId FROM agent_runs WHERE agentId = ? ORDER BY id LIMIT 1").get(b.id);
+  const child = await adb.one("SELECT parentRunId FROM agent_runs WHERE agentId = ? ORDER BY id LIMIT 1", [b.id]);
   assert.ok(child.parentRunId, "the handoff run links to the run that caused it");
 
-  const watcher = makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "event", on: "agent_output", agent: a.slug }], outputs: [] });
+  const watcher = await makeAgent({ scope: { universe: "holdings" }, triggers: [{ type: "event", on: "agent_output", agent: a.slug }], outputs: [] });
   assert.equal(triggers.matches({ type: "event", on: "agent_output", agent: a.slug }, "agent_output", { slug: a.slug }), true);
-  const q = triggers.onEvent("agent_output", { runId: 999999, agentId: watcher.id, slug: a.slug, symbol: "NVDA", output: { depth: 0 } });
+  const q = await triggers.onEvent("agent_output", { runId: 999999, agentId: watcher.id, slug: a.slug, symbol: "NVDA", output: { depth: 0 } });
   assert.equal(q.queued, 0, "an agent never triggers itself");
 });
 

@@ -247,7 +247,7 @@ test("dossier writer: summarises memory with checked ids, stores the card and it
   const m = member("Dos");
   const a = memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "observation", text: "Daily active users grew 40%", memberId: m });
   const b = memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "decision", text: "Hold through the next print", memberId: m });
-  assert.ok(dossier.due().some((d) => d.symbol === "DUOL"));
+  assert.ok((await dossier.due()).some((d) => d.symbol === "DUOL"));
   replies = [msg(JSON.stringify({ summary: "Users are growing fast and the fund is holding.", points: [{ text: "DAU +40%", memoryIds: [a, 99999] }, { text: "Holding", memoryIds: [b] }], openQuestions: ["Is monetisation keeping up?"] }))];
   const r = await dossier.refresh("DUOL");
   assert.deepEqual(r.output.points[0].memoryIds, [a], "made-up ids are dropped");
@@ -255,7 +255,7 @@ test("dossier writer: summarises memory with checked ids, stores the card and it
   assert.equal(d.summary.text, "Users are growing fast and the fund is holding.");
   assert.equal(d.summary.stale, false);
   assert.equal(d.openQuestions[0].text, "Is monetisation keeping up?");
-  assert.equal(dossier.due().some((x) => x.symbol === "DUOL"), false, "not due again until memory changes");
+  assert.equal((await dossier.due()).some((x) => x.symbol === "DUOL"), false, "not due again until memory changes");
   assert.ok(inputText(requests[0]).includes("<fund_memory"));
 });
 
