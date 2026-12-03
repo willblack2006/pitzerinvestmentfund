@@ -396,3 +396,12 @@ Format:
 - `node scripts/pg-test-suite.js [files]` (needs PG_TEST_URL) runs the suite on Postgres: one migrated template database, a clone per test file (`test/helpers/pgPreload.mjs`). SQLite-facade tests (db, parity, dialect, schwab, codemod) are left to the normal run.
 - `scripts/pg-copy.js` copies pif.db + warehouse.db into a migrated Postgres (`DATABASE_URL`, `--reset`, `--dry-run`); `scripts/pg-verify.js` compares row counts and numeric column sums. Mapping lives in `lib/db/copyMap.js` (alt_events split by license; internal ids offset by 1e9). Checked on a seeded local pair: all 71 tables match.
 - P1-18: data health tile (routes/dataHealth.js, public/views/dataHealth.js) listed as outside lane A in PR 88.
+
+## 2026-12-03 — Phase 3: nightly data validation (lane A)
+- `lib/data/validate.js`: 12 SQL checks (date shape, future filings, provenance, license rules, 13F sanity, snapshot freshness), run daily by the job `data:validate` (30 min after boot, then every 24 h), results in `data_check_runs` (migration 0009, `lib/schema/dataChecks.js`), last 60 kept. Data health page shows a "Nightly data checks" tile; `POST /api/admin/data-checks/run` runs it by hand.
+- Checks must run unchanged on SQLite and Postgres; a table that doesn't exist yet counts as skipped.
+
+## 2026-12-03 — Phase 4: LLM provider interface with per-feature eval gate (lane A)
+- `lib/llm/`: `providers.js` (openai wraps `respond`; anthropic uses the Messages API with a forced tool call for JSON), `routes.js` (`resolve(feature, tier)`, `evalRoute({feature, provider, model, cases, run, score})`, `demote`), `index.js` (`complete`). Table `llm_routes` (migration 0010). `GET /api/admin/llm-routes`, `POST .../:feature/demote`.
+- A non-default model becomes a feature's route only if every eval case ran, pass rate >= 90%, and the model has a known price (`LLM_PRICES_JSON`, since spend caps must count it). I did not know Anthropic's prices, so none are built in: set `ANTHROPIC_API_KEY` and `LLM_PRICES_JSON` to use it.
+- NOT wired yet: `lib/agents/runs.js` still calls OpenAI directly (tool loops use the Responses API). New call sites should use `llm.complete`; moving `ctx.ai` over is the next step, and needs cost accounting into `agent_runs`.
