@@ -30,7 +30,7 @@ const call = (name, args, id = "c1") => ({ model: "gpt-6-luna", status: "complet
 
 test.beforeEach(async () => {
   replies = []; requests = [];
-  setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
+  await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
   tools.setBaseUrl("http://app.test");
   global.fetch = async (url, opts) => {
     const u = String(url);

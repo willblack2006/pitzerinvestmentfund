@@ -48,7 +48,7 @@ const msg = (obj, usage = { input_tokens: 800, output_tokens: 90 }) => ({ model:
 
 let owner, other;
 test.before(async () => {
-  setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5, maxPositionPct: 20 });
+  await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5, maxPositionPct: 20 });
   owner = Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Owner', 'Analyst', '', 1)")).lastInsertRowid);
   other = Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES ('Fan', 'Analyst', '', 1)")).lastInsertRowid);
   await adb.run("DELETE FROM positions");

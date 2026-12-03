@@ -29,7 +29,7 @@ function mock(r) {
 test.afterEach(() => { global.fetch = realFetch; delete process.env.FMP_API_KEY; delete process.env.FRED_API_KEY; });
 
 // The SEC ticker directory every company lookup starts from.
-setCached("sec_company_directory", [{ ticker: "MU", cik: "0000723125", name: "MICRON TECHNOLOGY INC" }, { ticker: "LLY", cik: "0000059478", name: "ELI LILLY & Co" }], 3600, "test");
+test.before(async () => { await setCached("sec_company_directory", [{ ticker: "MU", cik: "0000723125", name: "MICRON TECHNOLOGY INC" }, { ticker: "LLY", cik: "0000059478", name: "ELI LILLY & Co" }], 3600, "test"); });
 
 test("lobbying, FDA and Federal Register parse their documented shapes", async () => {
   const g = require("../lib/sources/govData");

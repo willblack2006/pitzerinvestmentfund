@@ -5,6 +5,6 @@ const { learnProgress } = require("../lib/learnProgress");
 
 const router = express.Router();
 
-router.get("/learn/progress", requireSignedIn, (req, res) => res.json({ done: learnProgress(req.member.id) }));
+router.get("/learn/progress", requireSignedIn, async (req, res) => res.json({ done: await learnProgress(req.member.id) }));
 
 module.exports = router;

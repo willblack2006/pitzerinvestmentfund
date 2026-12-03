@@ -206,12 +206,12 @@ test("notify: replaceToday folds a burst into one unread notification; muting 13
   const prefs = require("../lib/prefs");
   await adb.exec("DELETE FROM notifications; DELETE FROM members;");
   const m = Number((await adb.run("INSERT INTO members (name, role, pinHash, email, passwordHash) VALUES ('M', 'Analyst', '', 'm@t.edu', 'x')")).lastInsertRowid);
-  notify([m], { type: "thirteenF", title: "13F filed: A" }, { replaceToday: true });
-  notify([m], { type: "thirteenF", title: "13F filings today from 2 managers" }, { replaceToday: true });
+  await notify([m], { type: "thirteenF", title: "13F filed: A" }, { replaceToday: true });
+  await notify([m], { type: "thirteenF", title: "13F filings today from 2 managers" }, { replaceToday: true });
   assert.deepEqual((await adb.many("SELECT title FROM notifications")).map((r) => r.title), ["13F filings today from 2 managers"]);
-  prefs.setPrefs(m, { notifyOff: ["thirteenF", "agentDigest"] });
-  assert.deepEqual(prefs.getPrefs(m).notifyOff, ["thirteenF", "agentDigest"]);
-  notify([m], { type: "thirteenF", title: "another" }, { replaceToday: true });
+  await prefs.setPrefs(m, { notifyOff: ["thirteenF", "agentDigest"] });
+  assert.deepEqual((await prefs.getPrefs(m)).notifyOff, ["thirteenF", "agentDigest"]);
+  await notify([m], { type: "thirteenF", title: "another" }, { replaceToday: true });
   assert.equal((await adb.one("SELECT COUNT(*) n FROM notifications")).n, 1, "muted type isn't delivered");
 });
 

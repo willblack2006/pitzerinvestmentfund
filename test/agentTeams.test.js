@@ -54,7 +54,7 @@ function defaultHandler(body) {
 
 test.beforeEach(async () => {
   requests = []; handler = defaultHandler; inFlight = 0; maxInFlight = 0;
-  setSettings({ aiMonthlyCapUsd: 100, aiMemberDailyUsd: 5 });
+  await setSettings({ aiMonthlyCapUsd: 100, aiMemberDailyUsd: 5 });
   tools.setBaseUrl("http://app.test");
   global.fetch = async (url, opts) => {
     const u = String(url);

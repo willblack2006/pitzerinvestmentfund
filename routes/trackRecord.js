@@ -21,7 +21,7 @@ router.get("/track-record", async (req, res) => {
   const symbols = [...new Set(pitches.map((p) => p.symbol))];
   const [priceHistories, benchSeries] = await Promise.all([
     histories(symbols, "5y"),
-    benchmarks.series(getSettings().benchmark, "5y").catch(() => []),
+    getSettings().then((s) => benchmarks.series(s.benchmark, "5y")).catch(() => []),
   ]);
   const benchByDate = new Map(benchSeries.map((p) => [p.date, p.close]));
   // Sector lookup is best-effort and cached long-term; a miss just drops that pitch from the

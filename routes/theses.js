@@ -75,20 +75,20 @@ router.post("/theses/:symbol/pillars", requireSignedIn, async (req, res) => {
   const s = symOf(req);
   const b = req.body || {};
   const p = await store.createPillar({ symbol: s, pitchId: b.pitchId || null, text: b.text, kpi: b.kpi, weight: b.weight, reviewDays: b.reviewDays, origin: b.origin || "member", consensus: b.consensus, createdBy: req.member.id });
-  logActivity(req, "thesis.pillar.create", { symbol: s, pillarId: p.id });
+  await logActivity(req, "thesis.pillar.create", { symbol: s, pillarId: p.id });
   await store.feedPost({ kind: "thesis_change", actorType: "member", actorId: req.member.id, symbol: s, title: `${s}: new thesis pillar`, body: JSON.stringify({ pillarId: p.id, text: p.text }), importance: "low" });
   res.status(201).json(p);
 });
 
 router.patch("/theses/pillars/:id", requireSignedIn, async (req, res) => {
   const p = await store.updatePillar(Number(req.params.id), req.body || {});
-  logActivity(req, "thesis.pillar.edit", { pillarId: p.id });
+  await logActivity(req, "thesis.pillar.edit", { pillarId: p.id });
   res.json(p);
 });
 
 router.post("/theses/pillars/:id/retire", requireSignedIn, async (req, res) => {
   const p = await store.retirePillar(Number(req.params.id), { by: req.member.name });
-  logActivity(req, "thesis.pillar.retire", { pillarId: p.id });
+  await logActivity(req, "thesis.pillar.retire", { pillarId: p.id });
   res.json(p);
 });
 
@@ -99,7 +99,7 @@ router.post("/theses/pillars/:id/status", requireSignedIn, async (req, res) => {
   const text = String(note || "").trim();
   if (text.length < 10) return res.status(400).json({ error: "Add a sentence of evidence (10+ characters) so others can see why." });
   const out = await store.recordCheck({ pillarId: Number(req.params.id), status, method: "member", memberId: req.member.id, by: req.member.name, evidence: [{ text }], detail: text });
-  logActivity(req, "thesis.pillar.status", { pillarId: Number(req.params.id), status });
+  await logActivity(req, "thesis.pillar.status", { pillarId: Number(req.params.id), status });
   res.json({ ...out, pillar: await store.getPillar(Number(req.params.id)) });
 });
 

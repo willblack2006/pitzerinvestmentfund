@@ -161,7 +161,7 @@ router.post("/platform/agents", requireAi, wrap(async (req, res) => {
   await triggers.reschedule(id);
   const agent = await engine.getAgent(id);
   await postFeed("agent_created", agent, req.member, `${req.member.name} made a new agent: ${agent.name}`);
-  logActivity(req, "agent_create", { id, slug });
+  await logActivity(req, "agent_create", { id, slug });
   res.status(201).json({ agent: await view(agent, req.member), warnings });
 }));
 
@@ -186,7 +186,7 @@ router.put("/platform/agents/:id", requireAi, wrap(async (req, res) => {
   await triggers.reschedule(a.id);
   const agent = await engine.getAgent(a.id);
   if (version !== a.version) await postFeed("agent_edited", agent, req.member, `${req.member.name} updated ${agent.name} (v${version})`);
-  logActivity(req, "agent_edit", { id: a.id, version });
+  await logActivity(req, "agent_edit", { id: a.id, version });
   res.json({ agent: await view(agent, req.member), warnings });
 }));
 
@@ -194,7 +194,7 @@ router.delete("/platform/agents/:id", requireAi, wrap(async (req, res) => {
   const a = await load(req.params.id, req.member);
   if (!canEdit(a, req.member)) throw http(403, "Only the agent's owner or an admin can archive it.");
   await adb.run("UPDATE agents SET status = 'archived', nextRunAt = NULL, updatedAt = ? WHERE id = ?", [sqlNow(), a.id]);
-  logActivity(req, "agent_archive", { id: a.id });
+  await logActivity(req, "agent_archive", { id: a.id });
   res.json({ ok: true });
 }));
 
@@ -227,7 +227,7 @@ router.post("/platform/agents/:id/fork", requireAi, wrap(async (req, res) => {
   const { id } = await adb.one(`INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version, forkedFrom)
     VALUES (?, ?, ?, ?, 'custom', 'engine', ?, 'private', 'paused', ?, 1, ?) RETURNING id`, [slug, name, a.description, a.icon, req.member.id, JSON.stringify(spec), a.id]);
   await saveVersion(id, 1, spec, req.member.id, `Forked from ${a.name} v${a.version}`);
-  logActivity(req, "agent_fork", { from: a.id, id });
+  await logActivity(req, "agent_fork", { from: a.id, id });
   // A fork starts private and paused, so a copy never doubles the original's alerts by surprise.
   res.status(201).json({ agent: await view(await engine.getAgent(id), req.member) });
 }));
@@ -240,7 +240,7 @@ async function setStatus(req, res, from, to, { admin = false } = {}) {
   if (!from.includes(a.status)) throw http(409, `The agent is ${a.status}.`);
   await adb.run("UPDATE agents SET status = ?, updatedAt = ? WHERE id = ?", [to, sqlNow(), a.id]);
   await triggers.reschedule(a.id);
-  logActivity(req, `agent_${to}`, { id: a.id });
+  await logActivity(req, `agent_${to}`, { id: a.id });
   res.json({ agent: await view(await engine.getAgent(a.id), req.member) });
 }
 router.post("/platform/agents/:id/pause", requireAi, wrap((req, res) => setStatus(req, res, ["active"], "paused")));

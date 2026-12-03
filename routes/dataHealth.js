@@ -22,7 +22,7 @@ router.post("/admin/data-health/:name/run", requireAdmin, async (req, res, next)
   runningByHand.add(name);
   try {
     const run = await collectors.run(name, "manual");
-    logActivity(req, "collector.run", { name, status: run.status });
+    await logActivity(req, "collector.run", { name, status: run.status });
     res.json({ run });
   } catch (err) { next(err); } finally { runningByHand.delete(name); }
 });

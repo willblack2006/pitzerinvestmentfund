@@ -85,6 +85,7 @@ test("comments: @member notifies, @agent runs and replies in the thread", async 
   const runner = async (hit) => { calls.push(hit); return { runId: null, text: `Answer from ${hit.agent?.slug || "pif"}` }; };
   const r = await comments.add(ana, item, "@Ben what do you think? @nvda-watch is this priced in? @pif too", { runner });
   assert.deepEqual(r.comment.mentions.members, [ben.id]);
+  await new Promise((res) => setTimeout(res, 30)); // the mention notification is sent without waiting
   assert.deepEqual(r.agentRuns.map((a) => a.slug), ["nvda-watch", "pif"]);
   const inbox = await adb.many("SELECT * FROM notifications WHERE memberId = ? AND type = 'mention'", [ben.id]);
   assert.equal(inbox.length, 1);

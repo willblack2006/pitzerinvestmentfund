@@ -38,7 +38,7 @@ function sse(resp, { chunk = 7 } = {}) {
 
 test.beforeEach(async () => {
   replies = []; requests = [];
-  setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
+  await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
   tools.setBaseUrl("http://app.test");
   global.fetch = async (url, opts) => {
     const u = String(url);
@@ -125,7 +125,7 @@ test("a watched run streams steps and decoded answer text, then done; an unwatch
 
 test("a refused run reports the refusal on its stream", async () => {
   const m = await member("Broke");
-  setSettings({ aiMonthlyCapUsd: 0, aiMemberDailyUsd: 5 });
+  await setSettings({ aiMonthlyCapUsd: 0, aiMemberDailyUsd: 5 });
   const events = [];
   await assert.rejects(runs.run({ workflow: "ask_pif", memberId: m.id, onCreate: (id) => stream.subscribe(id, (e) => events.push(e)) }, async () => "x"));
   assert.equal(events.at(-1).type, "error");
