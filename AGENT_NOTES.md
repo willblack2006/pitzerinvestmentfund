@@ -375,3 +375,7 @@ Format:
 
 ## 2026-12-03 — Claude (Phase 1 batch P1-09: lib/agents part 1 on adb)
 - Did: agents/{memory, handoffs, askThreads, runs, index, health, proposals, budget, notifyAi} on `adb`. `RunContext.save()` now queues its writes in order and `run()` awaits the final save, so `agent_runs.steps` can lag the in-memory steps while a run is in progress. `recordEvent` returns null on a duplicate dedupeKey. `openai.respond()` awaits its before/after hooks (the monthly cap check is async now).
+
+## 2026-12-03 — Claude (Phase 1 batch P1-10: feed and platform on adb)
+- Did: lib/feed/{follows, query, comments, share, agents, mentions, store}, lib/platform/{bus, feed}, lib/metrics/registry on `adb`. `bus.emit` still defers handlers (`setImmediate`), now with `.catch`; `{sync:true}` awaits them. `store.ensure()` and `runsHas()` are async (use `lib/db/introspect`). `platform.test.js` still requires the sync `../db` for the schema loaders only (P1-16).
+- Gotcha: `chat.parseMentions` is sync and called by `mentions.parseMemberMentions` (lib/chat.js and lib/notify.js are P1-13).

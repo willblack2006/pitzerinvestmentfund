@@ -457,10 +457,6 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT status FROM agent_memory WHERE id = ?"
- },
- {
-  "file": "lib/agents/memory.js",
   "sql": "UPDATE agent_memory SET asOf = COALESCE(?, asOf), sourceUrl = COALESCE(?, sourceUrl), confidence = ? WHERE id = ?"
  },
  {
@@ -945,19 +941,19 @@
  },
  {
   "file": "lib/feed/agents.js",
-  "sql": "SELECT COUNT(*) AS n, SUM(status = 'done') AS ok, SUM(status = 'failed') AS failed, MAX(createdAt) AS last FROM agent_runs r WHERE (r.agentId = ? OR (r.agentId IS NULL AND r.workflow = ?)) AND r.createdAt >= ?"
+  "sql": "SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed, MAX(createdAt) AS last FROM agent_runs r WHERE (r.agentId = ? OR (r.agentId IS NULL AND r.workflow = ?)) AND r.createdAt >= ?"
  },
  {
   "file": "lib/feed/agents.js",
-  "sql": "SELECT COUNT(*) AS n, SUM(status = 'done') AS ok, SUM(status = 'failed') AS failed, MAX(createdAt) AS last FROM agent_runs r WHERE r.agentId = ? AND r.createdAt >= ?"
+  "sql": "SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed, MAX(createdAt) AS last FROM agent_runs r WHERE r.agentId = ? AND r.createdAt >= ?"
  },
  {
   "file": "lib/feed/agents.js",
-  "sql": "SELECT SUM(f.verdict = 'useful') AS useful, SUM(f.verdict = 'wrong') AS wrong, SUM(f.verdict = 'not_useful') AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId WHERE (r.agentId = ? OR (r.agentId IS NULL AND r.workflow = ?))"
+  "sql": "SELECT SUM(CASE WHEN f.verdict = 'useful' THEN 1 ELSE 0 END) AS useful, SUM(CASE WHEN f.verdict = 'wrong' THEN 1 ELSE 0 END) AS wrong, SUM(CASE WHEN f.verdict = 'not_useful' THEN 1 ELSE 0 END) AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId WHERE (r.agentId = ? OR (r.agentId IS NULL AND r.workflow = ?))"
  },
  {
   "file": "lib/feed/agents.js",
-  "sql": "SELECT SUM(f.verdict = 'useful') AS useful, SUM(f.verdict = 'wrong') AS wrong, SUM(f.verdict = 'not_useful') AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId WHERE r.agentId = ?"
+  "sql": "SELECT SUM(CASE WHEN f.verdict = 'useful' THEN 1 ELSE 0 END) AS useful, SUM(CASE WHEN f.verdict = 'wrong' THEN 1 ELSE 0 END) AS wrong, SUM(CASE WHEN f.verdict = 'not_useful' THEN 1 ELSE 0 END) AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId WHERE r.agentId = ?"
  },
  {
   "file": "lib/feed/agents.js",
@@ -989,11 +985,11 @@
  },
  {
   "file": "lib/feed/comments.js",
-  "sql": "INSERT INTO feed_comments (itemId, memberId, agentId, runId, text, mentions) VALUES (?, NULL, ?, ?, ?, ?)"
+  "sql": "INSERT INTO feed_comments (itemId, memberId, agentId, runId, text, mentions) VALUES (?, NULL, ?, ?, ?, ?) RETURNING *"
  },
  {
   "file": "lib/feed/comments.js",
-  "sql": "INSERT INTO feed_comments (itemId, memberId, text, mentions) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO feed_comments (itemId, memberId, text, mentions) VALUES (?, ?, ?, ?) RETURNING *"
  },
  {
   "file": "lib/feed/comments.js",
@@ -1017,7 +1013,7 @@
  },
  {
   "file": "lib/feed/comments.js",
-  "sql": "SELECT emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM feed_reactions WHERE itemId = ? GROUP BY emoji"
+  "sql": "SELECT emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM feed_reactions WHERE itemId = ? GROUP BY emoji"
  },
  {
   "file": "lib/feed/comments.js",
@@ -1029,7 +1025,7 @@
  },
  {
   "file": "lib/feed/comments.js",
-  "sql": "UPDATE feed_comments SET deletedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE feed_comments SET deletedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/feed/follows.js",
@@ -1041,7 +1037,7 @@
  },
  {
   "file": "lib/feed/follows.js",
-  "sql": "INSERT INTO feed_cursors (name, lastId) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET lastId = excluded.lastId, updatedAt = datetime('now')"
+  "sql": "INSERT INTO feed_cursors (name, lastId) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET lastId = excluded.lastId, updatedAt = ?"
  },
  {
   "file": "lib/feed/follows.js",
@@ -1093,15 +1089,15 @@
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "INSERT INTO feed_reads (memberId, lastReadId) VALUES (?, ?)\n    ON CONFLICT(memberId) DO UPDATE SET lastReadId = MAX(lastReadId, excluded.lastReadId), updatedAt = datetime('now')"
+  "sql": "INSERT INTO feed_reads (memberId, lastReadId) VALUES (?, ?)\n    ON CONFLICT(memberId) DO UPDATE SET lastReadId = CASE WHEN feed_reads.lastReadId > excluded.lastReadId THEN feed_reads.lastReadId ELSE excluded.lastReadId END, updatedAt = ?"
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT COUNT(*) AS c, SUM(f.importance = 'high') AS high FROM feed_items f LEFT JOIN agents a ON a.id = f.agentId\n    WHERE (NOT (COALESCE(f.visibility, 'team') = 'private' OR COALESCE(a.visibility, 'team') = 'private')\n      OR a.ownerId = ? OR (f.actorType = 'member' AND f.actorId = ?)) AND NOT (f.actorType = 'member' AND f.actorId = ?)"
+  "sql": "SELECT COUNT(*) AS c, SUM(CASE WHEN f.importance = 'high' THEN 1 ELSE 0 END) AS high FROM feed_items f LEFT JOIN agents a ON a.id = f.agentId\n    WHERE (NOT (COALESCE(f.visibility, 'team') = 'private' OR COALESCE(a.visibility, 'team') = 'private')\n      OR a.ownerId = ? OR (f.actorType = 'member' AND f.actorId = ?)) AND NOT (f.actorType = 'member' AND f.actorId = ?)"
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT COUNT(*) AS c, SUM(f.importance = 'high') AS high FROM feed_items f LEFT JOIN agents a ON a.id = f.agentId\n    WHERE (NOT (COALESCE(f.visibility, 'team') = 'private' OR COALESCE(a.visibility, 'team') = 'private')\n      OR a.ownerId = ? OR (f.actorType = 'member' AND f.actorId = ?)) AND f.id > ? AND NOT (f.actorType = 'member' AND f.actorId = ?)"
+  "sql": "SELECT COUNT(*) AS c, SUM(CASE WHEN f.importance = 'high' THEN 1 ELSE 0 END) AS high FROM feed_items f LEFT JOIN agents a ON a.id = f.agentId\n    WHERE (NOT (COALESCE(f.visibility, 'team') = 'private' OR COALESCE(a.visibility, 'team') = 'private')\n      OR a.ownerId = ? OR (f.actorType = 'member' AND f.actorId = ?)) AND f.id > ? AND NOT (f.actorType = 'member' AND f.actorId = ?)"
  },
  {
   "file": "lib/feed/query.js",
@@ -1233,19 +1229,19 @@
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM feed_reactions WHERE itemId IN (?) GROUP BY itemId, emoji"
+  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM feed_reactions WHERE itemId IN (?) GROUP BY itemId, emoji"
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM feed_reactions WHERE itemId IN (?,?) GROUP BY itemId, emoji"
+  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM feed_reactions WHERE itemId IN (?,?) GROUP BY itemId, emoji"
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM feed_reactions WHERE itemId IN (?,?,?,?) GROUP BY itemId, emoji"
+  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM feed_reactions WHERE itemId IN (?,?,?,?) GROUP BY itemId, emoji"
  },
  {
   "file": "lib/feed/query.js",
-  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM feed_reactions WHERE itemId IN (?,?,?,?,?,?,?) GROUP BY itemId, emoji"
+  "sql": "SELECT itemId, emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM feed_reactions WHERE itemId IN (?,?,?,?,?,?,?) GROUP BY itemId, emoji"
  },
  {
   "file": "lib/feed/query.js",
@@ -1269,10 +1265,6 @@
  },
  {
   "file": "lib/feed/share.js",
-  "sql": "SELECT * FROM agent_runs WHERE id = ?"
- },
- {
-  "file": "lib/feed/share.js",
   "sql": "SELECT id FROM feed_items WHERE kind = 'ask_shared' AND runId = ?"
  },
  {
@@ -1293,7 +1285,11 @@
  },
  {
   "file": "lib/feed/store.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
+ },
+ {
+  "file": "lib/feed/store.js",
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "lib/learnProgress.js",
@@ -1437,7 +1433,7 @@
  },
  {
   "file": "lib/platform/bus.js",
-  "sql": "INSERT INTO agent_messages (fromAgentId, fromRunId, toAgentId, topic, kind, symbol, payload)\n    VALUES (?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_messages (fromAgentId, fromRunId, toAgentId, topic, kind, symbol, payload)\n    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/platform/bus.js",
@@ -1445,7 +1441,7 @@
  },
  {
   "file": "lib/platform/feed.js",
-  "sql": "INSERT INTO feed_items (kind, actorType, actorId, agentId, runId, symbol, pitchId, title, body, visibility, importance)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO feed_items (kind, actorType, actorId, agentId, runId, symbol, pitchId, title, body, visibility, importance)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/platform/feed.js",
@@ -3413,10 +3409,6 @@
  },
  {
   "file": "test/feed.test.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "test/feed.test.js",
   "sql": "DELETE FROM notifications"
  },
  {
@@ -3425,27 +3417,23 @@
  },
  {
   "file": "test/feed.test.js",
-  "sql": "INSERT INTO agent_runs (workflow, memberId, status, output, costUsd) VALUES ('ask_pif', ?, 'done', ?, 0.02)"
+  "sql": "INSERT INTO agent_runs (workflow, memberId, status, output, costUsd) VALUES ('ask_pif', ?, 'done', ?, 0.02) RETURNING id"
  },
  {
   "file": "test/feed.test.js",
-  "sql": "INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, spec) VALUES (?, ?, ?, 'engine', ?, ?, ?)"
+  "sql": "INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, spec) VALUES (?, ?, ?, 'engine', ?, ?, ?) RETURNING id"
  },
  {
   "file": "test/feed.test.js",
-  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canUseAi, active) VALUES (?, 'analyst', 'x', ?, 'x:y', ?, ?, 1)"
+  "sql": "INSERT INTO feed_cursors (name, lastId) VALUES ('follow_digest', 0) ON CONFLICT (name) DO UPDATE SET lastId = 0"
  },
  {
   "file": "test/feed.test.js",
-  "sql": "INSERT OR IGNORE INTO positions (symbol, shares, lastPrice) VALUES ('NVDA', 10, 100)"
+  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canUseAi, active) VALUES (?, 'analyst', 'x', ?, 'x:y', ?, ?, 1) RETURNING id"
  },
  {
   "file": "test/feed.test.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
- },
- {
-  "file": "test/feed.test.js",
-  "sql": "INSERT OR REPLACE INTO feed_cursors (name, lastId) VALUES ('follow_digest', 0)"
+  "sql": "INSERT INTO positions (symbol, shares, lastPrice) VALUES ('NVDA', 10, 100) ON CONFLICT (symbol) DO NOTHING"
  },
  {
   "file": "test/feed.test.js",
@@ -3454,10 +3442,6 @@
  {
   "file": "test/feed.test.js",
   "sql": "SELECT * FROM notifications WHERE memberId = ? AND type = 'mention'"
- },
- {
-  "file": "test/feed.test.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
  },
  {
   "file": "test/feed.test.js",
@@ -3597,15 +3581,15 @@
  },
  {
   "file": "test/platform.test.js",
-  "sql": "INSERT INTO agent_runs (workflow) VALUES ('macro_brief')"
+  "sql": "INSERT INTO agent_runs (workflow) VALUES ('macro_brief') RETURNING id"
  },
  {
   "file": "test/platform.test.js",
-  "sql": "INSERT INTO agent_runs (workflow) VALUES ('thesis_check')"
+  "sql": "INSERT INTO agent_runs (workflow) VALUES ('thesis_check') RETURNING id"
  },
  {
   "file": "test/platform.test.js",
-  "sql": "INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done')"
+  "sql": "INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done') RETURNING id"
  },
  {
   "file": "test/platform.test.js",
@@ -3613,7 +3597,7 @@
  },
  {
   "file": "test/platform.test.js",
-  "sql": "INSERT INTO members (name, role, pinHash) VALUES (?, 'Analyst', '')"
+  "sql": "INSERT INTO members (name, role, pinHash) VALUES (?, 'Analyst', '') RETURNING id"
  },
  {
   "file": "test/platform.test.js",
@@ -3634,6 +3618,14 @@
  {
   "file": "test/platform.test.js",
   "sql": "SELECT * FROM agents WHERE kind = 'builtin'"
+ },
+ {
+  "file": "test/platform.test.js",
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
+ },
+ {
+  "file": "test/platform.test.js",
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "test/platform.test.js",
@@ -3662,10 +3654,6 @@
  {
   "file": "test/platform.test.js",
   "sql": "SELECT lastRunAt FROM agents WHERE id = ?"
- },
- {
-  "file": "test/platform.test.js",
-  "sql": "SELECT name FROM sqlite_master WHERE type = 'table'"
  },
  {
   "file": "test/platform.test.js",
