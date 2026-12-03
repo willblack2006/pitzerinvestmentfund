@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const finnhub = require("../lib/sources/finnhub");
 const yahoo = require("../lib/sources/yahoo");
 const fred = require("../lib/sources/fred");
@@ -9,8 +9,8 @@ const { buildCalendarEvents, toICS, quarterlyRebalanceDates } = require("../lib/
 const router = express.Router();
 
 async function gatherEvents(months) {
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];
   const windowStart = new Date().toISOString().slice(0, 10);
   const windowEnd = new Date(Date.now() + months * 31 * 864e5).toISOString().slice(0, 10);

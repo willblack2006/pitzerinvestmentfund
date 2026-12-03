@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
 const fundamentals = require("../lib/fundamentals");
@@ -54,10 +54,10 @@ async function rawFactorsFor(symbol, benchSeries) {
   return { symbol, earningsYield, fcfYield, bookYield, momentum, roe, grossProfitability, piotroskiRatio, accruals, volatility, beta, marketCap };
 }
 
-function universeSymbols(scope) {
-  const positions = db.prepare("SELECT symbol, marketValue FROM positions").all();
+async function universeSymbols(scope) {
+  const positions = await adb.many("SELECT symbol, marketValue FROM positions");
   const owned = positions.map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   return { symbols, owned, positions };
 }
@@ -66,7 +66,7 @@ function universeSymbols(scope) {
 // universe is too costly to fetch on every request).
 router.get("/factors", async (req, res) => {
   const scope = ["holdings", "watchlist", "all"].includes(req.query.scope) ? req.query.scope : "all";
-  const { symbols, owned, positions } = universeSymbols(scope);
+  const { symbols, owned, positions } = await universeSymbols(scope);
   if (!symbols.length) return res.json({ scope, rows: [], tilt: null });
 
   let benchSeries = [];
@@ -84,7 +84,7 @@ router.get("/factors", async (req, res) => {
 // (plus the symbol itself, if it's neither).
 router.get("/factors/:symbol", async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
-  const { symbols } = universeSymbols("all");
+  const { symbols } = await universeSymbols("all");
   const universe = [...new Set([...symbols, symbol])];
   let benchSeries = [];
   try { benchSeries = await yahoo.getChart("SPY", "1y", "1d"); } catch { /* best effort */ }
