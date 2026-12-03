@@ -3,16 +3,18 @@
 // shared with the club. Any member can add to or remove from a shared list; only its creator or
 // an admin can rename it, change who sees it, or delete it.
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
+const { sqlNow } = require("../lib/db/time");
 const { requireSignedIn, optionalMember } = require("../middleware/auth");
 const { getPrefs, setPrefs } = require("../lib/prefs");
 
 const router = express.Router();
+const intId = (v) => (Number.isSafeInteger(Number(v)) ? Number(v) : -1); // a non-numeric id matches nothing (Postgres would throw)
 const TICKER = /^[A-Z0-9.\-^=]{1,12}$/;
 const MAX_LISTS = 50, MAX_ITEMS = 200;
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const cleanSymbol = (s) => String(s || "").toUpperCase().replace(/^\$/, "").trim();
-const nameOf = (id) => (id ? db.prepare("SELECT name FROM members WHERE id = ?").get(id)?.name || null : null);
+const nameOf = async (id) => (id ? (await adb.one("SELECT name FROM members WHERE id = ?", [id]))?.name || null : null);
 
 // What the viewer may do with a custom list.
 function rights(list, me) {
@@ -22,61 +24,62 @@ function rights(list, me) {
   return { view, edit: view, manage: owner || (!!me.isAdmin && list.visibility === "club") };
 }
 
-function customList(id) { return db.prepare("SELECT * FROM watchlists WHERE id = ?").get(id); }
+async function customList(id) { return await adb.one("SELECT * FROM watchlists WHERE id = ?", [intId(id)]); }
 
-function summary(list, me, symbol = null) {
+async function summary(list, me, symbol = null) {
   const r = rights(list, me);
   return {
     key: String(list.id), kind: "custom", id: list.id, name: list.name, description: list.description, visibility: list.visibility,
-    owner: nameOf(list.ownerId), mine: list.ownerId === me?.id,
-    count: db.prepare("SELECT COUNT(*) AS c FROM watchlist_items WHERE listId = ?").get(list.id).c,
+    owner: await nameOf(list.ownerId), mine: list.ownerId === me?.id,
+    count: (await adb.one("SELECT COUNT(*) AS c FROM watchlist_items WHERE listId = ?", [list.id])).c,
     canEdit: r.edit, canManage: r.manage,
-    has: symbol ? !!db.prepare("SELECT 1 FROM watchlist_items WHERE listId = ? AND symbol = ?").get(list.id, symbol) : undefined,
+    has: symbol ? !!await adb.one("SELECT 1 FROM watchlist_items WHERE listId = ? AND symbol = ?", [list.id, symbol]) : undefined,
     updatedAt: list.updatedAt,
   };
 }
 
 // All lists the viewer can see. ?symbol=X adds `has` to each (for "Add to list" menus).
-router.get("/watchlists", optionalMember, (req, res) => {
+router.get("/watchlists", optionalMember, async (req, res) => {
   const me = req.member;
   const symbol = req.query.symbol ? cleanSymbol(req.query.symbol) : null;
-  const holdings = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const fund = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const holdings = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const fund = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const out = [
     { key: "holdings", kind: "holdings", name: "Fund holdings", description: "What the fund owns now. Updates itself.", visibility: "club", count: holdings.length, canEdit: false, canManage: false, has: symbol ? holdings.includes(symbol) : undefined },
     { key: "fund", kind: "fund", name: "Fund watchlist", description: "Companies the fund is tracking but doesn't own. The analysis pages use this list.", visibility: "club", count: fund.length, canEdit: !!me, canManage: false, has: symbol ? fund.includes(symbol) : undefined },
   ];
   if (me) {
-    const following = getPrefs(me.id).myTickers || [];
+    const following = (await getPrefs(me.id)).myTickers || [];
     out.push({ key: "following", kind: "following", name: "Following", description: "Tickers you follow. They show up in For you on Today.", visibility: "private", mine: true, count: following.length, canEdit: true, canManage: false, has: symbol ? following.includes(symbol) : undefined });
-    const lists = db.prepare("SELECT * FROM watchlists WHERE ownerId = ? OR visibility = 'club' ORDER BY (ownerId = ?) DESC, lower(name)").all(me.id, me.id);
-    out.push(...lists.map((l) => summary(l, me, symbol)));
+    const lists = await adb.many("SELECT * FROM watchlists WHERE ownerId = ? OR visibility = 'club' ORDER BY (ownerId = ?) DESC, lower(name)", [me.id, me.id]);
+    for (const l of lists) out.push(await summary(l, me, symbol));
   }
   res.json(out);
 });
 
 // One list's tickers.
-router.get("/watchlists/:key", optionalMember, (req, res) => {
+router.get("/watchlists/:key", optionalMember, async (req, res) => {
   const me = req.member;
   const key = req.params.key;
   if (key === "holdings") {
-    const items = db.prepare("SELECT symbol, shares FROM positions ORDER BY symbol").all().map((p) => ({ symbol: p.symbol, note: `${+Number(p.shares).toFixed(4)} shares`, addedBy: null, addedAt: null }));
+    const items = (await adb.many("SELECT symbol, shares FROM positions ORDER BY symbol")).map((p) => ({ symbol: p.symbol, note: `${+Number(p.shares).toFixed(4)} shares`, addedBy: null, addedAt: null }));
     return res.json({ list: { key, kind: "holdings", name: "Fund holdings", canEdit: false, canManage: false }, items });
   }
   if (key === "fund") {
-    const items = db.prepare("SELECT * FROM watchlist ORDER BY addedAt DESC").all().map((w) => ({ id: w.id, symbol: w.symbol, note: w.note || w.sourcedFrom || "", addedBy: null, addedAt: w.addedAt }));
+    const items = (await adb.many("SELECT * FROM watchlist ORDER BY addedAt DESC")).map((w) => ({ id: w.id, symbol: w.symbol, note: w.note || w.sourcedFrom || "", addedBy: null, addedAt: w.addedAt }));
     return res.json({ list: { key, kind: "fund", name: "Fund watchlist", canEdit: !!me, canManage: false }, items });
   }
   if (!me) return res.status(401).json({ error: "Sign in to see members' lists.", code: "signin_required" });
   if (key === "following") {
-    const items = (getPrefs(me.id).myTickers || []).map((s) => ({ symbol: s, note: "", addedBy: null, addedAt: null }));
+    const items = ((await getPrefs(me.id)).myTickers || []).map((s) => ({ symbol: s, note: "", addedBy: null, addedAt: null }));
     return res.json({ list: { key, kind: "following", name: "Following", visibility: "private", mine: true, canEdit: true, canManage: false }, items });
   }
-  const list = customList(key);
+  const list = await customList(key);
   if (!list || !rights(list, me).view) return bad(res, "List not found.", 404);
-  const items = db.prepare("SELECT * FROM watchlist_items WHERE listId = ? ORDER BY addedAt DESC, id DESC").all(list.id)
-    .map((i) => ({ symbol: i.symbol, note: i.note, addedBy: nameOf(i.addedBy), addedAt: i.addedAt }));
-  res.json({ list: summary(list, me), items });
+  const items = (await adb.many("SELECT * FROM watchlist_items WHERE listId = ? ORDER BY addedAt DESC, id DESC", [list.id]))
+    .map((i) => ({ symbol: i.symbol, note: i.note, addedBy: i.addedBy, addedAt: i.addedAt }));
+  for (const it of items) it.addedBy = await nameOf(it.addedBy);
+  res.json({ list: await summary(list, me), items });
 });
 
 function cleanMeta(body, partial) {
@@ -93,16 +96,16 @@ function cleanMeta(body, partial) {
   return out;
 }
 
-router.post("/watchlists", requireSignedIn, (req, res) => {
+router.post("/watchlists", requireSignedIn, async (req, res) => {
   let m;
   try { m = cleanMeta(req.body || {}, false); } catch (e) { return bad(res, e.message); }
-  if (db.prepare("SELECT COUNT(*) AS c FROM watchlists WHERE ownerId = ?").get(req.member.id).c >= MAX_LISTS) return bad(res, `You can have up to ${MAX_LISTS} lists.`);
-  const info = db.prepare("INSERT INTO watchlists (ownerId, name, description, visibility) VALUES (?, ?, ?, ?)").run(req.member.id, m.name, m.description || "", m.visibility);
-  res.status(201).json(summary(customList(info.lastInsertRowid), req.member));
+  if ((await adb.one("SELECT COUNT(*) AS c FROM watchlists WHERE ownerId = ?", [req.member.id])).c >= MAX_LISTS) return bad(res, `You can have up to ${MAX_LISTS} lists.`);
+  const { id } = await adb.one("INSERT INTO watchlists (ownerId, name, description, visibility) VALUES (?, ?, ?, ?) RETURNING id", [req.member.id, m.name, m.description || "", m.visibility]);
+  res.status(201).json(await summary(await customList(id), req.member));
 });
 
-router.put("/watchlists/:id", requireSignedIn, (req, res) => {
-  const list = customList(req.params.id);
+router.put("/watchlists/:id", requireSignedIn, async (req, res) => {
+  const list = await customList(req.params.id);
   if (!list || !rights(list, req.member).view) return bad(res, "List not found.", 404);
   if (!rights(list, req.member).manage) return bad(res, "Only the list's creator (or an admin) can change it.", 403);
   let m;
@@ -110,72 +113,72 @@ router.put("/watchlists/:id", requireSignedIn, (req, res) => {
   // Admins can moderate a shared list but can't make someone else's list private to its owner.
   if (m.visibility && list.ownerId !== req.member.id && m.visibility !== list.visibility) return bad(res, "Only the list's creator can change who sees it.", 403);
   const next = { ...list, ...m };
-  db.prepare("UPDATE watchlists SET name = ?, description = ?, visibility = ?, updatedAt = datetime('now') WHERE id = ?").run(next.name, next.description, next.visibility, list.id);
-  res.json(summary(customList(list.id), req.member));
+  await adb.run("UPDATE watchlists SET name = ?, description = ?, visibility = ?, updatedAt = ? WHERE id = ?", [next.name, next.description, next.visibility, sqlNow(), list.id]);
+  res.json(await summary(await customList(list.id), req.member));
 });
 
-router.delete("/watchlists/:id", requireSignedIn, (req, res) => {
-  const list = customList(req.params.id);
+router.delete("/watchlists/:id", requireSignedIn, async (req, res) => {
+  const list = await customList(req.params.id);
   if (!list || !rights(list, req.member).view) return bad(res, "List not found.", 404);
   if (!rights(list, req.member).manage) return bad(res, "Only the list's creator (or an admin) can delete it.", 403);
-  db.prepare("DELETE FROM watchlists WHERE id = ?").run(list.id);
+  await adb.run("DELETE FROM watchlists WHERE id = ?", [list.id]);
   res.status(204).end();
 });
 
 // Add a ticker. Works for "following", "fund" and custom lists you can edit.
-router.post("/watchlists/:key/items", requireSignedIn, (req, res) => {
+router.post("/watchlists/:key/items", requireSignedIn, async (req, res) => {
   const symbol = cleanSymbol(req.body?.symbol);
   if (!TICKER.test(symbol)) return bad(res, "Enter a ticker like AAPL or BRK-B.");
   const note = String(req.body?.note || "").trim().slice(0, 200);
   const key = req.params.key;
   if (key === "holdings") return bad(res, "Fund holdings update themselves when the fund buys or sells.", 403);
   if (key === "following") {
-    const cur = getPrefs(req.member.id).myTickers || [];
+    const cur = (await getPrefs(req.member.id)).myTickers || [];
     if (cur.includes(symbol)) return bad(res, `You already follow ${symbol}.`, 409);
-    try { setPrefs(req.member.id, { myTickers: [...cur, symbol] }); } catch (e) { return bad(res, e.message); }
+    try { await setPrefs(req.member.id, { myTickers: [...cur, symbol] }); } catch (e) { return bad(res, e.message); }
     return res.status(201).json({ symbol });
   }
   if (key === "fund") {
     try {
-      db.prepare("INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt) VALUES (?, ?, ?, datetime('now'))").run(symbol, note, String(req.body?.sourcedFrom || "").slice(0, 100));
+      await adb.run("INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt) VALUES (?, ?, ?, ?)", [symbol, note, String(req.body?.sourcedFrom || "").slice(0, 100), sqlNow()]);
     } catch (e) {
       if (String(e).includes("UNIQUE")) return bad(res, `${symbol} is already on the fund watchlist.`, 409);
       throw e;
     }
     return res.status(201).json({ symbol });
   }
-  const list = customList(key);
+  const list = await customList(key);
   if (!list || !rights(list, req.member).view) return bad(res, "List not found.", 404);
-  if (db.prepare("SELECT COUNT(*) AS c FROM watchlist_items WHERE listId = ?").get(list.id).c >= MAX_ITEMS) return bad(res, `A list holds up to ${MAX_ITEMS} tickers.`);
+  if ((await adb.one("SELECT COUNT(*) AS c FROM watchlist_items WHERE listId = ?", [list.id])).c >= MAX_ITEMS) return bad(res, `A list holds up to ${MAX_ITEMS} tickers.`);
   try {
-    db.prepare("INSERT INTO watchlist_items (listId, symbol, note, addedBy) VALUES (?, ?, ?, ?)").run(list.id, symbol, note, req.member.id);
+    await adb.run("INSERT INTO watchlist_items (listId, symbol, note, addedBy) VALUES (?, ?, ?, ?)", [list.id, symbol, note, req.member.id]);
   } catch (e) {
     if (String(e).includes("UNIQUE")) return bad(res, `${symbol} is already on ${list.name}.`, 409);
     throw e;
   }
-  db.prepare("UPDATE watchlists SET updatedAt = datetime('now') WHERE id = ?").run(list.id);
+  await adb.run("UPDATE watchlists SET updatedAt = ? WHERE id = ?", [sqlNow(), list.id]);
   res.status(201).json({ symbol });
 });
 
-router.delete("/watchlists/:key/items/:symbol", requireSignedIn, (req, res) => {
+router.delete("/watchlists/:key/items/:symbol", requireSignedIn, async (req, res) => {
   const symbol = cleanSymbol(req.params.symbol);
   const key = req.params.key;
   if (key === "holdings") return bad(res, "Fund holdings update themselves when the fund buys or sells.", 403);
   if (key === "following") {
-    const cur = getPrefs(req.member.id).myTickers || [];
+    const cur = (await getPrefs(req.member.id)).myTickers || [];
     if (!cur.includes(symbol)) return bad(res, "Not on the list.", 404);
-    setPrefs(req.member.id, { myTickers: cur.filter((s) => s !== symbol) });
+    await setPrefs(req.member.id, { myTickers: cur.filter((s) => s !== symbol) });
     return res.status(204).end();
   }
   if (key === "fund") {
-    const info = db.prepare("DELETE FROM watchlist WHERE symbol = ?").run(symbol);
+    const info = await adb.run("DELETE FROM watchlist WHERE symbol = ?", [symbol]);
     return info.changes ? res.status(204).end() : bad(res, "Not on the list.", 404);
   }
-  const list = customList(key);
+  const list = await customList(key);
   if (!list || !rights(list, req.member).view) return bad(res, "List not found.", 404);
-  const info = db.prepare("DELETE FROM watchlist_items WHERE listId = ? AND symbol = ?").run(list.id, symbol);
+  const info = await adb.run("DELETE FROM watchlist_items WHERE listId = ? AND symbol = ?", [list.id, symbol]);
   if (!info.changes) return bad(res, "Not on the list.", 404);
-  db.prepare("UPDATE watchlists SET updatedAt = datetime('now') WHERE id = ?").run(list.id);
+  await adb.run("UPDATE watchlists SET updatedAt = ? WHERE id = ?", [sqlNow(), list.id]);
   res.status(204).end();
 });
 
