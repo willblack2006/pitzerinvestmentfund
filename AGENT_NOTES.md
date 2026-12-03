@@ -372,3 +372,6 @@ Format:
 ## 2026-12-03 — Claude (Phase 1 batch P1-12: fund modules on adb)
 - Did: thirteenFLive, portfolio (transactions via `adb.tx`), paperSeason, dividends, today, signals on `adb`. News editions are kept 90 days now (was 12). `.gitignore` had `data/` which also hid `lib/data/`; it is `/data/` now.
 - Gotchas: `lib/settings.js` getSettings/setSettings and `notify()` are still sync (P1-13) and are awaited at call sites already.
+
+## 2026-12-03 — Claude (Phase 1 batch P1-09: lib/agents part 1 on adb)
+- Did: agents/{memory, handoffs, askThreads, runs, index, health, proposals, budget, notifyAi} on `adb`. `RunContext.save()` now queues its writes in order and `run()` awaits the final save, so `agent_runs.steps` can lag the in-memory steps while a run is in progress. `recordEvent` returns null on a duplicate dedupeKey. `openai.respond()` awaits its before/after hooks (the monthly cap check is async now).

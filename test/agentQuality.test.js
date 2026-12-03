@@ -23,14 +23,14 @@ const { setSettings } = require("../lib/settings");
 
 const realFetch = global.fetch;
 test.beforeEach(async () => { await adb.exec("DELETE FROM agent_runs; DELETE FROM agent_events;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 0.5 }); });
-test.afterEach(() => { global.fetch = realFetch; });
+test.afterEach(async () => { global.fetch = realFetch; });
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const msg = (text, extra = {}) => ({ model: "gpt-6.1-sol", status: "completed", usage: { input_tokens: 100, output_tokens: 10 }, output: [{ type: "message", content: [{ type: "output_text", text }] }], ...extra });
 
 // ---- numbers check: no false flags on labels, rules, dates ----
 
-test("verify: rule numbers, index names, dates and times are not read as amounts", () => {
+test("verify: rule numbers, index names, dates and times are not read as amounts", async () => {
   const text = "Executives sold under Rule 10b5-1 plans; 10b5-1 sales aren't a signal. The S&P 500 rose on Nov 17 at 4:30 PM. Item 2.02 of the 8-K. Revenue was $4.2 billion, up 12.5%. It's the 1st time.";
   assert.deepEqual(verify.extractNumbers(text).map((n) => n.raw), ["$4.2 billion", "12.5%"]);
   assert.deepEqual(verify.unbackedNumbers(text, [{ revenue: 4.2e9, growth: 0.125 }]), []);
@@ -38,7 +38,7 @@ test("verify: rule numbers, index names, dates and times are not read as amounts
 
 // ---- quote repair ----
 
-test("verify: a near-verbatim quote is replaced by the exact source sentence; a wrong number is not", () => {
+test("verify: a near-verbatim quote is replaced by the exact source sentence; a wrong number is not", async () => {
   const src = "Total revenue for the third quarter was $4.2 billion, an increase of 12% compared with the prior-year period. The Company repurchased 3.1 million shares.";
   const [good, wrongNumber, invented] = verify.verifyAndRepairQuotes([
     { quote: "Revenue for the third quarter was $4.2 billion, up 12% compared with the prior year period", source: "f" },
@@ -56,7 +56,7 @@ test("verify: a near-verbatim quote is replaced by the exact source sentence; a 
 
 // ---- tool results ----
 
-test("tools: results are compacted (Yahoo raw/fmt, empties, long floats) and fitted without cutting JSON", () => {
+test("tools: results are compacted (Yahoo raw/fmt, empties, long floats) and fitted without cutting JSON", async () => {
   assert.deepEqual(tools.compact({ pe: { raw: 15.0877285, fmt: "15.09" }, empty: {}, none: null, s: "", list: [0.5357837470620785, 7], big: 182527000000 }),
     { pe: 15.088, list: [0.53578, 7], big: 182527000000 });
   const huge = { thesis: "keep me", rows: Array.from({ length: 2000 }, (_, i) => ({ date: `2024-01-${String((i % 28) + 1).padStart(2, "0")}`, v: i })) };
@@ -87,7 +87,7 @@ test("tools: research overview puts thesis, fundamentals and red flags in a smal
 
 // ---- filing source budget ----
 
-test("flash: a long section can't crowd out the others", () => {
+test("flash: a long section can't crowd out the others", async () => {
   const out = fitParts([{ label: "MD&A", body: "a".repeat(30000) }, { label: "Risk Factors", body: "b".repeat(150000) }, { label: "Legal", body: "c".repeat(5000) }], 120000);
   assert.equal(out[0].body.length, 30000); assert.equal(out[0].cut, false);
   assert.equal(out[2].body.length, 5000);
@@ -146,7 +146,7 @@ test("dispatch: a failed event is retried after a wait, up to 3 runs", async () 
   let attempts = 0;
   agents.register("flaky_test", async () => { attempts++; throw new Error("SEC said 429"); });
   const today = new Date().toISOString().slice(0, 10);
-  const id = agents.recordEvent({ dedupeKey: "flaky:1", type: "X", asOf: today });
+  const id = await agents.recordEvent({ dedupeKey: "flaky:1", type: "X", asOf: today });
   await adb.run("UPDATE agent_events SET status = 'routed', workflow = 'flaky_test', tier = 'inbox' WHERE id = ?", [id]);
   await agents.dispatch();
   assert.equal(attempts, 1);
