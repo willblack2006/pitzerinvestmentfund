@@ -10,6 +10,7 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-thesi
 process.env.OPENAI_API_KEY = "test-key";
 
 const db = require("../db");
+const adb = require("../lib/db");
 const { evaluateKpi, normalizeKpi, validateKpi } = require("../lib/thesis/kpi");
 const health = require("../lib/thesis/health");
 const store = require("../lib/thesis/store");
@@ -96,15 +97,16 @@ test("drift, scenario value and catalyst hit rate", () => {
 
 // ---- Database flows ----
 
-function seed() {
-  const m = db.prepare("INSERT INTO members (name, pinHash, canUseAi) VALUES ('Ada', '', 1)").run();
-  db.prepare("INSERT INTO positions (symbol, shares, marketValue) VALUES ('NVDA', 10, 1000)").run();
-  db.prepare(`INSERT INTO pitches (symbol, status, thesis, catalysts, bearCase, bullPrice, basePrice, bearPrice, decidedAt)
-    VALUES ('NVDA', 'executed', 'Data center GPU demand keeps revenue growing over 30% a year.', 'Blackwell ramp by 2027-02-15', 'Hyperscalers cut capex.', 200, 150, 90, '2026-06-01')`).run();
-  return { id: Number(m.lastInsertRowid), name: "Ada" };
+async function seed() {
+  await require("../lib/db/bootstrap").bootstrap();
+  const m = await adb.one("INSERT INTO members (name, pinHash, canUseAi) VALUES ('Ada', '', 1) RETURNING id");
+  await adb.run("INSERT INTO positions (symbol, shares, marketValue) VALUES ('NVDA', 10, 1000)");
+  await adb.run(`INSERT INTO pitches (symbol, status, thesis, catalysts, bearCase, bullPrice, basePrice, bearPrice, decidedAt)
+    VALUES ('NVDA', 'executed', 'Data center GPU demand keeps revenue growing over 30% a year.', 'Blackwell ramp by 2027-02-15', 'Hyperscalers cut capex.', 200, 150, 90, '2026-06-01')`);
+  return { id: Number(m.id), name: "Ada" };
 }
 let member;
-test.before(async () => { member = seed(); await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
+test.before(async () => { member = await seed(); await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
 
 test("pillars: create, validate, member override beats rules until released", async () => {
   await assert.rejects(store.createPillar({ symbol: "NVDA", text: "short" }), /8\+ characters/);
@@ -129,7 +131,7 @@ test("pillars: create, validate, member override beats rules until released", as
   // An unapproved AI check doesn't move it either.
   await store.recordCheck({ pillarId: p.id, status: "broken", method: "ai" });
   assert.equal((await store.getPillar(p.id)).status, "weakened");
-  const feed = db.prepare("SELECT * FROM feed_items WHERE kind = 'thesis_change'").all();
+  const feed = await adb.many("SELECT * FROM feed_items WHERE kind = 'thesis_change'");
   assert.ok(feed.some((f) => /unknown → intact/.test(f.title)) && feed.some((f) => /intact → weakened/.test(f.title)));
 
   const hist = await store.checks("NVDA", { pillarId: p.id });
@@ -137,14 +139,14 @@ test("pillars: create, validate, member override beats rules until released", as
   assert.equal(hist.find((c) => c.method === "member").memberName, "Ada");
 
   growth = 0.1;
-  db.prepare("UPDATE thesis_pillars SET statusBy = 'rule' WHERE id = ?").run(p.id);
+  await adb.run("UPDATE thesis_pillars SET statusBy = 'rule' WHERE id = ?", [p.id]);
   await evaluate.runRules({ symbols: ["NVDA"], read, force: true });
   assert.equal((await store.getPillar(p.id)).status, "weakened");
-  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM thesis_health WHERE symbol = 'NVDA'").get().n >= 1);
+  assert.ok(Number((await adb.one("SELECT COUNT(*) AS n FROM thesis_health WHERE symbol = 'NVDA'")).n) >= 1);
 });
 
 test("summary: health, drift against the pitch, scenario expected value, catalysts", async () => {
-  db.prepare("INSERT INTO research_notes (symbol, thesis) VALUES ('NVDA', 'Gaming consoles and crypto mining recovery drive a consumer turnaround.') ON CONFLICT(symbol) DO UPDATE SET thesis = excluded.thesis").run();
+  await adb.run("INSERT INTO research_notes (symbol, thesis) VALUES ('NVDA', 'Gaming consoles and crypto mining recovery drive a consumer turnaround.') ON CONFLICT(symbol) DO UPDATE SET thesis = excluded.thesis");
   await store.addScenarioMark({ symbol: "NVDA", bullProb: 0.3, baseProb: 0.5, bearProb: 0.2, memberId: member.id });
   await store.addCatalyst({ symbol: "NVDA", text: "Blackwell ramp", dueDate: "2020-01-01" });
   const s = await evaluate.summarize("NVDA", { price: 150 });

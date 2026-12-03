@@ -22,6 +22,9 @@
   "lanes": {
     "A": [
       "lib/db/**",
+      "scripts/pg-*.js",
+      "test/helpers/pgPreload.mjs",
+      "test/dataMarket.test.js",
       "scripts/check-ownership.js",
       "test/ownership.test.js",
       "test/db*.test.js",

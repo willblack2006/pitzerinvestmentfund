@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { startServer } = require("./helpers");
 
 let s;
-test.before(async () => { delete process.env.OPENAI_API_KEY; s = await startServer(); });
+test.before(async () => { delete process.env.OPENAI_API_KEY; s = await startServer({ shareDb: true }); });
 test.after(async () => { await s.stop(); });
 
 test("ask threads and run streams need AI access; unknown ids are 404", async () => {
@@ -23,12 +23,9 @@ test("ask threads and run streams need AI access; unknown ids are 404", async ()
 });
 
 test("the stream of a finished run answers from the database and closes", async () => {
-  const sqlite = require("libsql");
-  const db = new sqlite(s.dbPath);
   await s.api("/api/ask/threads", { auth: true }); // admin exists
-  const admin = db.prepare("SELECT id FROM members WHERE isAdmin = 1").get();
-  const id = Number(db.prepare("INSERT INTO agent_runs (workflow, memberId, status, output) VALUES ('ask_pif', ?, 'done', ?)").run(admin.id, JSON.stringify({ kind: "ask_pif", answer: "Done." })).lastInsertRowid);
-  db.close();
+  const admin = await s.dbOne("SELECT id FROM members WHERE isAdmin = 1");
+  const id = Number((await s.dbRun("INSERT INTO agent_runs (workflow, memberId, status, output) VALUES ('ask_pif', ?, 'done', ?)", [admin.id, JSON.stringify({ kind: "ask_pif", answer: "Done." })])).lastInsertRowid);
   const res = await fetch(`${s.base}/api/agents/runs/${id}/stream`, { headers: { Cookie: await s.ensureAdmin() } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /event-stream/);

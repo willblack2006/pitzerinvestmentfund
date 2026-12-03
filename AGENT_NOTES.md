@@ -391,3 +391,8 @@ Format:
 - Checked: full suite with PG_TEST_URL passes; server boots on Postgres and /healthz answers.
 - Still open: seed.js and scripts/eval-agents.js still use sync db (SQLite only).
 - P1-14 note: routes/agentMetrics.js is outside lane A; listed in PR 87 body.
+
+## 2026-12-03 — P1-15 (runner) and P1-17 (copy/verify) (lane A)
+- `node scripts/pg-test-suite.js [files]` (needs PG_TEST_URL) runs the suite on Postgres: one migrated template database, a clone per test file (`test/helpers/pgPreload.mjs`). SQLite-facade tests (db, parity, dialect, schwab, codemod) are left to the normal run.
+- `scripts/pg-copy.js` copies pif.db + warehouse.db into a migrated Postgres (`DATABASE_URL`, `--reset`, `--dry-run`); `scripts/pg-verify.js` compares row counts and numeric column sums. Mapping lives in `lib/db/copyMap.js` (alt_events split by license; internal ids offset by 1e9). Checked on a seeded local pair: all 71 tables match.
+- P1-18: data health tile (routes/dataHealth.js, public/views/dataHealth.js) listed as outside lane A in PR 88.

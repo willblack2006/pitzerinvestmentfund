@@ -27,6 +27,7 @@ async function insertRun({ workflow = "filing_flash", status = "done", costUsd =
   return Number((await adb.run(`INSERT INTO agent_runs (workflow, status, costUsd, createdAt, finishedAt, steps, memberId, model, output, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [workflow, status, costUsd, createdAt, finishedAt, JSON.stringify(steps), memberId, model, output ? JSON.stringify(output) : null, error])).lastInsertRowid);
 }
 
+test.before(async () => { await require("../lib/db/bootstrap").bootstrap(); });
 test.beforeEach(async () => {
   await adb.exec("DELETE FROM agent_feedback; DELETE FROM agent_runs; DELETE FROM notifications;");
   try { await adb.exec("DELETE FROM agent_health_alerts;"); } catch { /* created lazily */ }
@@ -200,7 +201,10 @@ test("evals: golden cases lint clean and pass offline with scripted replies", as
   const results = await evals.runAll({ mode: "fake" });
   assert.ok(results.length >= 3);
   for (const r of results) assert.equal(r.pass, true, `${r.agent}/${r.id}: ${r.notes.join("; ")}`);
-  evals.save(db, results, "fake");
+  if (adb.driver === "postgres") { // evals.save writes through an explicit SQLite connection (scripts/eval-agents.js), so write the same rows with adb
+    for (const r of results) await adb.run("INSERT INTO agent_eval_results (agent, caseId, mode, pass, checks, costUsd, runId, error, createdAt) VALUES (?, ?, 'fake', ?, ?, ?, ?, ?, ?)",
+      [r.agent, r.id, r.pass ? 1 : 0, JSON.stringify({ checks: r.checks, notes: r.notes }), r.costUsd || 0, r.runId || null, r.error || null, sql(new Date())]);
+  } else evals.save(db, results, "fake");
   const ff = await metrics.agentStats(await keyFor("filing_flash"), { days: 2 });
   assert.equal(ff.lastEval.cases, 2); assert.equal(ff.lastEval.passed, 2);
 });

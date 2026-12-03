@@ -20,6 +20,9 @@ const runs = require("../lib/agents/runs");
 const { marketHolidays, isTradingDay } = require("../lib/calendar");
 const { BUILTINS } = require("../lib/schema/platform");
 
+// Re-runs the built-in agent seeds (sync schema loader on SQLite, bootstrap on Postgres); both are idempotent.
+const reseed = async () => { if (adb.driver === "postgres") await require("../lib/db/bootstrap").bootstrap(); else require("../lib/schema/platform")(db, { addColumn: () => {} }); };
+test.before(async () => { await require("../lib/db/bootstrap").bootstrap(); });
 const iso = (d) => d.toISOString();
 const member = async (name = "Plat") => (await adb.one("INSERT INTO members (name, role, pinHash) VALUES (?, 'Analyst', '') RETURNING id", [name])).id;
 
@@ -34,14 +37,14 @@ test("schema: built-in agents seeded once per workflow, and loading again is ide
   const rows = await adb.many("SELECT * FROM agents WHERE kind = 'builtin'");
   assert.equal(rows.length, BUILTINS.length);
   assert.equal(rows.find((r) => r.workflow === "filing_flash").slug, "filing-flash");
-  require("../lib/schema")(db, { addColumn: () => {} }); // the columns already exist; this only re-runs the seeds
+  await reseed(); // the columns already exist; this only re-runs the seeds
   assert.equal((await adb.one("SELECT COUNT(*) c FROM agents WHERE kind = 'builtin'")).c, BUILTINS.length);
 });
 
 test("schema: back-fill gives old runs the agent of their workflow", async () => {
   const { id } = await adb.one("INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done') RETURNING id");
   await adb.run("UPDATE agent_runs SET agentId = NULL WHERE id = ?", [id]);
-  require("../lib/schema/platform")(db, { addColumn: () => {} });
+  await reseed();
   const r = await adb.one("SELECT r.agentId, a.workflow FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?", [id]);
   assert.equal(r.workflow, "macro_brief");
 });

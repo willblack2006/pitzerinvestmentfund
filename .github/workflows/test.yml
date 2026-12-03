@@ -23,6 +23,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test -- --test-reporter=spec
+      - name: Test suite on Postgres
+        run: node scripts/pg-test-suite.js
       - name: Ownership check
         if: github.event_name == 'pull_request'
         run: node scripts/check-ownership.js

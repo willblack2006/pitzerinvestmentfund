@@ -43,18 +43,16 @@ test("AI format: suggested questions follow the page", async () => {
 });
 
 test("API: runs-live shows only the member's own running run, with its steps", async () => {
-  const s = await startServer();
+  const s = await startServer({ shareDb: true });
   try {
     assert.equal((await s.api("/api/agents/runs-live")).status, 401);
     assert.deepEqual((await s.api("/api/agents/runs-live", { auth: true })).body, { run: null });
     const other = await s.createMember("Other");
-    const db = require("libsql");
-    const conn = new db(s.dbPath);
+    const adminId = (await s.api("/api/auth/session", { auth: true })).body.member.id;
     const steps = JSON.stringify([{ at: new Date().toISOString(), kind: "tool", name: "get_holdings", args: {}, ok: true, source_url: "#/holdings", error: undefined }]);
-    conn.prepare("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('ask_pif', 1, NULL, 'running', ?)").run(steps);
-    conn.prepare("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('red_team', 1, 'NVDA', 'done', '[]')").run();
-    conn.prepare("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('ask_pif', ?, NULL, 'running', '[]')").run(other.id);
-    conn.close();
+    await s.dbRun("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('ask_pif', ?, NULL, 'running', ?)", [adminId, steps]);
+    await s.dbRun("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('red_team', ?, 'NVDA', 'done', '[]')", [adminId]);
+    await s.dbRun("INSERT INTO agent_runs (workflow, memberId, symbol, status, steps) VALUES ('ask_pif', ?, NULL, 'running', '[]')", [other.id]);
     const mine = await s.api("/api/agents/runs-live?workflow=ask_pif", { auth: true });
     assert.equal(mine.status, 200);
     assert.equal(mine.body.run.workflow, "ask_pif");

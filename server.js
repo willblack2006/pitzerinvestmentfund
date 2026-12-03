@@ -177,12 +177,14 @@ if (require.main === module) {
     .catch((err) => console.error("[agents] could not mark interrupted runs:", err.message));
   const started = require("./lib/db/bootstrap").bootstrap().then((b) => { if (b.migrated.length) console.log(`[db] applied migrations ${b.migrated.join(", ")}`); });
   started.catch((err) => { console.error("[db] boot failed:", err.message); process.exit(1); });
-  const server = app.listen(PORT, () => {
+  // Listen once the database is ready (migrations applied, defaults seeded), so a request can never meet a half-booted Postgres.
+  const server = require("node:http").createServer(app);
+  started.then(() => server.listen(PORT, () => {
     // Agent tools call the app's own read-only endpoints in-process.
     require("./lib/agents/tools").setBaseUrl(`http://127.0.0.1:${PORT}`);
     console.log(`PIF tracker running on http://localhost:${PORT}`);
     if (process.env.DISABLE_SCHEDULER !== "true") scheduler.start();
-  });
+  }));
   // A deploy sends SIGTERM: finish in-flight requests, fold the write-ahead log back into the
   // database file, then exit (and force it after 10s so a stuck connection can't block a deploy).
   const shutdown = (signal) => {

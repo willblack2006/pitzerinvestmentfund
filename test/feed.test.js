@@ -33,6 +33,7 @@ async function agent(slug, { ownerId = null, visibility = "team", kind = "custom
 
 let ana, ben, admin, viv, teamAgent, privAgent;
 test.before(async () => {
+  await require("../lib/db/bootstrap").bootstrap();
   ana = await member("Ana Lyst"); ben = await member("Ben Chart"); admin = await member("Ada Min", { isAdmin: 1 }); viv = await member("Viv NoAi", { canUseAi: 0 });
   teamAgent = await agent("nvda-watch", { ownerId: ana.id, name: "NVDA watch" });
   privAgent = await agent("secret-sauce", { ownerId: ana.id, visibility: "private", name: "Secret sauce" });

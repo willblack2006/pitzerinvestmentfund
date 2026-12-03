@@ -13,6 +13,7 @@ process.env.AGENT_BLACKBOARD_GRACE_MIN = "0";
 
 const db = require("../db");
 const adb = require("../lib/db");
+const { sqlNow } = require("../lib/db/time");
 const memory = require("../lib/agents/memory");
 const handoffs = require("../lib/agents/handoffs");
 const proposals = require("../lib/agents/proposals");
@@ -28,6 +29,7 @@ let replies = [], requests = [];
 const msg = (text) => ({ model: "gpt-6-luna", status: "completed", usage: { input_tokens: 400, output_tokens: 60 }, output: [{ type: "message", content: [{ type: "output_text", text }] }] });
 const call = (name, args, id = "c1") => ({ model: "gpt-6-luna", status: "completed", usage: { input_tokens: 300, output_tokens: 40 }, output: [{ type: "function_call", call_id: id, name, arguments: JSON.stringify(args) }] });
 
+test.before(async () => { await require("../lib/db/bootstrap").bootstrap(); });
 test.beforeEach(async () => {
   replies = []; requests = [];
   await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
@@ -92,7 +94,7 @@ test("dedupe: the same memory twice refreshes the first instead of adding a copy
 test("recall ranking: scope, query overlap, pins, expiry and member privacy", async () => {
   const m1 = await member("Pref1"), m2 = await member("Pref2");
   const old = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Data center GPU sales ramped strongly", memberId: m1 });
-  await adb.run("UPDATE agent_memory SET createdAt = datetime('now', '-200 days') WHERE id = ?", [old]);
+  await adb.run("UPDATE agent_memory SET createdAt = ? WHERE id = ?", [sqlNow(Date.now() - 200 * 86400e3), old]);
   const fresh = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Client PC chips gained share", memberId: m1 });
   const fcf = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Free cash flow conversion improved", memberId: m1 });
   await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Investor day on 2020-01-05", memberId: m1, expiresAt: "2020-01-07 00:00:00" });
@@ -266,8 +268,8 @@ test("flash hands off to the thesis check through the blackboard and writes an o
   const yahoo = require("../lib/sources/yahoo");
   sec.getFilingText = async () => "Revenue was $10 billion. Margins improved.";
   yahoo.getQuotes = async () => ({ HSY: { price: 180 } });
-  await adb.run("INSERT OR IGNORE INTO positions (symbol, shares, lastPrice) VALUES ('HSY', 10, 180)");
-  await adb.run("INSERT OR REPLACE INTO research_notes (symbol, thesis) VALUES ('HSY', 'Pricing power holds')");
+  await adb.run("INSERT INTO positions (symbol, shares, lastPrice) VALUES ('HSY', 10, 180) ON CONFLICT (symbol) DO NOTHING");
+  await adb.run("INSERT INTO research_notes (symbol, thesis) VALUES ('HSY', 'Pricing power holds') ON CONFLICT (symbol) DO UPDATE SET thesis = excluded.thesis");
   await memory.remember({ scope: "symbol", scopeKey: "HSY", kind: "observation", text: "Cocoa costs squeezed margins last year", memberId: await member("H") });
   replies = [msg(JSON.stringify({ headline: "Margins improved", bottomLine: "Margins improved on pricing.", tone: "positive", points: [{ text: "Margins up", quote: "Margins improved." }], kpis: [], questions: [] }))];
   const r = await runs.run({ workflow: "filing_flash", symbol: "HSY" }, (ctx) => flash.flash({ symbol: "HSY", type: "8-K", items: "8.01", asOf: "2026-11-18", sourceUrl: "https://www.sec.gov/Archives/edgar/data/1/x.htm", workflow: "filing_flash", tier: "digest" }, ctx));
