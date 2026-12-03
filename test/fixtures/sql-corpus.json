@@ -125,7 +125,7 @@
  },
  {
   "file": "lib/agents/dataTools.js",
-  "sql": "SELECT n.id, n.memberId, n.symbol, n.pageTitle, n.pageRef, n.quote, n.body, n.tags, n.visibility, n.updatedAt, m.name AS author\n      FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND (n.body LIKE ? ESCAPE '\\' OR n.quote LIKE ? ESCAPE '\\' OR n.pageTitle LIKE ? ESCAPE '\\') ORDER BY n.updatedAt DESC LIMIT 40"
+  "sql": "SELECT n.id, n.memberId, n.symbol, n.pageTitle, n.pageRef, n.quote, n.body, n.tags, n.visibility, n.updatedAt, m.name AS author\n      FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND (lower(n.body) LIKE lower(?) ESCAPE '\\' OR lower(n.quote) LIKE lower(?) ESCAPE '\\' OR lower(n.pageTitle) LIKE lower(?) ESCAPE '\\') ORDER BY n.updatedAt DESC LIMIT 40"
  },
  {
   "file": "lib/agents/dataTools.js",
@@ -161,7 +161,7 @@
  },
  {
   "file": "lib/agents/engine.js",
-  "sql": "INSERT INTO agent_metric_state (agentId, symbol, metrics, updatedAt) VALUES (?, ?, ?, datetime('now'))\n      ON CONFLICT(agentId, symbol) DO UPDATE SET metrics = excluded.metrics, updatedAt = excluded.updatedAt"
+  "sql": "INSERT INTO agent_metric_state (agentId, symbol, metrics, updatedAt) VALUES (?, ?, ?, ?)\n      ON CONFLICT(agentId, symbol) DO UPDATE SET metrics = excluded.metrics, updatedAt = excluded.updatedAt"
  },
  {
   "file": "lib/agents/engine.js",
@@ -173,7 +173,11 @@
  },
  {
   "file": "lib/agents/engine.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
+ },
+ {
+  "file": "lib/agents/engine.js",
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "lib/agents/engine.js",
@@ -209,7 +213,7 @@
  },
  {
   "file": "lib/agents/engine.js",
-  "sql": "UPDATE agents SET status = 'paused', updatedAt = datetime('now') WHERE id = ? AND status = 'active'"
+  "sql": "UPDATE agents SET status = 'paused', updatedAt = ? WHERE id = ? AND status = 'active'"
  },
  {
   "file": "lib/agents/evalAgents.js",
@@ -485,7 +489,11 @@
  },
  {
   "file": "lib/agents/metrics.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
+ },
+ {
+  "file": "lib/agents/metrics.js",
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "lib/agents/metrics.js",
@@ -541,11 +549,11 @@
  },
  {
   "file": "lib/agents/orchestrator.js",
-  "sql": "INSERT OR IGNORE INTO team_children (parentRunId, childRunId, role, label, round, ord) VALUES (?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO team_children (parentRunId, childRunId, role, label, round, ord) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (parentRunId, childRunId) DO NOTHING"
  },
  {
   "file": "lib/agents/orchestrator.js",
-  "sql": "INSERT OR REPLACE INTO team_runs (runId, team, title, symbol, pitchId, startedBy, trigger, budgetUsd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO team_runs (runId, team, title, symbol, pitchId, startedBy, trigger, budgetUsd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n      ON CONFLICT (runId) DO UPDATE SET team = excluded.team, title = excluded.title, symbol = excluded.symbol, pitchId = excluded.pitchId, startedBy = excluded.startedBy, trigger = excluded.trigger, budgetUsd = excluded.budgetUsd"
  },
  {
   "file": "lib/agents/orchestrator.js",
@@ -645,7 +653,15 @@
  },
  {
   "file": "lib/agents/teams.js",
-  "sql": "INSERT OR IGNORE INTO agents (slug, name, description, icon, kind, workflow, visibility, status, spec) VALUES (?, ?, ?, ?, 'builtin', ?, 'team', 'active', ?)"
+  "sql": "INSERT INTO agents (slug, name, description, icon, kind, workflow, visibility, status, spec) VALUES (?, ?, ?, ?, 'builtin', ?, 'team', 'active', ?) ON CONFLICT (slug) DO NOTHING"
+ },
+ {
+  "file": "lib/agents/teams.js",
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
+ },
+ {
+  "file": "lib/agents/teams.js",
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "lib/agents/teams.js",
@@ -665,15 +681,11 @@
  },
  {
   "file": "lib/agents/teams.js",
-  "sql": "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agents'"
- },
- {
-  "file": "lib/agents/teams.js",
   "sql": "UPDATE agent_runs SET agentId = (SELECT a.id FROM agents a JOIN team_runs t ON t.team = a.workflow AND a.kind = 'builtin' WHERE t.runId = agent_runs.id) WHERE agentId IS NULL AND id IN (SELECT runId FROM team_runs)"
  },
  {
   "file": "lib/agents/triggers.js",
-  "sql": "INSERT OR IGNORE INTO agent_trigger_log (agentId, dedupeKey, trigger, symbol) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_trigger_log (agentId, dedupeKey, trigger, symbol) VALUES (?, ?, ?, ?) ON CONFLICT (agentId, dedupeKey) DO NOTHING"
  },
  {
   "file": "lib/agents/triggers.js",
@@ -713,7 +725,7 @@
  },
  {
   "file": "lib/agents/workflows/dossier.js",
-  "sql": "INSERT INTO memory_dossiers (symbol, summary, points, runId, memoryCount, maxMemoryId, updatedAt) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))\n    ON CONFLICT(symbol) DO UPDATE SET summary = excluded.summary, points = excluded.points, runId = excluded.runId, memoryCount = excluded.memoryCount, maxMemoryId = excluded.maxMemoryId, updatedAt = excluded.updatedAt"
+  "sql": "INSERT INTO memory_dossiers (symbol, summary, points, runId, memoryCount, maxMemoryId, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)\n    ON CONFLICT(symbol) DO UPDATE SET summary = excluded.summary, points = excluded.points, runId = excluded.runId, memoryCount = excluded.memoryCount, maxMemoryId = excluded.maxMemoryId, updatedAt = excluded.updatedAt"
  },
  {
   "file": "lib/agents/workflows/dossier.js",
@@ -721,7 +733,7 @@
  },
  {
   "file": "lib/agents/workflows/dossier.js",
-  "sql": "SELECT m.scopeKey AS symbol, COUNT(*) AS n, MAX(m.id) AS maxId, d.maxMemoryId AS seen\n    FROM agent_memory m LEFT JOIN memory_dossiers d ON d.symbol = m.scopeKey\n    WHERE m.scope = 'symbol' AND m.status = 'active' AND (m.expiresAt IS NULL OR m.expiresAt > datetime('now'))\n    GROUP BY m.scopeKey HAVING n >= ? AND (seen IS NULL OR maxId > seen)\n    ORDER BY (SELECT 1 FROM positions p WHERE p.symbol = m.scopeKey) DESC, maxId DESC LIMIT ?"
+  "sql": "SELECT m.scopeKey AS symbol, COUNT(*) AS n, MAX(m.id) AS maxId, d.maxMemoryId AS seen\n    FROM agent_memory m LEFT JOIN memory_dossiers d ON d.symbol = m.scopeKey\n    WHERE m.scope = 'symbol' AND m.status = 'active' AND (m.expiresAt IS NULL OR m.expiresAt > ?)\n    GROUP BY m.scopeKey, d.maxMemoryId HAVING COUNT(*) >= ? AND (d.maxMemoryId IS NULL OR MAX(m.id) > d.maxMemoryId)\n    ORDER BY (SELECT 1 FROM positions p WHERE p.symbol = m.scopeKey) DESC NULLS LAST, MAX(m.id) DESC LIMIT ?"
  },
  {
   "file": "lib/agents/workflows/flash.js",
@@ -769,11 +781,11 @@
  },
  {
   "file": "lib/agents/workflows/scheduled.js",
-  "sql": "UPDATE agent_runs SET output = json_set(output, '$.approved', json('true')) WHERE id = ?"
+  "sql": "UPDATE agent_runs SET output = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/workflows/scheduled.js",
-  "sql": "UPDATE research_notes SET thesisStatus = ?, thesisStatusNote = ?, thesisStatusAt = datetime('now'), thesisStatusBy = ? WHERE symbol = ?"
+  "sql": "UPDATE research_notes SET thesisStatus = ?, thesisStatusNote = ?, thesisStatusAt = ?, thesisStatusBy = ? WHERE symbol = ?"
  },
  {
   "file": "lib/agents/workflows/teamCommon.js",
@@ -1769,10 +1781,6 @@
  },
  {
   "file": "lib/thesis/store.js",
-  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
- },
- {
-  "file": "lib/thesis/store.js",
   "sql": "SELECT MAX(ord) AS m FROM thesis_pillars WHERE symbol = ?"
  },
  {
@@ -2221,10 +2229,6 @@
  },
  {
   "file": "routes/cockpit.js",
-  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
- },
- {
-  "file": "routes/cockpit.js",
   "sql": "SELECT date, totalValue, netFlow FROM nav_history ORDER BY date"
  },
  {
@@ -2534,14 +2538,6 @@
  {
   "file": "routes/research.js",
   "sql": "SELECT * FROM research_notes WHERE symbol = ?"
- },
- {
-  "file": "routes/researchViz.js",
-  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
- },
- {
-  "file": "routes/researchViz.js",
-  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "routes/researchViz.js",
@@ -3017,7 +3013,7 @@
  },
  {
   "file": "test/agentQuality.test.js",
-  "sql": "UPDATE agent_runs SET finishedAt = datetime('now', '-1 hour') WHERE eventId = ?"
+  "sql": "UPDATE agent_runs SET finishedAt = ? WHERE eventId = ?"
  },
  {
   "file": "test/agentSources.test.js",
@@ -3142,10 +3138,6 @@
  {
   "file": "test/agentTeams.test.js",
   "sql": "SELECT COUNT(*) AS c FROM team_runs WHERE pitchId = ?"
- },
- {
-  "file": "test/agentTeams.test.js",
-  "sql": "SELECT COUNT(*) AS c FROM team_runs t JOIN agent_runs r ON r.id = t.runId WHERE r.status = 'running'"
  },
  {
   "file": "test/agentTeams.test.js",
