@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const { dedupeCompanies, histogram, sizeBucket, valuationBucket, matchesBucket, oneYearForwardReturns, distributionStats } = require("../lib/baseRate");
 
@@ -28,8 +28,8 @@ router.get("/research/:symbol/base-rate", async (req, res) => {
     const [target, peers] = await Promise.all([profileFor(symbol), yahoo.getPeers(symbol).catch(() => [])]);
     if (!target.sector || !target.sizeBucket) return res.json({ symbol, target, available: false, reason: "Not enough profile data (sector/market cap) for this ticker." });
 
-    const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-    const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+    const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+    const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
     const universe = [...new Set([...owned, ...watched, ...peers.slice(0, 10)])].filter((s) => s !== symbol).slice(0, 30);
 
     const profiles = await Promise.allSettled(universe.map(profileFor));

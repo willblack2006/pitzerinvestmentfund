@@ -136,9 +136,9 @@ router.post("/platform/agents/validate", requireSignedIn, wrap((req, res) => {
   res.json({ spec: r.spec, errors: r.errors, warnings: r.warnings, estimate: r.estimate || null, describe: r.spec && !r.errors.length ? specLib.describe(r.spec) : null });
 }));
 
-router.post("/platform/agents/estimate", requireSignedIn, wrap((req, res) => {
+router.post("/platform/agents/estimate", requireSignedIn, wrap(async (req, res) => {
   const { spec, warnings } = specLib.validate(req.body?.spec);
-  const est = specLib.estimateCost(spec, { symbols: engine.symbolsFor(spec).length || 1 });
+  const est = specLib.estimateCost(spec, { symbols: (await engine.symbolsFor(spec)).length || 1 });
   const notes = warnings.map((w) => w.message);
   if (est.free) notes.unshift("No AI steps: this agent runs for free.");
   if (est.runsPerMonth == null) notes.push("Event-driven: the monthly cost depends on how often the events happen. Try a dry run.");
@@ -259,7 +259,7 @@ router.post("/platform/agents/:id/run", requireAi, wrap(async (req, res) => {
   let symbol = req.body?.symbol ? String(req.body.symbol).trim().toUpperCase() : null;
   if (symbol && !/^[A-Z0-9.\-^=]{1,12}$/.test(symbol)) throw http(400, "Not a valid ticker.");
   if (spec.scope.universe === "fund") symbol = null;
-  else if (!symbol) symbol = engine.symbolsFor(spec)[0] || null;
+  else if (!symbol) symbol = (await engine.symbolsFor(spec))[0] || null;
   const r = await engine.runAgent(a, { symbol, trigger: "manual", triggeredBy: req.member.id, force: false });
   if (r.skipped) return res.json({ skipped: true, reason: r.reason, conditions: r.conditions || [] });
   res.json({ runId: r.runId, output: r.output, costUsd: r.costUsd });

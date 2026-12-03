@@ -39,7 +39,7 @@ test("collectAts pages, filters by tracked symbols and stores the series", async
   assert.equal(bodies[0].dateRangeFilters[0].startDate, "2026-09-25");
   assert.ok(r.rows > 0);
   assert.equal(r.asOf, "2026-10-26");
-  assert.deepStrictEqual(warehouse.getSeries({ source: otc.OTC, entity: "ACME", metric: "ats_shares" }).map((x) => x.value), [1000, 1001, 1002, 1003]);
+  assert.deepStrictEqual((await warehouse.getSeries({ source: otc.OTC, entity: "ACME", metric: "ats_shares" })).map((x) => x.value), [1000, 1001, 1002, 1003]);
   await assert.rejects(otc.collectAts({ symbols: ["ACME"], all: false, query: async () => [{ foo: 1 }] }), /unexpected shape/);
 });
 

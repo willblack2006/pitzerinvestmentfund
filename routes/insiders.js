@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const finnhub = require("../lib/sources/finnhub");
 const { scoreInsiders } = require("../lib/insiderSignals");
 
@@ -19,8 +19,8 @@ router.get("/insiders/:symbol/signal", async (req, res) => {
 // Insider signals ranked across holdings and/or the watchlist.
 router.get("/insider-signals", async (req, res) => {
   const scope = ["holdings", "watchlist", "all"].includes(req.query.scope) ? req.query.scope : "all";
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   if (!finnhub.apiKey()) return res.json({ scope, rows: [], error: "FINNHUB_API_KEY not configured" });
   const results = await Promise.allSettled(symbols.map(async (s) => ({ symbol: s, ...scoreInsiders(await finnhub.getInsiderHistory(s)) })));
@@ -42,7 +42,7 @@ router.get("/insiders/:symbol", async (req, res) => {
 });
 
 router.get("/insiders", async (req, res) => {
-  const holdings = db.prepare("SELECT symbol FROM positions ORDER BY symbol ASC").all();
+  const holdings = await adb.many("SELECT symbol FROM positions ORDER BY symbol ASC");
   const results = await Promise.allSettled(
     holdings.map(async (h) => ({ symbol: h.symbol, transactions: await finnhub.getInsiderTransactions(h.symbol) }))
   );

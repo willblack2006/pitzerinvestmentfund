@@ -19,14 +19,14 @@ router.get("/dividends", async (req, res) => {
 const key = (b) => ({ symbol: String(b?.symbol || "").toUpperCase().trim(), exDate: /^\d{4}-\d{2}-\d{2}$/.test(b?.exDate || "") ? b.exDate : null });
 
 // Confirm a logged dividend was paid (records a dividend transaction, crediting cash).
-router.post("/dividends/received", requireTrader, (req, res) => {
+router.post("/dividends/received", requireTrader, async (req, res) => {
   const { symbol, exDate } = key(req.body);
   if (!symbol || !exDate) return res.status(400).json({ error: "Pass symbol and exDate (YYYY-MM-DD)." });
   const amount = req.body.amount === undefined || req.body.amount === "" ? undefined : Number(req.body.amount);
   if (amount !== undefined && !(amount > 0)) return res.status(400).json({ error: "Amount must be a positive number." });
   const date = /^\d{4}-\d{2}-\d{2}$/.test(req.body.date || "") ? req.body.date : undefined;
   try {
-    const tx = dividends.markReceived({ symbol, exDate, amount, date, createdBy: req.member.name });
+    const tx = await dividends.markReceived({ symbol, exDate, amount, date, createdBy: req.member.name });
     fundChanged(req, "dividend.received", { symbol, exDate, amount: tx.amount });
     res.status(201).json(tx);
   } catch (err) {
@@ -35,11 +35,11 @@ router.post("/dividends/received", requireTrader, (req, res) => {
 });
 
 // Mark a logged dividend as not owed (e.g. shares sold before the ex-date), or undo that.
-router.post("/dividends/skip", requireTrader, (req, res) => {
+router.post("/dividends/skip", requireTrader, async (req, res) => {
   const { symbol, exDate } = key(req.body);
   if (!symbol || !exDate) return res.status(400).json({ error: "Pass symbol and exDate (YYYY-MM-DD)." });
   try {
-    dividends.setSkipped({ symbol, exDate, skipped: req.body.skipped !== false });
+    await dividends.setSkipped({ symbol, exDate, skipped: req.body.skipped !== false });
     fundChanged(req, req.body.skipped !== false ? "dividend.notOwed" : "dividend.owedAgain", { symbol, exDate });
     res.status(204).end();
   } catch (err) {

@@ -9,6 +9,8 @@ async function prepareAll(url, corpus) {
   await admin.query(`CREATE DATABASE ${dbName}`);
   const u = new URL(url); u.pathname = "/" + dbName;
   const pool = new Pool({ connectionString: u.toString(), max: 1, options: "-c search_path=app,facts,cache,public" });
+  pool.on("error", () => {});   // a connection closed by the final DROP is not a failure
+  admin.on("error", () => {});
   const failures = [];
   try {
     await migrate(pool);

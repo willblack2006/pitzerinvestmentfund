@@ -9,8 +9,8 @@ collectors.loadAll(); // defines them even when the scheduler is off (tests, DIS
 
 const router = express.Router();
 
-router.get("/admin/data-health", requireAdmin, (req, res) => {
-  res.json(collectors.status());
+router.get("/admin/data-health", requireAdmin, async (req, res) => {
+  res.json(await collectors.status());
 });
 
 const runningByHand = new Set();

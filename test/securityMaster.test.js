@@ -8,7 +8,7 @@ const path = require("node:path");
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-secmaster-")), "s.db");
 process.env.COLLECTORS = "off";
 process.env.SECMASTER_ALLOW_SMALL = "1";
-const db = require("../db");
+const adb = require("../lib/db");
 const sm = require("../lib/securityMaster");
 
 const SEC = { fields: ["cik", "name", "ticker", "exchange"], data: [
@@ -52,55 +52,54 @@ test("parsers read the SEC and Nasdaq Trader layouts and skip test issues", () =
   assert.throws(() => sm.parseSecExchange({ fields: ["x"], data: [] }), /layout/);
 });
 
-test("load merges both lists; ETFs flagged; Nasdaq-only rows have no CIK", () => {
-  const n = sm.load({ sec: sm.parseSecExchange(SEC), nasdaq: [...sm.parseNasdaqTrader(NASDAQ, { exchange: "Nasdaq" }), ...sm.parseNasdaqTrader(OTHER)] });
+test("load merges both lists; ETFs flagged; Nasdaq-only rows have no CIK", async () => {
+  const n = await sm.load({ sec: sm.parseSecExchange(SEC), nasdaq: [...sm.parseNasdaqTrader(NASDAQ, { exchange: "Nasdaq" }), ...sm.parseNasdaqTrader(OTHER)] });
   assert.equal(n, 12);
-  const spy = db.prepare("SELECT * FROM wh.securities WHERE ticker = 'SPY'").get();
+  const spy = await adb.one("SELECT * FROM securities WHERE ticker = 'SPY'");
   assert.equal(spy.is_etf, 1); assert.equal(spy.cik, null);
-  assert.equal(db.prepare("SELECT cik FROM wh.securities WHERE ticker = 'BRK-B'").get().cik, "0001067983");
+  assert.equal((await adb.one("SELECT cik FROM securities WHERE ticker = 'BRK-B'")).cik, "0001067983");
 });
 
-test("match: exact names, ticker hints, share classes, fuzzy and the review queue", () => {
-  assert.equal(sm.match("APPLE INC COM", { source: "13F" }).ticker, "AAPL");
-  const goog = sm.match("Alphabet Inc. - Class A");
+test("match: exact names, ticker hints, share classes, fuzzy and the review queue", async () => {
+  assert.equal((await sm.match("APPLE INC COM", { source: "13F" })).ticker, "AAPL");
+  const goog = await sm.match("Alphabet Inc. - Class A");
   assert.equal(goog.cik, "0001652044"); assert.equal(goog.method, "exact");
-  assert.equal(sm.match("Alphabet Class C", { ticker: "GOOG" }).ticker, "GOOG"); // hint agrees with the name
-  assert.equal(sm.match("Lockheed Martin Corporation").ticker, "LMT");
+  assert.equal((await sm.match("Alphabet Class C", { ticker: "GOOG" })).ticker, "GOOG"); // hint agrees with the name
+  assert.equal((await sm.match("Lockheed Martin Corporation")).ticker, "LMT");
   // A wrong hint doesn't override the name
-  assert.equal(sm.match("Chevron Corporation", { ticker: "AAPL" }).ticker, "CVX");
+  assert.equal((await sm.match("Chevron Corporation", { ticker: "AAPL" })).ticker, "CVX");
   // Close but not sure -> queued with candidates, no ticker
-  const q = sm.match("Lockheed Martn Aeronautics", { source: "USAspending" });
+  const q = await sm.match("Lockheed Martn Aeronautics", { source: "USAspending" });
   assert.equal(q.ticker, null); assert.equal(q.status, "pending");
   assert.equal(q.candidates[0].ticker, "LMT");
   // Seen again: same row, counter goes up
-  sm.match("LOCKHEED MARTN AERONAUTICS");
-  const pend = sm.queue();
+  await sm.match("LOCKHEED MARTN AERONAUTICS");
+  const pend = await sm.queue();
   assert.equal(pend.length, 1); assert.equal(pend[0].seen, 2);
-  assert.equal(sm.match("", {}).ticker, null);
+  assert.equal((await sm.match("", {})).ticker, null);
 });
 
-test("review: confirm is reused, reject sticks, reopen puts it back", () => {
-  db.prepare("INSERT INTO members (name, pinHash) VALUES ('Rev', 'x')").run();
-  const mid = db.prepare("SELECT id FROM members WHERE name = 'Rev'").get().id;
-  const [a] = sm.queue();
-  sm.confirm(a.id, "LMT", mid);
-  const again = sm.match("Lockheed Martn Aeronautics");
+test("review: confirm is reused, reject sticks, reopen puts it back", async () => {
+  const { id: mid } = await adb.one("INSERT INTO members (name, pinHash) VALUES ('Rev', 'x') RETURNING id");
+  const [a] = await sm.queue();
+  await sm.confirm(a.id, "LMT", mid);
+  const again = await sm.match("Lockheed Martn Aeronautics");
   assert.equal(again.ticker, "LMT"); assert.equal(again.status, "confirmed");
-  assert.throws(() => sm.confirm(a.id, "NOPE", mid), /isn't in the security list/);
-  const b = sm.match("Some Private Defense Partners LLC");
+  await assert.rejects(sm.confirm(a.id, "NOPE", mid), /isn't in the security list/);
+  const b = await sm.match("Some Private Defense Partners LLC");
   assert.equal(b.status, "pending");
-  sm.reject(b.aliasId, mid);
-  assert.equal(sm.match("Some Private Defense Partners LLC").status, "rejected");
-  sm.reopen(b.aliasId);
-  assert.equal(sm.queue().length, 1);
-  const c = sm.counts();
+  await sm.reject(b.aliasId, mid);
+  assert.equal((await sm.match("Some Private Defense Partners LLC")).status, "rejected");
+  await sm.reopen(b.aliasId);
+  assert.equal((await sm.queue()).length, 1);
+  const c = await sm.counts();
   assert.equal(c.confirmed, 1); assert.equal(c.pending, 1); assert.ok(c.auto >= 4); assert.equal(c.securities, 12);
 });
 
-test("search finds by ticker or name", () => {
-  assert.equal(sm.search("nvda")[0].ticker, "NVDA");
-  assert.equal(sm.search("amazon")[0].ticker, "AMZN");
-  assert.deepStrictEqual(sm.search(""), []);
+test("search finds by ticker or name", async () => {
+  assert.equal((await sm.search("nvda"))[0].ticker, "NVDA");
+  assert.equal((await sm.search("amazon"))[0].ticker, "AMZN");
+  assert.deepStrictEqual(await sm.search(""), []);
 });
 
 test("collector: SEC alone is enough when Nasdaq Trader fails", async () => {

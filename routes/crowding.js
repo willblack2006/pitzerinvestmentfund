@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const finnhub = require("../lib/sources/finnhub");
 const { volumeZScore, latestGapPct, newsAttentionRatio, scoreCrowding } = require("../lib/crowding");
@@ -35,15 +35,15 @@ router.get("/crowding/:symbol", async (req, res) => {
 
 router.get("/crowding", async (req, res) => {
   const scope = ["holdings", "watchlist", "all"].includes(req.query.scope) ? req.query.scope : "all";
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   // An explicit ?symbols= list (e.g. the Discovery page's peer-suggested candidates, which
   // aren't on the watchlist yet) overrides the holdings/watchlist scope.
   const explicit = String(req.query.symbols || "").toUpperCase().split(",").map((s) => s.trim()).filter((s) => /^[A-Z0-9.\-]{1,10}$/.test(s)).slice(0, 40);
   const symbols = explicit.length ? [...new Set(explicit)] : [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   // Holdings/watchlist scopes read what lib/signals.js stored in the background; only symbols
   // with nothing stored yet (e.g. just added) are computed live.
-  const stored = explicit.length ? new Map() : new Map(storedSignals().filter((s) => s.crowding).map((s) => [s.symbol, s.crowding]));
+  const stored = explicit.length ? new Map() : new Map((await storedSignals()).filter((s) => s.crowding).map((s) => [s.symbol, s.crowding]));
   const results = await Promise.allSettled(symbols.map((s) => (stored.has(s) ? stored.get(s) : crowdingFor(s))));
   const rows = results.map((r, i) => (r.status === "fulfilled"
     ? { ...r.value, owned: owned.includes(r.value.symbol) }

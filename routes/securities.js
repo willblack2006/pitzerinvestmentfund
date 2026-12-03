@@ -12,28 +12,28 @@ const { requireSignedIn, logActivity } = require("../middleware/auth");
 const router = express.Router();
 const STATUSES = new Set(["pending", "confirmed", "rejected", "auto"]);
 
-router.get("/securities/search", requireSignedIn, (req, res) => {
-  res.json({ results: sm.search(String(req.query.q || "").slice(0, 100)) });
+router.get("/securities/search", requireSignedIn, async (req, res) => {
+  res.json({ results: await sm.search(String(req.query.q || "").slice(0, 100)) });
 });
 
-router.get("/securities/aliases", requireSignedIn, (req, res) => {
+router.get("/securities/aliases", requireSignedIn, async (req, res) => {
   const status = STATUSES.has(req.query.status) ? req.query.status : "pending";
-  res.json({ status, aliases: sm.queue({ status, limit: 200 }), counts: sm.counts() });
+  res.json({ status, aliases: await sm.queue({ status, limit: 200 }), counts: await sm.counts() });
 });
 
 const id = (req) => Number(req.params.id) || 0;
-router.post("/securities/aliases/:id/confirm", requireSignedIn, (req, res) => {
-  const a = sm.confirm(id(req), req.body?.ticker, req.member.id);
+router.post("/securities/aliases/:id/confirm", requireSignedIn, async (req, res) => {
+  const a = await sm.confirm(id(req), req.body?.ticker, req.member.id);
   logActivity(req, "alias.confirm", { id: a.id, alias: a.alias_raw, ticker: a.ticker });
   res.json({ alias: a });
 });
-router.post("/securities/aliases/:id/reject", requireSignedIn, (req, res) => {
-  const a = sm.reject(id(req), req.member.id);
+router.post("/securities/aliases/:id/reject", requireSignedIn, async (req, res) => {
+  const a = await sm.reject(id(req), req.member.id);
   logActivity(req, "alias.reject", { id: a.id, alias: a.alias_raw });
   res.json({ alias: a });
 });
-router.post("/securities/aliases/:id/reopen", requireSignedIn, (req, res) => {
-  sm.reopen(id(req));
+router.post("/securities/aliases/:id/reopen", requireSignedIn, async (req, res) => {
+  await sm.reopen(id(req));
   logActivity(req, "alias.reopen", { id: id(req) });
   res.json({ ok: true });
 });

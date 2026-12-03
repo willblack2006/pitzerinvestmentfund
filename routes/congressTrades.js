@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const house = require("../lib/sources/houseDisclosures");
 const senate = require("../lib/sources/senateDisclosures");
 const { matchTracked } = require("../lib/congressTrades");
@@ -7,9 +7,9 @@ const { matchTracked } = require("../lib/congressTrades");
 const router = express.Router();
 const DAYS = 60;
 
-function trackedSymbols() {
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+async function trackedSymbols() {
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   return { owned, tracked: [...new Set([...owned, ...watched])] };
 }
 
@@ -35,7 +35,7 @@ async function getBothChambers(days) {
 router.get("/congress-trades", async (req, res) => {
   try {
     const { filings, paperCount, senateError } = await getBothChambers(DAYS);
-    const { owned, tracked } = trackedSymbols();
+    const { owned, tracked } = await trackedSymbols();
     const matched = matchTracked(filings, tracked).map((t) => ({ ...t, owned: owned.includes(t.ticker) }));
     const counts = new Map();
     for (const t of filings.flatMap((f) => f.trades)) counts.set(t.ticker, (counts.get(t.ticker) || 0) + 1);

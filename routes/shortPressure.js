@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const finra = require("../lib/sources/finra");
 const { scoreShortPressure } = require("../lib/shortPressure");
@@ -41,8 +41,8 @@ router.get("/short-pressure/:symbol", async (req, res) => {
 // Short-pressure ranked across holdings and/or the watchlist (Market tab).
 router.get("/short-pressure", async (req, res) => {
   const scope = ["holdings", "watchlist", "all"].includes(req.query.scope) ? req.query.scope : "all";
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   const results = await Promise.allSettled(symbols.map(shortPressureFor));
   const rows = results.map((r, i) => (r.status === "fulfilled"

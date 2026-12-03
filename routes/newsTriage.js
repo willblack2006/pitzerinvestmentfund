@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const { requireSignedIn, requireAi } = require("../middleware/auth");
 const { getCached, setCached } = require("../lib/cache");
 const finnhub = require("../lib/sources/finnhub");
@@ -53,7 +53,7 @@ router.post("/research/:symbol/news-triage", requireAi, async (req, res) => {
 router.post("/news-triage/run", requireAi, async (req, res) => {
   if (!ai.configured()) return res.status(503).json({ error: "News triage needs OPENAI_API_KEY set on the server." });
   if (!finnhub.apiKey()) return res.status(503).json({ error: "News triage needs FINNHUB_API_KEY set on the server." });
-  const positions = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
+  const positions = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const results = await Promise.allSettled(positions.map(async (sym) => {
     const news = await finnhub.getCompanyNews(sym);
     const scored = news.length ? await triageSymbol(sym, news) : [];

@@ -781,13 +781,13 @@ test("FINRA short-volume file parsing", () => {
 });
 
 test("signals refresh: stops at the time budget and resumes stalest-first", async () => {
-  const db = require("../db");
+  const adb = require("../lib/db");
   const { refreshSignals, storedSignals } = require("../lib/signals");
-  db.prepare("DELETE FROM positions").run();
-  db.prepare("DELETE FROM watchlist").run();
-  db.prepare("INSERT INTO positions (symbol, shares) VALUES (?, ?)").run("AAA", 1);
-  db.prepare("INSERT INTO positions (symbol, shares) VALUES (?, ?)").run("BBB", 1);
-  db.prepare("INSERT INTO watchlist (symbol) VALUES (?)").run("CCC");
+  await adb.run("DELETE FROM positions");
+  await adb.run("DELETE FROM watchlist");
+  await adb.run("INSERT INTO positions (symbol, shares) VALUES (?, ?)", ["AAA", 1]);
+  await adb.run("INSERT INTO positions (symbol, shares) VALUES (?, ?)", ["BBB", 1]);
+  await adb.run("INSERT INTO watchlist (symbol) VALUES (?)", ["CCC"]);
 
   // Fake clock: each compute takes 10 "seconds".
   let clock = Date.parse("2026-01-05T12:00:00Z");
@@ -822,16 +822,16 @@ test("signals refresh: stops at the time budget and resumes stalest-first", asyn
   const again = await refreshSignals({ budgetMs: 100000, since, compute, now });
   assert.equal(again.refreshed, 0, "a manual refresh terminates");
 
-  const stored = storedSignals();
+  const stored = await storedSignals();
   assert.equal(stored.length, 3);
   assert.ok(stored.find((s) => s.symbol === "CCC").alerts[0].owned === false);
   assert.ok(stored.find((s) => s.symbol === "AAA").alerts[0].owned === true);
 
   // Sold / unwatched names drop out of the stored view.
-  db.prepare("DELETE FROM watchlist WHERE symbol = ?").run("CCC");
-  assert.deepEqual(storedSignals().map((s) => s.symbol).sort(), ["AAA", "BBB"]);
-  db.prepare("DELETE FROM positions").run();
-  db.prepare("DELETE FROM signals").run();
+  await adb.run("DELETE FROM watchlist WHERE symbol = ?", ["CCC"]);
+  assert.deepEqual((await storedSignals()).map((s) => s.symbol).sort(), ["AAA", "BBB"]);
+  await adb.run("DELETE FROM positions");
+  await adb.run("DELETE FROM signals");
 });
 
 test("Today: market-news filter, tidy, holdings matching and relevance", () => {

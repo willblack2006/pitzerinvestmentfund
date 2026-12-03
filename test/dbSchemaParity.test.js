@@ -20,20 +20,23 @@ test("Postgres schema matches the SQLite schema", { skip: !url && "set PG_TEST_U
   await admin.query(`CREATE DATABASE ${dbName}`);
   const u = new URL(url); u.pathname = "/" + dbName;
   const pool = new Pool({ connectionString: u.toString(), max: 2 });
+  pool.on("error", () => {}); admin.on("error", () => {});
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`); await admin.end(); });
 
-  assert.deepStrictEqual(await migrate(pool), [1, 2, 3, 4, 5, 6].slice(0, listMigrations().length));
+  assert.deepStrictEqual(await migrate(pool), listMigrations().map((m) => m.version));
   assert.deepStrictEqual(await migrate(pool), [], "second run applies nothing");
 
   // SQLite side, in a child process so db.js opens a temp file
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parity-"));
   const out = require("child_process").execFileSync(process.execPath, ["-e", `
-    const raw = require("./db"); require("./lib/warehouse").attach();
-    require("./lib/securityMaster").ensureTables(); require("./lib/altEvents").DDL.forEach((s) => raw.exec(s));
+    (async () => {
+    const raw = require("./db"); await require("./lib/warehouse").attach();
+    await require("./lib/securityMaster").ensureTables(); require("./lib/altEvents").DDL.forEach((s) => raw.exec(s));
     const res = {};
     for (const [d, m] of [["main","main"],["wh","wh"]]) for (const r of raw.prepare("SELECT name FROM "+m+".sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all())
       res[r.name] = raw.prepare("SELECT name FROM pragma_table_info('"+r.name+"', '"+d+"')").all().map((c) => c.name.toLowerCase()).sort();
-    console.log(JSON.stringify(res)); process.exit(0);`],
+    console.log(JSON.stringify(res)); process.exit(0);
+    })();`],
     { cwd: path.join(__dirname, ".."), env: { ...process.env, DB_PATH: path.join(dir, "p.db"), WAREHOUSE_PATH: path.join(dir, "w.db"), DB_DRIVER: "" }, encoding: "utf8" });
   const sqlite = JSON.parse(out.trim().split("\n").pop());
   const pg = {};
