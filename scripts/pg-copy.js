@@ -8,6 +8,7 @@ const path = require("path");
 const Database = require("libsql");
 const { Pool } = require("pg");
 const { sourceFor } = require("../lib/db/copyMap");
+const { migrate } = require("../lib/db/migrate");
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 ? process.argv[i + 1] : d; };
 const flag = (n) => process.argv.includes(`--${n}`);
@@ -25,6 +26,7 @@ const BATCH = 400;
 (async () => {
   const pool = new Pool({ connectionString: url, max: 2, ssl: process.env.PG_SSL === "1" ? { rejectUnauthorized: false } : undefined });
   pool.on("error", () => {});
+  if (!flag("dry-run")) { const applied = await migrate(pool); if (applied.length) console.log(`applied migrations ${applied.join(", ")}`); }
   const tables = (await pool.query(`SELECT table_schema AS s, table_name AS t FROM information_schema.tables
     WHERE table_schema IN ('app','facts','cache') AND table_type = 'BASE TABLE'`)).rows;
   const fks = (await pool.query(`SELECT tc.table_schema AS s, tc.table_name AS t, ccu.table_schema AS rs, ccu.table_name AS rt
