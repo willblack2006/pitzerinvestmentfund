@@ -107,61 +107,61 @@ let member;
 test.before(() => { member = seed(); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
 
 test("pillars: create, validate, member override beats rules until released", async () => {
-  assert.throws(() => store.createPillar({ symbol: "NVDA", text: "short" }), /8\+ characters/);
-  assert.throws(() => store.createPillar({ symbol: "NVDA", text: "Revenue keeps growing fast", kpi: { metric: "x", op: ">", value: 1 } }), /metric name/);
-  const p = store.createPillar({ symbol: "NVDA", text: "Revenue keeps growing 20%+ a year", kpi: { metric: "fundamentals.revenueGrowthYoY", op: ">=", value: 0.2 }, weight: 2, createdBy: member.id });
+  await assert.rejects(store.createPillar({ symbol: "NVDA", text: "short" }), /8\+ characters/);
+  await assert.rejects(store.createPillar({ symbol: "NVDA", text: "Revenue keeps growing fast", kpi: { metric: "x", op: ">", value: 1 } }), /metric name/);
+  const p = await store.createPillar({ symbol: "NVDA", text: "Revenue keeps growing 20%+ a year", kpi: { metric: "fundamentals.revenueGrowthYoY", op: ">=", value: 0.2 }, weight: 2, createdBy: member.id });
   assert.equal(p.status, "unknown"); assert.equal(p.createdByName, "Ada"); assert.equal(p.kpi.value, 0.2);
 
   let growth = 0.3;
   const read = async (name) => (name === "fundamentals.revenueGrowthYoY" ? { value: growth, asOf: "2026-11-01", sourceUrl: "https://example.test" } : { value: null });
   let r = await evaluate.runRules({ symbols: ["NVDA"], read, now: new Date().toISOString(), prices: { NVDA: { price: 160 } } });
   assert.equal(r.checked, 1); assert.equal(r.moved, 1);
-  assert.equal(store.getPillar(p.id).status, "intact");
-  assert.equal(store.getPillar(p.id).statusBy, "rule");
+  assert.equal((await store.getPillar(p.id)).status, "intact");
+  assert.equal((await store.getPillar(p.id)).statusBy, "rule");
   r = await evaluate.runRules({ symbols: ["NVDA"], read });
   assert.equal(r.checked, 0, "one rule check per pillar per day");
 
   // A member's call stands; the rule keeps recording beside it.
-  store.recordCheck({ pillarId: p.id, status: "weakened", method: "member", memberId: member.id, by: "Ada", evidence: ["Guide cut on the call."], detail: "Guide cut on the call." });
-  assert.equal(store.getPillar(p.id).statusBy, "Ada");
+  await store.recordCheck({ pillarId: p.id, status: "weakened", method: "member", memberId: member.id, by: "Ada", evidence: ["Guide cut on the call."], detail: "Guide cut on the call." });
+  assert.equal((await store.getPillar(p.id)).statusBy, "Ada");
   r = await evaluate.runRules({ symbols: ["NVDA"], read, force: true });
-  assert.equal(store.getPillar(p.id).status, "weakened", "rule can't undo a member's status");
+  assert.equal((await store.getPillar(p.id)).status, "weakened", "rule can't undo a member's status");
   // An unapproved AI check doesn't move it either.
-  store.recordCheck({ pillarId: p.id, status: "broken", method: "ai" });
-  assert.equal(store.getPillar(p.id).status, "weakened");
+  await store.recordCheck({ pillarId: p.id, status: "broken", method: "ai" });
+  assert.equal((await store.getPillar(p.id)).status, "weakened");
   const feed = db.prepare("SELECT * FROM feed_items WHERE kind = 'thesis_change'").all();
   assert.ok(feed.some((f) => /unknown → intact/.test(f.title)) && feed.some((f) => /intact → weakened/.test(f.title)));
 
-  const hist = store.checks("NVDA", { pillarId: p.id });
+  const hist = await store.checks("NVDA", { pillarId: p.id });
   assert.deepEqual(hist.map((c) => c.method), ["ai", "rule", "member", "rule"]);
   assert.equal(hist.find((c) => c.method === "member").memberName, "Ada");
 
   growth = 0.1;
   db.prepare("UPDATE thesis_pillars SET statusBy = 'rule' WHERE id = ?").run(p.id);
   await evaluate.runRules({ symbols: ["NVDA"], read, force: true });
-  assert.equal(store.getPillar(p.id).status, "weakened");
+  assert.equal((await store.getPillar(p.id)).status, "weakened");
   assert.ok(db.prepare("SELECT COUNT(*) AS n FROM thesis_health WHERE symbol = 'NVDA'").get().n >= 1);
 });
 
-test("summary: health, drift against the pitch, scenario expected value, catalysts", () => {
+test("summary: health, drift against the pitch, scenario expected value, catalysts", async () => {
   db.prepare("INSERT INTO research_notes (symbol, thesis) VALUES ('NVDA', 'Gaming consoles and crypto mining recovery drive a consumer turnaround.') ON CONFLICT(symbol) DO UPDATE SET thesis = excluded.thesis").run();
-  store.addScenarioMark({ symbol: "NVDA", bullProb: 0.3, baseProb: 0.5, bearProb: 0.2, memberId: member.id });
-  store.addCatalyst({ symbol: "NVDA", text: "Blackwell ramp", dueDate: "2020-01-01" });
-  const s = evaluate.summarize("NVDA", { price: 150 });
+  await store.addScenarioMark({ symbol: "NVDA", bullProb: 0.3, baseProb: 0.5, bearProb: 0.2, memberId: member.id });
+  await store.addCatalyst({ symbol: "NVDA", text: "Blackwell ramp", dueDate: "2020-01-01" });
+  const s = await evaluate.summarize("NVDA", { price: 150 });
   assert.equal(s.drift.drifted, true); assert.equal(s.drift.from, "pitch #1");
   assert.equal(s.scenario.expected.value, 0.3 * 200 + 0.5 * 150 + 0.2 * 90);
   assert.equal(s.catalysts.stats.late, 1);
   assert.equal(s.pitch.bearPrice, 90);
   assert.ok(Number.isFinite(s.health.score));
-  assert.throws(() => store.addScenarioMark({ symbol: "NVDA", bullProb: 0, baseProb: 0, bearProb: 0 }), /probabilities/);
+  await assert.rejects(store.addScenarioMark({ symbol: "NVDA", bullProb: 0, baseProb: 0, bearProb: 0 }), /probabilities/);
 });
 
-test("versions: written on change only, with the editor", () => {
-  const a = store.saveVersion({ symbol: "AMD", text: "v1", targetPrice: 100, editedBy: member.id });
+test("versions: written on change only, with the editor", async () => {
+  const a = await store.saveVersion({ symbol: "AMD", text: "v1", targetPrice: 100, editedBy: member.id });
   assert.ok(a);
-  assert.equal(store.saveVersion({ symbol: "AMD", text: "v1", targetPrice: 100, editedBy: member.id }), null);
-  assert.ok(store.saveVersion({ symbol: "AMD", text: "v2", targetPrice: 100 }));
-  const v = store.versions("AMD");
+  assert.equal(await store.saveVersion({ symbol: "AMD", text: "v1", targetPrice: 100, editedBy: member.id }), null);
+  assert.ok(await store.saveVersion({ symbol: "AMD", text: "v2", targetPrice: 100 }));
+  const v = await store.versions("AMD");
   assert.deepEqual(v.map((x) => x.text), ["v2", "v1"]);
   assert.equal(v[1].editedByName, "Ada");
 });
@@ -207,15 +207,15 @@ test("suggest pillars: bad KPIs dropped, proposal applies pillars and catalysts 
   assert.equal(out.output.pillars[1].kpi, null, "unknown metric dropped");
   assert.equal(out.output.pillars[1].reviewDays, 14, "review clamped");
   assert.equal(out.output.catalysts[1].dueDate, null);
-  assert.equal(store.listPillars("MU").length, 0, "nothing written before approval");
+  assert.equal((await store.listPillars("MU")).length, 0, "nothing written before approval");
   await proposals.decide(out.output.proposalId, member, true);
-  const ps = store.listPillars("MU");
+  const ps = await store.listPillars("MU");
   assert.equal(ps.length, 2); assert.equal(ps[0].origin, "thesis"); assert.equal(ps[0].createdByName, "Ada");
-  assert.equal(store.listCatalysts("MU").length, 2);
+  assert.equal((await store.listCatalysts("MU")).length, 2);
 });
 
 test("AI pillar check: evidence-backed moves become proposals; approval moves the pillar", async () => {
-  const [p1, p2] = store.listPillars("MU");
+  const [p1, p2] = await store.listPillars("MU");
   const info = { headline: "MU cuts guidance", bottomLine: "Data-center revenue fell 5% year over year.", points: [] };
   replies.push(msg({ pillars: [
     { id: p1.id, status: "weakened", reason: "Revenue fell.", evidence: "Data-center revenue fell 5% year over year.", changedFromPrior: true },
@@ -225,17 +225,17 @@ test("AI pillar check: evidence-backed moves become proposals; approval moves th
   const [r1, r2] = out.output.results;
   assert.ok(r1.proposalId, "verified evidence → proposal");
   assert.equal(r2.proposalId, null, "quote not in the new information → no proposal");
-  assert.equal(store.getPillar(p1.id).status, "unknown", "AI alone moves nothing");
+  assert.equal((await store.getPillar(p1.id)).status, "unknown", "AI alone moves nothing");
   await proposals.decide(r1.proposalId, member, true);
-  assert.equal(store.getPillar(p1.id).status, "weakened");
-  assert.equal(store.getPillar(p1.id).statusBy, "ai");
+  assert.equal((await store.getPillar(p1.id)).status, "weakened");
+  assert.equal((await store.getPillar(p1.id)).statusBy, "ai");
 });
 
 test("scenario suggestion files a proposal and approval adds a mark", async () => {
   replies.push(msg({ bullProb: 0.2, baseProb: 0.5, bearProb: 0.3, note: "Growth pillar weakened." }));
-  const before = store.scenarioMarks("NVDA").length;
+  const before = (await store.scenarioMarks("NVDA")).length;
   const out = await runs.run({ workflow: "thesis_scenario", memberId: member.id, symbol: "NVDA" }, (ctx) => thesisAi.suggestScenario({ symbol: "NVDA" }, ctx));
   await proposals.decide(out.output.proposalId, member, true);
-  const marks = store.scenarioMarks("NVDA");
+  const marks = await store.scenarioMarks("NVDA");
   assert.equal(marks.length, before + 1); assert.equal(marks.at(-1).source, "agent");
 });

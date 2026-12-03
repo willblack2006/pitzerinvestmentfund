@@ -20,9 +20,9 @@ const symOf = (req) => {
 const canSeeAi = (m) => !!(m && (m.canUseAi || m.isAdmin));
 
 // 503 with a plain message until the platform tables exist (WS1's schema).
-router.use("/theses", (req, res, next) => {
-  if (!store.available()) return res.status(503).json({ error: "Thesis tracking isn't set up on this server yet (missing tables)." });
-  store.ready();
+router.use("/theses", async (req, res, next) => {
+  if (!(await store.available())) return res.status(503).json({ error: "Thesis tracking isn't set up on this server yet (missing tables)." });
+  await store.ready();
   next();
 });
 
@@ -34,10 +34,10 @@ async function pricesFor(symbols) {
 }
 
 router.get("/theses", requireSignedIn, async (req, res) => {
-  const symbols = evaluate.trackedSymbols();
+  const symbols = await evaluate.trackedSymbols();
   const prices = await pricesFor(symbols);
   const days = Math.min(365, Math.max(30, Number(req.query.days) || 180));
-  res.json({ rows: evaluate.board({ prices, days }), asOf: new Date().toISOString() });
+  res.json({ rows: await evaluate.board({ prices, days }), asOf: new Date().toISOString() });
 });
 
 router.get("/theses/metrics", requireSignedIn, (req, res) => {
@@ -48,12 +48,12 @@ router.get("/theses/metrics", requireSignedIn, (req, res) => {
 router.get("/theses/:symbol", requireSignedIn, async (req, res) => {
   const s = symOf(req);
   const prices = await pricesFor([s]);
-  const summary = evaluate.summarize(s, { price: prices[s]?.price ?? null });
+  const summary = await evaluate.summarize(s, { price: prices[s]?.price ?? null });
   const showAi = canSeeAi(req.member);
-  const checks = store.checks(s, { limit: 500 }).filter((c) => showAi || c.method !== "ai");
-  const versions = store.versions(s).map((v) => ({ ...v, text: v.text.slice(0, 6000) }));
-  const marks = store.scenarioMarks(s);
-  const catalysts = store.listCatalysts(s);
+  const checks = (await store.checks(s, { limit: 500 })).filter((c) => showAi || c.method !== "ai");
+  const versions = (await store.versions(s)).map((v) => ({ ...v, text: v.text.slice(0, 6000) }));
+  const marks = await store.scenarioMarks(s);
+  const catalysts = await store.listCatalysts(s);
   let tripwires = [];
   try { tripwires = db.prepare("SELECT id, kind, value, dueDate, note, status, trippedAt, trippedDetail, createdAt FROM tripwires WHERE symbol = ? ORDER BY createdAt").all(s); } catch { /* table optional */ }
   let priceHistory = [];
@@ -61,8 +61,8 @@ router.get("/theses/:symbol", requireSignedIn, async (req, res) => {
     const h = await within(require("../lib/prices").histories([s], "1y"), 6000, {});
     priceHistory = (h[s] || []).map((p) => ({ date: p.date, close: p.close })).filter((p) => p.date && Number.isFinite(p.close));
   } catch { /* offline: timeline without the price line */ }
-  const health = store.healthSeries([s], { days: 365 })[s] || [];
-  const orig = evaluate.originalThesis(s);
+  const health = (await store.healthSeries([s], { days: 365 }))[s] || [];
+  const orig = await evaluate.originalThesis(s);
   let pending = [];
   if (showAi) {
     pending = require("../lib/agents/proposals").list({ status: "pending" }).filter((p) => p.symbol === s && ["thesis_pillars", "pillar_status", "scenario_update", "thesis_status"].includes(p.kind));
@@ -70,44 +70,44 @@ router.get("/theses/:symbol", requireSignedIn, async (req, res) => {
   res.json({ ...summary, catalystStats: summary.catalysts.stats, checks, versions, marks, catalysts, tripwires, priceHistory, healthHistory: health, original: orig ? { from: orig.from, at: orig.at, text: orig.text.slice(0, 6000) } : null, pending, canUseAi: showAi });
 });
 
-router.post("/theses/:symbol/pillars", requireSignedIn, (req, res) => {
+router.post("/theses/:symbol/pillars", requireSignedIn, async (req, res) => {
   const s = symOf(req);
   const b = req.body || {};
-  const p = store.createPillar({ symbol: s, pitchId: b.pitchId || null, text: b.text, kpi: b.kpi, weight: b.weight, reviewDays: b.reviewDays, origin: b.origin || "member", consensus: b.consensus, createdBy: req.member.id });
+  const p = await store.createPillar({ symbol: s, pitchId: b.pitchId || null, text: b.text, kpi: b.kpi, weight: b.weight, reviewDays: b.reviewDays, origin: b.origin || "member", consensus: b.consensus, createdBy: req.member.id });
   logActivity(req, "thesis.pillar.create", { symbol: s, pillarId: p.id });
-  store.feedPost({ kind: "thesis_change", actorType: "member", actorId: req.member.id, symbol: s, title: `${s}: new thesis pillar`, body: JSON.stringify({ pillarId: p.id, text: p.text }), importance: "low" });
+  await store.feedPost({ kind: "thesis_change", actorType: "member", actorId: req.member.id, symbol: s, title: `${s}: new thesis pillar`, body: JSON.stringify({ pillarId: p.id, text: p.text }), importance: "low" });
   res.status(201).json(p);
 });
 
-router.patch("/theses/pillars/:id", requireSignedIn, (req, res) => {
-  const p = store.updatePillar(Number(req.params.id), req.body || {});
+router.patch("/theses/pillars/:id", requireSignedIn, async (req, res) => {
+  const p = await store.updatePillar(Number(req.params.id), req.body || {});
   logActivity(req, "thesis.pillar.edit", { pillarId: p.id });
   res.json(p);
 });
 
-router.post("/theses/pillars/:id/retire", requireSignedIn, (req, res) => {
-  const p = store.retirePillar(Number(req.params.id), { by: req.member.name });
+router.post("/theses/pillars/:id/retire", requireSignedIn, async (req, res) => {
+  const p = await store.retirePillar(Number(req.params.id), { by: req.member.name });
   logActivity(req, "thesis.pillar.retire", { pillarId: p.id });
   res.json(p);
 });
 
 // A member's own read of a pillar. It stands until a member changes it; rule checks keep being
 // recorded beside it (shown as "rule disagrees") but don't move it.
-router.post("/theses/pillars/:id/status", requireSignedIn, (req, res) => {
+router.post("/theses/pillars/:id/status", requireSignedIn, async (req, res) => {
   const { status, note } = req.body || {};
   const text = String(note || "").trim();
   if (text.length < 10) return res.status(400).json({ error: "Add a sentence of evidence (10+ characters) so others can see why." });
-  const out = store.recordCheck({ pillarId: Number(req.params.id), status, method: "member", memberId: req.member.id, by: req.member.name, evidence: [{ text }], detail: text });
+  const out = await store.recordCheck({ pillarId: Number(req.params.id), status, method: "member", memberId: req.member.id, by: req.member.name, evidence: [{ text }], detail: text });
   logActivity(req, "thesis.pillar.status", { pillarId: Number(req.params.id), status });
-  res.json({ ...out, pillar: store.getPillar(Number(req.params.id)) });
+  res.json({ ...out, pillar: await store.getPillar(Number(req.params.id)) });
 });
 
 // Hand a pillar back to its KPI rule (undo a member's override).
-router.post("/theses/pillars/:id/release", requireSignedIn, (req, res) => {
-  const p = store.getPillar(Number(req.params.id));
+router.post("/theses/pillars/:id/release", requireSignedIn, async (req, res) => {
+  const p = await store.getPillar(Number(req.params.id));
   if (!p) return res.status(404).json({ error: "No such pillar." });
   db.prepare("UPDATE thesis_pillars SET statusBy = 'rule', updatedAt = datetime('now') WHERE id = ?").run(p.id);
-  res.json(store.getPillar(p.id));
+  res.json(await store.getPillar(p.id));
 });
 
 // Free: re-run the KPI rules for one symbol now.
@@ -117,27 +117,27 @@ router.post("/theses/:symbol/evaluate", requireSignedIn, async (req, res) => {
   res.json(await evaluate.runRules({ symbols: [s], prices, force: true }));
 });
 
-router.post("/theses/:symbol/scenario", requireSignedIn, (req, res) => {
+router.post("/theses/:symbol/scenario", requireSignedIn, async (req, res) => {
   const s = symOf(req);
   const { bullProb, baseProb, bearProb, note } = req.body || {};
-  const id = store.addScenarioMark({ symbol: s, bullProb, baseProb, bearProb, note, memberId: req.member.id, source: "member" });
-  store.feedPost({ kind: "thesis_change", actorType: "member", actorId: req.member.id, symbol: s, title: `${s} scenario odds updated`, body: JSON.stringify({ markId: id, bullProb, baseProb, bearProb, note: String(note || "").slice(0, 200) }), importance: "low" });
+  const id = await store.addScenarioMark({ symbol: s, bullProb, baseProb, bearProb, note, memberId: req.member.id, source: "member" });
+  await store.feedPost({ kind: "thesis_change", actorType: "member", actorId: req.member.id, symbol: s, title: `${s} scenario odds updated`, body: JSON.stringify({ markId: id, bullProb, baseProb, bearProb, note: String(note || "").slice(0, 200) }), importance: "low" });
   res.status(201).json({ id });
 });
 
-router.post("/theses/:symbol/catalysts", requireSignedIn, (req, res) => {
+router.post("/theses/:symbol/catalysts", requireSignedIn, async (req, res) => {
   const s = symOf(req);
   const { text, dueDate, pillarId } = req.body || {};
-  res.status(201).json(store.addCatalyst({ symbol: s, text, dueDate: dueDate || null, pillarId: pillarId || null, createdBy: req.member.name }));
+  res.status(201).json(await store.addCatalyst({ symbol: s, text, dueDate: dueDate || null, pillarId: pillarId || null, createdBy: req.member.name }));
 });
 
-router.post("/theses/catalysts/:id", requireSignedIn, (req, res) => {
+router.post("/theses/catalysts/:id", requireSignedIn, async (req, res) => {
   const { status, note } = req.body || {};
-  res.json(store.resolveCatalyst(Number(req.params.id), { status, note, by: req.member.name }));
+  res.json(await store.resolveCatalyst(Number(req.params.id), { status, note, by: req.member.name }));
 });
 
-router.delete("/theses/catalysts/:id", requireSignedIn, (req, res) => {
-  res.json({ deleted: store.deleteCatalyst(Number(req.params.id)) });
+router.delete("/theses/catalysts/:id", requireSignedIn, async (req, res) => {
+  res.json({ deleted: await store.deleteCatalyst(Number(req.params.id)) });
 });
 
 // ---- AI suggestions (proposals a member approves) ----

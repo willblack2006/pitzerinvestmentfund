@@ -8,18 +8,18 @@ const path = require("node:path");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-collectors-"));
 process.env.DB_PATH = path.join(dir, "c.db");
 process.env.COLLECTORS = "off";
-const db = require("../db");
+const adb = require("../lib/db");
 const warehouse = require("../lib/warehouse");
 const collectors = require("../lib/collectors");
 const finraSv = require("../lib/collectors/finraShortVolume");
 
-test("warehouse: a separate file next to pif.db, attached as wh", () => {
-  warehouse.attach();
+test("warehouse: a separate file next to pif.db, attached as wh", async () => {
+  await warehouse.attach();
   assert.equal(warehouse.path, path.join(dir, "warehouse.db"));
-  assert.ok(db.prepare("PRAGMA database_list").all().some((r) => r.name === "wh"));
-  warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 2 }, { source: "t", entity: "X", metric: "m", date: "2026-01-01", value: 1 }]);
-  warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 3 }]); // upsert
-  assert.deepStrictEqual(warehouse.getSeries({ source: "t", entity: "X", metric: "m" }), [{ date: "2026-01-01", value: 1 }, { date: "2026-01-02", value: 3 }]);
+  assert.ok((await adb.many("PRAGMA database_list")).some((r) => r.name === "wh"));
+  await warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 2 }, { source: "t", entity: "X", metric: "m", date: "2026-01-01", value: 1 }]);
+  await warehouse.putSeries([{ source: "t", entity: "X", metric: "m", date: "2026-01-02", value: 3 }]); // upsert
+  assert.deepStrictEqual(await warehouse.getSeries({ source: "t", entity: "X", metric: "m" }), [{ date: "2026-01-01", value: 1 }, { date: "2026-01-02", value: 3 }]);
 });
 
 test("collectors: runs are logged as ok, empty or error, and health follows them", async () => {
@@ -34,24 +34,24 @@ test("collectors: runs are logged as ok, empty or error, and health follows them
   mode = "error";
   const bad = await collectors.run("t-demo");
   assert.equal(bad.status, "error"); assert.match(bad.message, /source down/);
-  let s = collectors.status().collectors.find((c) => c.name === "t-demo");
+  let s = (await collectors.status()).collectors.find((c) => c.name === "t-demo");
   assert.equal(s.health, "flaky"); assert.equal(s.failStreak, 1); assert.equal(s.week.ok.rows, 5);
   await collectors.run("t-demo"); await collectors.run("t-demo");
-  s = collectors.status().collectors.find((c) => c.name === "t-demo");
+  s = (await collectors.status()).collectors.find((c) => c.name === "t-demo");
   assert.equal(s.health, "failing");
   // Stale: last good run long ago.
-  s = collectors.status({ now: Date.now() + 2 * 3_600_000 }).collectors.find((c) => c.name === "t-demo");
+  s = (await collectors.status({ now: Date.now() + 2 * 3_600_000 })).collectors.find((c) => c.name === "t-demo");
   assert.equal(s.health, "failing"); // failing outranks stale
   await assert.rejects(collectors.run("nope"), /No collector/);
 });
 
-test("collectors: a run left 'running' by a restart is closed as an error", () => {
-  db.prepare("INSERT INTO wh.collector_runs (collector, started_at) VALUES ('t-demo', ?)").run(new Date().toISOString());
-  assert.equal(collectors.closeAbandoned(), 1);
+test("collectors: a run left 'running' by a restart is closed as an error", async () => {
+  await adb.run("INSERT INTO collector_runs (collector, started_at) VALUES ('t-demo', ?)", [new Date().toISOString()]);
+  assert.equal(await collectors.closeAbandoned(), 1);
 });
 
 test("finra short volume: stores tracked symbols once per trading day and skips missing files", async () => {
-  db.prepare("INSERT OR IGNORE INTO positions (symbol, shares) VALUES ('AAPL', 1)").run();
+  await adb.run("INSERT INTO positions (symbol, shares) VALUES ('AAPL', 1) ON CONFLICT (symbol) DO NOTHING");
   const calls = [];
   const fetchDay = async (d) => {
     const ds = d.toISOString().slice(0, 10);
@@ -69,7 +69,7 @@ test("finra short volume: stores tracked symbols once per trading day and skips 
   const r2 = await finraSv.collect({ now, fetchDay });
   assert.deepStrictEqual(calls, ["2026-11-26"]); // only the missing day is retried
   assert.equal(r2.rows, 0);
-  const h = finraSv.history("AAPL", 5);
+  const h = await finraSv.history("AAPL", 5);
   assert.equal(h.length, 5);
   assert.equal(h.at(-1).date, "2026-11-25");
   assert.equal(h.at(-1).ratio, 0.4);
@@ -112,7 +112,7 @@ test("yahoo estimates: extracts consensus fields and stores only changes", async
   s = summary(260, 7.1);
   const r3 = await ye.collect({ now: new Date("2026-11-26T23:00:00Z"), getSummary: get, symbols: ["AAPL"], pauseMs: 0 });
   assert.equal(r3.rows, 1);
-  assert.deepStrictEqual(ye.valueAsOf("AAPL", "target_mean", "2026-11-25"), { date: "2026-11-24", value: 250 });
-  assert.deepStrictEqual(ye.valueAsOf("AAPL", "target_mean", "2026-11-27"), { date: "2026-11-26", value: 260 });
+  assert.deepStrictEqual(await ye.valueAsOf("AAPL", "target_mean", "2026-11-25"), { date: "2026-11-24", value: 250 });
+  assert.deepStrictEqual(await ye.valueAsOf("AAPL", "target_mean", "2026-11-27"), { date: "2026-11-26", value: 260 });
   await assert.rejects(ye.collect({ getSummary: get, symbols: ["BAD"], pauseMs: 0 }), /nothing for all/);
 });

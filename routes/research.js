@@ -512,7 +512,7 @@ router.post("/research/:symbol/filings/:accession/summary", requireAi, async (re
   }
 });
 
-router.put("/research/:symbol/thesis", requireSignedIn, (req, res) => {
+router.put("/research/:symbol/thesis", requireSignedIn, async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   const { author, thesis, targetPrice, priceAtThesis } = req.body || {};
   const tp = targetPrice === "" || targetPrice === null || targetPrice === undefined ? null : Number(targetPrice);
@@ -527,7 +527,7 @@ router.put("/research/:symbol/thesis", requireSignedIn, (req, res) => {
       author = excluded.author, thesis = excluded.thesis, targetPrice = excluded.targetPrice,
       priceAtThesis = excluded.priceAtThesis, updatedAt = datetime('now')
   `).run({ symbol, author: author || "", thesis: thesis || "", targetPrice: tp, priceAtThesis: pat });
-  try { require("../lib/thesis/store").saveVersion({ symbol, text: thesis || "", targetPrice: tp, editedBy: req.member?.id || null }); } catch { /* thesis history (WS4) is best effort */ }
+  try { await require("../lib/thesis/store").saveVersion({ symbol, text: thesis || "", targetPrice: tp, editedBy: req.member?.id || null }); } catch { /* thesis history (WS4) is best effort */ }
   res.json(db.prepare("SELECT * FROM research_notes WHERE symbol = ?").get(symbol));
 });
 
