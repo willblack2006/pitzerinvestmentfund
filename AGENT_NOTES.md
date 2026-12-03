@@ -346,3 +346,12 @@ Format:
 ## 2026-12-01 — Claude (Phase 1 batch P1-01: Postgres driver)
 - Did: `lib/db/pg.js` (pool max 5, `@name`/`?` to `$n` with a quote/comment-aware tokenizer, int8/numeric to Number, bool to 1/0, `lastInsertRowid` via `RETURNING id` on identity tables, tx on one dedicated client), `lib/db/names.js` + `pgNames.json` (restores camelCase keys; regenerate with `node scripts/gen-pg-names.js` when columns are added), facade now loads drivers lazily, awaits `begin/commit/rollback`, sends PG reads outside a tx straight to the pool, and has `adb.close()`. CI has a Postgres 16 service (`PG_TEST_URL`); `test/db-pg.test.js` skips locally unless that is set.
 - Not done: schemas/migrations (P1-02), nothing uses `DB_DRIVER=postgres` yet.
+
+## 2026-12-03 — Claude (Phase 1 batch P1-02: Postgres schemas and migration runner)
+- Did: `scripts/gen-pg-ddl.js` generates `db/migrations/pg/0001-0006` from the SQLite schema (schemas, app/facts/cache tables and indexes, `app.alt_events` view over `facts.events` + `app.events_internal`, provenance columns). `lib/db/migrate.js` + `scripts/migrate-pg.js` apply them under an advisory lock with checksums. `lib/schema/provenance.js` adds the same source/as_of/license columns on SQLite (loaded last). `test/dbSchemaParity.test.js` compares both schemas (needs PG_TEST_URL).
+- Gotchas: never edit an applied migration file; for a schema change add a SQLite change plus a new `NNNN_*.sql`. `wh.alt_events` is `facts.events` in Postgres: writers (P1-11) must insert by license.
+
+## 2026-12-03 — Claude (Phase 1 batch P1-03: dialect check)
+- Did: `DB_SQL_LOG=<file>` makes db.js record every prepared SQL with its calling file. `scripts/sql-corpus.js` builds `test/fixtures/sql-corpus.json` (979 statements) and `dialect-pending.json` (80 files whose SQL still fails on Postgres). `test/dbDialect.test.js` PREPAREs every statement of files NOT in the pending list on a migrated Postgres. `lib/db/introspect.js` has `hasTable`/`hasColumn` for both drivers.
+- **For every porting batch:** after you port a file, remove it from `dialect-pending.json` (the test then checks its SQL on Postgres). If you add new SQL, re-record: `DB_SQL_LOG=/tmp/sql.log npm test && PG_TEST_URL=... node scripts/sql-corpus.js /tmp/sql.log` (this re-lists the failing files, so re-remove ported ones by hand).
+- Not done: one PG schema per test file (needed for the full suite on Postgres) moves to P1-15.

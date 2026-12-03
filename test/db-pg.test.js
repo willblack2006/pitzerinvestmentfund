@@ -56,6 +56,10 @@ test("postgres driver against a real database", { skip: !url && "set PG_TEST_URL
     await assert.rejects(adb.tx(async (tx) => { await tx.run("INSERT INTO things (name) VALUES (?)", ["d"]); throw new Error("boom"); }), /boom/);
     assert.strictEqual((await adb.many("SELECT * FROM things")).length, 3);
   });
+  await t.test("constraint errors read like SQLite's", async () => {
+    await adb.exec("CREATE UNIQUE INDEX things_name ON things (name)");
+    await assert.rejects(adb.run("INSERT INTO things (name) VALUES ('a')"), (e) => String(e).includes("UNIQUE"));
+  });
   await t.test("a failing statement in a tx releases the client", async () => {
     for (let i = 0; i < 8; i++) await assert.rejects(adb.tx((tx) => tx.run("INSERT INTO nope VALUES (1)")));
     assert.strictEqual((await adb.one("SELECT 1 AS x")).x, 1);
