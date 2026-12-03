@@ -2,7 +2,8 @@
 // for the valuation football field and multiple bands. Every source is best-effort: a missing
 // one empties its layer and is named in `errors`, never fails the response.
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
+const { hasTable, hasColumn } = require("../lib/db/introspect");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
 const finnhub = require("../lib/sources/finnhub");
@@ -15,8 +16,6 @@ const TICKER = /^[A-Z0-9.\-^=]{1,12}$/;
 const raw = (v) => (v && typeof v === "object" ? ("raw" in v && typeof v.raw !== "object" ? v.raw : null) : v ?? null);
 const errOf = (r) => (r.status === "rejected" ? String(r.reason?.message || r.reason) : null);
 const val = (r) => (r.status === "fulfilled" ? r.value : null);
-const hasTable = (name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
-const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
 
 function symbolParam(req, res) {
   const s = String(req.params.symbol || "").toUpperCase().trim();
@@ -26,14 +25,13 @@ function symbolParam(req, res) {
 
 // Agent runs about this symbol that a member would want on the chart: finished, and not a
 // member's private Ask (those are shown only if the run was shared, once WS7's `shared` lands).
-function agentRunsFor(symbol, from) {
-  if (!hasTable("agent_runs")) return [];
-  const cols = columns("agent_runs");
-  const summary = cols.includes("summary") ? "summary" : "NULL AS summary";
-  const shared = cols.includes("shared") ? "OR shared = 1" : "";
-  return db.prepare(`SELECT id, workflow, createdAt, output, ${summary} FROM agent_runs
+async function agentRunsFor(symbol, from) {
+  if (!(await hasTable("agent_runs"))) return [];
+  const summary = (await hasColumn("agent_runs", "summary")) ? "summary" : "NULL AS summary";
+  const shared = (await hasColumn("agent_runs", "shared")) ? "OR shared = 1" : "";
+  return await adb.many(`SELECT id, workflow, createdAt, output, ${summary} FROM agent_runs
     WHERE symbol = ? AND status = 'done' AND createdAt >= ? AND (workflow NOT IN ('ask_pif','ask') ${shared})
-    ORDER BY createdAt LIMIT 200`).all(symbol, from);
+    ORDER BY createdAt LIMIT 200`, [symbol, from]);
 }
 
 async function annotationsFor(symbol, { years = 5 } = {}) {
@@ -49,16 +47,16 @@ async function annotationsFor(symbol, { years = 5 } = {}) {
     quarter: h.quarter?.fmt, actual: raw(h.epsActual), estimate: raw(h.epsEstimate), surprisePct: raw(h.surprisePercent),
   })).filter((h) => h.actual !== null);
   const nextEarnings = (q?.calendarEvents?.earnings?.earningsDate || []).map((d) => d.fmt).filter(Boolean);
-  const pitches = db.prepare("SELECT id, symbol, direction, status, title, author, bullPrice, basePrice, bearPrice, priceAtPitch, createdAt, decidedAt FROM pitches WHERE symbol = ? ORDER BY createdAt").all(symbol);
-  const trades = db.prepare("SELECT date, type, shares, price FROM transactions WHERE symbol = ? AND type IN ('buy','sell') ORDER BY date").all(symbol);
-  const tripwires = hasTable("tripwires") ? db.prepare("SELECT id, kind, value, status, note FROM tripwires WHERE symbol = ?").all(symbol) : [];
+  const pitches = await adb.many("SELECT id, symbol, direction, status, title, author, bullPrice, basePrice, bearPrice, priceAtPitch, createdAt, decidedAt FROM pitches WHERE symbol = ? ORDER BY createdAt", [symbol]);
+  const trades = await adb.many("SELECT date, type, shares, price FROM transactions WHERE symbol = ? AND type IN ('buy','sell') ORDER BY date", [symbol]);
+  const tripwires = (await hasTable("tripwires")) ? await adb.many("SELECT id, kind, value, status, note FROM tripwires WHERE symbol = ?", [symbol]) : [];
   const out = viz.buildAnnotations({
     from, filings: val(filings) || [], insiders: val(insiders) || [], dividends: val(dividends) || [],
-    pitches, trades, runs: agentRunsFor(symbol, from), tripwires, history, nextEarnings,
+    pitches, trades, runs: await agentRunsFor(symbol, from), tripwires, history, nextEarnings,
   });
   // Bull/base/bear marks over time (WS4's scenario_marks) override the pitch cases when present.
-  if (hasTable("scenario_marks")) {
-    const marks = db.prepare("SELECT createdAt, bullProb, baseProb, bearProb, note FROM scenario_marks WHERE symbol = ? ORDER BY createdAt DESC LIMIT 1").get(symbol);
+  if (await hasTable("scenario_marks")) {
+    const marks = await adb.one("SELECT createdAt, bullProb, baseProb, bearProb, note FROM scenario_marks WHERE symbol = ? ORDER BY createdAt DESC LIMIT 1", [symbol]);
     if (marks && out.scenarios) out.scenarios.probabilities = { bull: marks.bullProb, base: marks.baseProb, bear: marks.bearProb, asOf: String(marks.createdAt).slice(0, 10) };
   }
   out.symbol = symbol;
@@ -88,9 +86,9 @@ async function valuationVizFor(symbol) {
   const marketCap = raw(sd.marketCap) ?? raw(q?.price?.marketCap);
   const analysis = f ? fundamentals.analyze(f, { marketCap }) : null;
   const analystGrowth = raw((q?.earningsTrend?.trend || []).find((t) => t.period === "+1y")?.growth);
-  const pitch = db.prepare(`SELECT id, status, bullPrice AS bull, basePrice AS base, bearPrice AS bear FROM pitches
+  const pitch = await adb.one(`SELECT id, status, bullPrice AS bull, basePrice AS base, bearPrice AS bear FROM pitches
     WHERE symbol = ? AND (bullPrice IS NOT NULL OR basePrice IS NOT NULL OR bearPrice IS NOT NULL) AND status NOT IN ('withdrawn','rejected')
-    ORDER BY createdAt DESC LIMIT 1`).get(symbol) || null;
+    ORDER BY createdAt DESC LIMIT 1`, [symbol]) || null;
   const lo52 = raw(sd.fiftyTwoWeekLow), hi52 = raw(sd.fiftyTwoWeekHigh);
   const yearBars = bars.slice(-52).map((b) => b.close).filter(Number.isFinite);
   const isFinancial = /financial/i.test(q?.assetProfile?.sector || "");
