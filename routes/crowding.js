@@ -43,7 +43,7 @@ router.get("/crowding", async (req, res) => {
   const symbols = explicit.length ? [...new Set(explicit)] : [...new Set([...(scope !== "watchlist" ? owned : []), ...(scope !== "holdings" ? watched : [])])];
   // Holdings/watchlist scopes read what lib/signals.js stored in the background; only symbols
   // with nothing stored yet (e.g. just added) are computed live.
-  const stored = explicit.length ? new Map() : new Map(storedSignals().filter((s) => s.crowding).map((s) => [s.symbol, s.crowding]));
+  const stored = explicit.length ? new Map() : new Map((await storedSignals()).filter((s) => s.crowding).map((s) => [s.symbol, s.crowding]));
   const results = await Promise.allSettled(symbols.map((s) => (stored.has(s) ? stored.get(s) : crowdingFor(s))));
   const rows = results.map((r, i) => (r.status === "fulfilled"
     ? { ...r.value, owned: owned.includes(r.value.symbol) }
