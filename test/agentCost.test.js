@@ -10,6 +10,7 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-cost-
 process.env.OPENAI_API_KEY = "test-key";
 
 const db = require("../db");
+const adb = require("../lib/db");
 const openai = require("../lib/sources/openai");
 const runs = require("../lib/agents/runs");
 const tools = require("../lib/agents/tools");
@@ -34,10 +35,10 @@ const call = (name, args, model = "gpt-6-luna", id = "c1") => ({ model, status: 
 const HOLD = { "/positions": [{ symbol: "NVDA", shares: 100, marketValue: 18000 }] };
 const answer = (a) => JSON.stringify({ answer: a, claims: [{ text: "x", source_url: "#/holdings", quote: "" }], followUps: [] });
 
-test.beforeEach(() => { replies = []; requests = []; mock(); db.exec("DELETE FROM agent_runs;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
-test.afterEach(() => { global.fetch = realFetch; });
+test.beforeEach(async () => { replies = []; requests = []; mock(); await adb.exec("DELETE FROM agent_runs;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 }); });
+test.afterEach(async () => { global.fetch = realFetch; });
 
-test("cost: cached input tokens are billed at the cached rate", () => {
+test("cost: cached input tokens are billed at the cached rate", async () => {
   const full = openai.costOf("gpt-6.1-sol", { input: 100000, output: 1000 });
   assert.equal(full, (100000 * 2 + 1000 * 10) / 1e6);
   const hit = openai.costOf("gpt-6.1-sol", { input: 100000, cached: 90000, output: 1000 });
@@ -47,7 +48,7 @@ test("cost: cached input tokens are billed at the cached rate", () => {
   delete process.env.CACHED_INPUT_RATIO;
 });
 
-test("planner: eval questions route as expected and narrow the tool list", () => {
+test("planner: eval questions route as expected and narrow the tool list", async () => {
   const all = ASK_TOOLS();
   const qs = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "eval", "ask-questions.json"), "utf8"));
   for (const q of qs) {
@@ -113,10 +114,10 @@ test("run: cached tokens are recorded in the step log and cost less", async () =
   replies.push(cached);
   const r = await runs.run({ workflow: "x" }, (ctx) => ctx.ai({ system: "s", user: "u" }));
   assert.ok(r.costUsd < (100000 * 2 + 100 * 10) / 1e6 / 2);
-  assert.equal(runs.getRun(r.runId).steps[0].cached, 90000);
+  assert.equal((await runs.getRun(r.runId)).steps[0].cached, 90000);
 });
 
-test("eval scoring: checks tools, text, sourcing, numbers and the tier", () => {
+test("eval scoring: checks tools, text, sourcing, numbers and the tier", async () => {
   const q = { id: "t", expectTier: "cheap", expectTools: [["get_holdings", "get_allocation"]], mustMatch: ["%"] };
   const good = { answer: "NVDA is 30%.", claims: [{ sourced: true }], unbackedNumbers: [], toolsUsed: [{ name: "get_allocation", ok: true }], plan: { tier: "cheap", escalated: false, toolCount: 20 } };
   const s = score(q, good, { costUsd: 0.01, steps: [{ kind: "model" }, { kind: "model" }], usage: { input: 1000, cached: 500, output: 50 } });

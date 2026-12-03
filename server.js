@@ -166,8 +166,9 @@ if (require.main === module) {
   // A stray rejected promise (a data source failing in a background job or a route that
   // forgot a handler) should be logged, not stop the server for every member.
   process.on("unhandledRejection", (err) => console.error("[unhandled rejection]", err?.stack || err));
-  const interrupted = require("./lib/agents/runs").markInterrupted();
-  if (interrupted) console.log(`[agents] ${interrupted} run(s) interrupted by the last restart marked failed`);
+  require("./lib/agents/runs").markInterrupted()
+    .then((interrupted) => { if (interrupted) console.log(`[agents] ${interrupted} run(s) interrupted by the last restart marked failed`); })
+    .catch((err) => console.error("[agents] could not mark interrupted runs:", err.message));
   const server = app.listen(PORT, () => {
     // Agent tools call the app's own read-only endpoints in-process.
     require("./lib/agents/tools").setBaseUrl(`http://127.0.0.1:${PORT}`);

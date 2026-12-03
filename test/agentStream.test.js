@@ -9,6 +9,7 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-strea
 process.env.OPENAI_API_KEY = "test-key";
 
 const db = require("../db");
+const adb = require("../lib/db");
 const openai = require("../lib/sources/openai");
 const stream = require("../lib/agents/stream");
 const runs = require("../lib/agents/runs");
@@ -35,7 +36,7 @@ function sse(resp, { chunk = 7 } = {}) {
   return new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } }), { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
-test.beforeEach(() => {
+test.beforeEach(async () => {
   replies = []; requests = [];
   setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
   tools.setBaseUrl("http://app.test");
@@ -51,15 +52,15 @@ test.beforeEach(() => {
     return new Response(JSON.stringify({ error: "nope" }), { status: 404 });
   };
 });
-test.afterEach(() => { global.fetch = realFetch; });
+test.afterEach(async () => { global.fetch = realFetch; });
 
-const member = (name = "Asker", extra = {}) => {
-  const id = Number(db.prepare("INSERT INTO members (name, role, pinHash, canUseAi) VALUES (?, 'Analyst', '', 1)").run(name).lastInsertRowid);
+const member = async (name = "Asker", extra = {}) => {
+  const id = Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES (?, 'Analyst', '', 1)", [name])).lastInsertRowid);
   return { id, name, isAdmin: false, canUseAi: true, ...extra };
 };
-const waitFor = async (fn, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 10)); } throw new Error("timed out"); };
+const waitFor = async (fn, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 10)); } throw new Error("timed out"); };
 
-test("partialField decodes a JSON string field while it is still arriving", () => {
+test("partialField decodes a JSON string field while it is still arriving", async () => {
   assert.equal(stream.partialField('{"answer":"Hel', "answer"), "Hel");
   assert.equal(stream.partialField('{"answer":"a\\nb \\"q\\" \\u00e9', "answer"), 'a\nb "q" é');
   assert.equal(stream.partialField('{"answer":"cut \\', "answer"), "cut ", "a split escape waits for the rest");
@@ -96,7 +97,7 @@ test("respondStream: a failed stream is an error, a 429 before any text is retri
 });
 
 test("a watched run streams steps and decoded answer text, then done; an unwatched run doesn't stream", async () => {
-  const m = member();
+  const m = await member();
   replies.push(call("get_research_overview", { symbol: "NVDA" }), final(answerJson("NVDA \"rose\" today.\nSecond line.")));
   const events = [];
   let unsub;
@@ -123,7 +124,7 @@ test("a watched run streams steps and decoded answer text, then done; an unwatch
 });
 
 test("a refused run reports the refusal on its stream", async () => {
-  const m = member("Broke");
+  const m = await member("Broke");
   setSettings({ aiMonthlyCapUsd: 0, aiMemberDailyUsd: 5 });
   const events = [];
   await assert.rejects(runs.run({ workflow: "ask_pif", memberId: m.id, onCreate: (id) => stream.subscribe(id, (e) => events.push(e)) }, async () => "x"));
@@ -131,7 +132,7 @@ test("a refused run reports the refusal on its stream", async () => {
   assert.equal(events.at(-1).status, "refused");
 });
 
-test("late subscriber gets the replay; stepView drops tool output and long args", () => {
+test("late subscriber gets the replay; stepView drops tool output and long args", async () => {
   stream.publish(990001, { type: "step", step: { kind: "tool" } });
   stream.publish(990001, { type: "text", delta: "abc" });
   const got = [];
@@ -143,72 +144,71 @@ test("late subscriber gets the replay; stepView drops tool output and long args"
 });
 
 test("Ask conversations: start a thread, follow up with history, others can't post, share and continue as your own", async () => {
-  const a = member("Ann"), b = member("Ben");
+  const a = await member("Ann"), b = await member("Ben");
   replies.push(final(answerJson("MU guided revenue up.", ["And margins?"])));
   const t1 = await threads.createThread(a, { question: "What did MU guide?" });
   assert.ok(t1.runId && t1.thread.id);
   assert.equal(t1.thread.title, "What did MU guide?");
-  await waitFor(() => db.prepare("SELECT status FROM agent_runs WHERE id = ?").get(t1.runId).status === "done");
+  await waitFor(async () => (await adb.one("SELECT status FROM agent_runs WHERE id = ?", [t1.runId])).status === "done");
 
   replies.push(final(answerJson("Gross margin improved.")));
   const t2 = await threads.addTurn(a, t1.thread.id, { question: "And margins?" });
-  await waitFor(() => db.prepare("SELECT status FROM agent_runs WHERE id = ?").get(t2.runId).status === "done");
+  await waitFor(async () => (await adb.one("SELECT status FROM agent_runs WHERE id = ?", [t2.runId])).status === "done");
   const userMsg = requests.at(-1).input.find((i) => i.role === "user").content;
   assert.match(userMsg, /Earlier in this conversation/);
   assert.match(userMsg, /MU guided revenue up/);
   assert.match(userMsg, /Question: And margins\?/);
 
-  const view = threads.threadView(threads.threadRow(t1.thread.id), a, { withTurns: true });
+  const view = await threads.threadView(await threads.threadRow(t1.thread.id), a, { withTurns: true });
   assert.equal(view.messages.length, 2);
   assert.equal(view.messages[1].output.answer, "Gross margin improved.");
 
-  assert.equal(threads.canSee(threads.threadRow(t1.thread.id), b), false, "private until shared");
-  assert.equal(threads.listThreads(b, { scope: "team" }).length, 0);
-  const shared = threads.share(a, t1.thread.id, true);
+  assert.equal(threads.canSee(await threads.threadRow(t1.thread.id), b), false, "private until shared");
+  assert.equal((await threads.listThreads(b, { scope: "team" })).length, 0);
+  const shared = await threads.share(a, t1.thread.id, true);
   assert.equal(shared.visibility, "team");
-  assert.equal(threads.listThreads(b, { scope: "team" })[0].id, t1.thread.id);
-  assert.equal(threads.canWatchRun(b, db.prepare("SELECT * FROM agent_runs WHERE id = ?").get(t2.runId)), true);
+  assert.equal((await threads.listThreads(b, { scope: "team" }))[0].id, t1.thread.id);
+  assert.equal(await threads.canWatchRun(b, await adb.one("SELECT * FROM agent_runs WHERE id = ?", [t2.runId])), true);
   await assert.rejects(threads.addTurn(b, t1.thread.id, { question: "Mine now?" }), (e) => e.status === 403);
 
   replies.push(final(answerJson("Ben's follow-up.")));
   const fork = await threads.createThread(b, { question: "What about inventory?", forkOf: t1.thread.id });
-  await waitFor(() => db.prepare("SELECT status FROM agent_runs WHERE id = ?").get(fork.runId).status === "done");
-  const fv = threads.threadView(threads.threadRow(fork.thread.id), b, { withTurns: true });
+  await waitFor(async () => (await adb.one("SELECT status FROM agent_runs WHERE id = ?", [fork.runId])).status === "done");
+  const fv = await threads.threadView(await threads.threadRow(fork.thread.id), b, { withTurns: true });
   assert.equal(fv.messages.length, 3, "the earlier turns come along");
   assert.equal(fv.forkedFrom, t1.thread.id);
   assert.match(requests.at(-1).input.find((i) => i.role === "user").content, /Gross margin improved/);
 
-  threads.rename(a, t1.thread.id, "  MU guidance  ");
-  assert.equal(threads.threadRow(t1.thread.id).title, "MU guidance");
-  threads.archive(a, t1.thread.id);
-  assert.equal(threads.listThreads(a).some((t) => t.id === t1.thread.id), false);
+  await threads.rename(a, t1.thread.id, "  MU guidance  ");
+  assert.equal((await threads.threadRow(t1.thread.id)).title, "MU guidance");
+  await threads.archive(a, t1.thread.id);
+  assert.equal((await threads.listThreads(a)).some((t) => t.id === t1.thread.id), false);
 });
 
 test("@agent: unknown agents are refused before any spend; a real one shapes the prompt", async () => {
-  const a = member("Cat");
+  const a = await member("Cat");
   await assert.rejects(threads.createThread(a, { question: "@nobody what's up?" }), (e) => e.code === "no_such_agent");
   assert.equal(requests.length, 0);
   assert.deepEqual(threads.parseMention("@Earnings-Watch, what changed?"), { slug: "earnings-watch", rest: "what changed?" });
   assert.equal(threads.parseMention("email a@b.com"), null);
-  db.prepare("INSERT INTO agents (slug, name, kind, ownerId, visibility, spec) VALUES ('chip-watch', 'Chip watch', 'custom', ?, 'team', ?)")
-    .run(a.id, JSON.stringify({ scope: { universe: "symbols", symbols: ["NVDA", "MU"] }, steps: [{ type: "ai", instructions: "Focus on memory pricing." }] }));
-  db.prepare("INSERT INTO agents (slug, name, kind, ownerId, visibility) VALUES ('secret', 'Secret', 'custom', ?, 'private')").run(member("Other").id);
-  assert.ok(threads.addressableAgents(a).some((x) => x.slug === "chip-watch"));
-  assert.equal(threads.addressableAgents(a).some((x) => x.slug === "secret"), false);
-  assert.equal(threads.personaFor("secret", a), null);
+  await adb.run("INSERT INTO agents (slug, name, kind, ownerId, visibility, spec) VALUES ('chip-watch', 'Chip watch', 'custom', ?, 'team', ?)", [a.id, JSON.stringify({ scope: { universe: "symbols", symbols: ["NVDA", "MU"] }, steps: [{ type: "ai", instructions: "Focus on memory pricing." }] })]);
+  await adb.run("INSERT INTO agents (slug, name, kind, ownerId, visibility) VALUES ('secret', 'Secret', 'custom', ?, 'private')", [(await member("Other")).id]);
+  assert.ok((await threads.addressableAgents(a)).some((x) => x.slug === "chip-watch"));
+  assert.equal((await threads.addressableAgents(a)).some((x) => x.slug === "secret"), false);
+  assert.equal(await threads.personaFor("secret", a), null);
   replies.push(final(answerJson("DRAM prices rose.")));
   const t = await threads.createThread(a, { question: "@chip-watch how is memory pricing?" });
-  await waitFor(() => db.prepare("SELECT status FROM agent_runs WHERE id = ?").get(t.runId).status !== "running");
-  assert.equal(db.prepare("SELECT error FROM agent_runs WHERE id = ?").get(t.runId).error, null);
+  await waitFor(async () => (await adb.one("SELECT status FROM agent_runs WHERE id = ?", [t.runId])).status !== "running");
+  assert.equal((await adb.one("SELECT error FROM agent_runs WHERE id = ?", [t.runId])).error, null);
   assert.equal(t.thread.agentSlug, "chip-watch");
   assert.equal(t.thread.title, "how is memory pricing?");
   const sys = requests.at(-1).input.find((i) => i.role === "system").content;
   assert.match(sys, /team agent "Chip watch"/);
   assert.match(sys, /Focus on memory pricing/);
   assert.match(sys, /NVDA, MU/);
-  const row = db.prepare("SELECT output, agentId, \"trigger\" AS trig FROM agent_runs WHERE id = ?").get(t.runId);
+  const row = await adb.one("SELECT output, agentId, \"trigger\" AS trig FROM agent_runs WHERE id = ?", [t.runId]);
   assert.equal(row.trig, "mention");
-  assert.equal(row.agentId, db.prepare("SELECT id FROM agents WHERE slug = 'chip-watch'").get().id);
+  assert.equal(row.agentId, (await adb.one("SELECT id FROM agents WHERE slug = 'chip-watch'")).id);
   const out = JSON.parse(row.output);
   assert.deepEqual(out.agent, { slug: "chip-watch", name: "Chip watch" });
 });

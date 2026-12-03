@@ -12,6 +12,7 @@ process.env.OPENAI_API_KEY = "test-key";
 process.env.AGENT_BLACKBOARD_GRACE_MIN = "0";
 
 const db = require("../db");
+const adb = require("../lib/db");
 const memory = require("../lib/agents/memory");
 const handoffs = require("../lib/agents/handoffs");
 const proposals = require("../lib/agents/proposals");
@@ -27,7 +28,7 @@ let replies = [], requests = [];
 const msg = (text) => ({ model: "gpt-6-luna", status: "completed", usage: { input_tokens: 400, output_tokens: 60 }, output: [{ type: "message", content: [{ type: "output_text", text }] }] });
 const call = (name, args, id = "c1") => ({ model: "gpt-6-luna", status: "completed", usage: { input_tokens: 300, output_tokens: 40 }, output: [{ type: "function_call", call_id: id, name, arguments: JSON.stringify(args) }] });
 
-test.beforeEach(() => {
+test.beforeEach(async () => {
   replies = []; requests = [];
   setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5 });
   tools.setBaseUrl("http://app.test");
@@ -38,14 +39,14 @@ test.beforeEach(() => {
     return new Response(JSON.stringify({ error: "nope" }), { status: 404 });
   };
 });
-test.afterEach(() => { global.fetch = realFetch; });
+test.afterEach(async () => { global.fetch = realFetch; });
 
-const member = (name, ai = 1) => Number(db.prepare("INSERT INTO members (name, role, pinHash, canUseAi) VALUES (?, 'Analyst', '', ?)").run(name, ai).lastInsertRowid);
-const agentId = (wf) => db.prepare("SELECT id FROM agents WHERE workflow = ?").get(wf).id;
-const status = (id) => db.prepare("SELECT status FROM agent_memory WHERE id = ?").get(id).status;
+const member = async (name, ai = 1) => Number((await adb.run("INSERT INTO members (name, role, pinHash, canUseAi) VALUES (?, 'Analyst', '', ?)", [name, ai])).lastInsertRowid);
+const agentId = async (wf) => (await adb.one("SELECT id FROM agents WHERE workflow = ?", [wf])).id;
+const status = async (id) => (await adb.one("SELECT status FROM agent_memory WHERE id = ?", [id])).status;
 const inputText = (req) => JSON.stringify(req.input);
 
-test("text helpers: dates, expiry, polarity", () => {
+test("text helpers: dates, expiry, polarity", async () => {
   const { autoExpiry, datesIn, polarity } = memory._internal;
   const ref = new Date("2026-11-19T12:00:00Z");
   assert.equal(datesIn("Earnings on Nov 20", ref)[0].toISOString().slice(0, 10), "2026-11-20");
@@ -59,89 +60,89 @@ test("text helpers: dates, expiry, polarity", () => {
 });
 
 test("write policy: agent facts and decisions are proposed, observations active, member writes active", async () => {
-  const a = agentId("filing_flash");
-  const m = member("Writer");
-  const obs = memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "observation", text: "iPhone units fell in China", agentId: a, sourceRunId: null });
-  const fact = memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "fact", text: "Services is about a quarter of revenue", agentId: a });
-  const mine = memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "decision", text: "We trim AAPL above 8% weight", memberId: m });
-  assert.equal(status(obs), "active");
-  assert.equal(status(fact), "proposed");
-  assert.equal(status(mine), "active");
+  const a = await agentId("filing_flash");
+  const m = await member("Writer");
+  const obs = await memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "observation", text: "iPhone units fell in China", agentId: a, sourceRunId: null });
+  const fact = await memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "fact", text: "Services is about a quarter of revenue", agentId: a });
+  const mine = await memory.remember({ scope: "symbol", scopeKey: "AAPL", kind: "decision", text: "We trim AAPL above 8% weight", memberId: m });
+  assert.equal(await status(obs), "active");
+  assert.equal(await status(fact), "proposed");
+  assert.equal(await status(mine), "active");
   // The fact is in the approval queue; approving it makes it active and recallable.
-  const p = proposals.list().find((x) => x.kind === "memory" && x.payload.memoryId === fact);
+  const p = (await proposals.list()).find((x) => x.kind === "memory" && x.payload.memoryId === fact);
   assert.ok(p, "proposal filed");
-  assert.equal(memory.recall({ symbol: "AAPL" }).some((r) => r.id === fact), false);
+  assert.equal((await memory.recall({ symbol: "AAPL" })).some((r) => r.id === fact), false);
   await proposals.decide(p.id, { id: m, name: "Writer" }, true);
-  assert.equal(status(fact), "active");
-  assert.ok(memory.recall({ symbol: "AAPL" }).some((r) => r.id === fact));
+  assert.equal(await status(fact), "active");
+  assert.ok((await memory.recall({ symbol: "AAPL" })).some((r) => r.id === fact));
 });
 
-test("dedupe: the same memory twice refreshes the first instead of adding a copy", () => {
-  const a = memory.rememberDetailed({ scope: "symbol", scopeKey: "MSFT", kind: "observation", text: "Azure growth accelerated to 40% last quarter", sourceUrl: "u1" });
-  const b = memory.rememberDetailed({ scope: "symbol", scopeKey: "msft", kind: "observation", text: "Azure growth accelerated to 40% last quarter.", sourceUrl: "u2", asOf: "2026-11-01" });
+test("dedupe: the same memory twice refreshes the first instead of adding a copy", async () => {
+  const a = await memory.rememberDetailed({ scope: "symbol", scopeKey: "MSFT", kind: "observation", text: "Azure growth accelerated to 40% last quarter", sourceUrl: "u1" });
+  const b = await memory.rememberDetailed({ scope: "symbol", scopeKey: "msft", kind: "observation", text: "Azure growth accelerated to 40% last quarter.", sourceUrl: "u2", asOf: "2026-11-01" });
   assert.equal(b.id, a.id);
   assert.equal(b.duplicate, true);
-  const row = db.prepare("SELECT * FROM agent_memory WHERE id = ?").get(a.id);
+  const row = await adb.one("SELECT * FROM agent_memory WHERE id = ?", [a.id]);
   assert.equal(row.sourceUrl, "u2");
   assert.equal(row.seenCount, 2);
-  const c = memory.rememberDetailed({ scope: "symbol", scopeKey: "MSFT", kind: "observation", text: "Copilot seats doubled year over year" });
+  const c = await memory.rememberDetailed({ scope: "symbol", scopeKey: "MSFT", kind: "observation", text: "Copilot seats doubled year over year" });
   assert.notEqual(c.id, a.id);
 });
 
-test("recall ranking: scope, query overlap, pins, expiry and member privacy", () => {
-  const m1 = member("Pref1"), m2 = member("Pref2");
-  const old = memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Data center GPU sales ramped strongly", memberId: m1 });
-  db.prepare("UPDATE agent_memory SET createdAt = datetime('now', '-200 days') WHERE id = ?").run(old);
-  const fresh = memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Client PC chips gained share", memberId: m1 });
-  const fcf = memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Free cash flow conversion improved", memberId: m1 });
-  memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Investor day on 2020-01-05", memberId: m1, expiresAt: "2020-01-07 00:00:00" });
-  const pref = memory.remember({ scope: "member", scopeKey: m1, kind: "preference", text: "I care about FCF conversion", memberId: m1 });
+test("recall ranking: scope, query overlap, pins, expiry and member privacy", async () => {
+  const m1 = await member("Pref1"), m2 = await member("Pref2");
+  const old = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Data center GPU sales ramped strongly", memberId: m1 });
+  await adb.run("UPDATE agent_memory SET createdAt = datetime('now', '-200 days') WHERE id = ?", [old]);
+  const fresh = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Client PC chips gained share", memberId: m1 });
+  const fcf = await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Free cash flow conversion improved", memberId: m1 });
+  await memory.remember({ scope: "symbol", scopeKey: "AMD", kind: "observation", text: "Investor day on 2020-01-05", memberId: m1, expiresAt: "2020-01-07 00:00:00" });
+  const pref = await memory.remember({ scope: "member", scopeKey: m1, kind: "preference", text: "I care about FCF conversion", memberId: m1 });
 
-  const plain = memory.recall({ symbol: "AMD" });
+  const plain = await memory.recall({ symbol: "AMD" });
   assert.ok(plain.findIndex((r) => r.id === fresh) < plain.findIndex((r) => r.id === old), "newer beats older");
   assert.equal(plain.some((r) => /Investor day/.test(r.text)), false, "expired memories drop out");
-  const q = memory.recall({ symbol: "AMD", query: "data center GPU" });
+  const q = await memory.recall({ symbol: "AMD", query: "data center GPU" });
   assert.equal(q[0].id, old, "word overlap outranks recency");
   // A member's preference is only for that member.
-  assert.ok(memory.recall({ symbol: "AMD", memberId: m1 }).some((r) => r.id === pref));
-  assert.equal(memory.recall({ symbol: "AMD", memberId: m2 }).some((r) => r.id === pref), false);
-  assert.equal(memory.list({ symbol: null, viewerId: m2, scope: "member" }).items.length, 0);
+  assert.ok((await memory.recall({ symbol: "AMD", memberId: m1 })).some((r) => r.id === pref));
+  assert.equal((await memory.recall({ symbol: "AMD", memberId: m2 })).some((r) => r.id === pref), false);
+  assert.equal((await memory.list({ symbol: null, viewerId: m2, scope: "member" })).items.length, 0);
   // Pinning lifts a memory to the top.
-  memory.pin(fcf, m1, true);
-  assert.equal(memory.recall({ symbol: "AMD" })[0].id, fcf);
+  await memory.pin(fcf, m1, true);
+  assert.equal((await memory.recall({ symbol: "AMD" }))[0].id, fcf);
   // Tickers named in a query pull in their memories without passing a symbol.
-  assert.ok(memory.recall({ query: "what do we know about AMD chips" }).some((r) => r.scopeKey === "AMD"));
+  assert.ok((await memory.recall({ query: "what do we know about AMD chips" })).some((r) => r.scopeKey === "AMD"));
 });
 
-test("supersede keeps a history; retract removes from recall", () => {
-  const m = member("Editor");
-  const a = memory.remember({ scope: "symbol", scopeKey: "TSLA", kind: "fact", text: "Deliveries were 400k last quarter", memberId: m });
-  const b = memory.supersede(a, { text: "Deliveries were 420k last quarter", memberId: m });
-  const c = memory.supersede(b, { text: "Deliveries were 425k last quarter (revised)", memberId: m });
-  const h = memory.history(a);
+test("supersede keeps a history; retract removes from recall", async () => {
+  const m = await member("Editor");
+  const a = await memory.remember({ scope: "symbol", scopeKey: "TSLA", kind: "fact", text: "Deliveries were 400k last quarter", memberId: m });
+  const b = await memory.supersede(a, { text: "Deliveries were 420k last quarter", memberId: m });
+  const c = await memory.supersede(b, { text: "Deliveries were 425k last quarter (revised)", memberId: m });
+  const h = await memory.history(a);
   assert.deepEqual(h.map((x) => x.id), [c, b, a]);
   assert.deepEqual(h.map((x) => x.status), ["active", "superseded", "superseded"]);
-  assert.throws(() => memory.supersede(a, { text: "x y z" }), /already superseded/);
-  memory.retract(c, m, "wrong");
-  assert.equal(memory.dossier("TSLA").facts.length, 0);
+  await assert.rejects(() => memory.supersede(a, { text: "x y z" }), /already superseded/);
+  await memory.retract(c, m, "wrong");
+  assert.equal((await memory.dossier("TSLA")).facts.length, 0);
 });
 
-test("contradiction: an observation that points the other way from an active fact raises an open question", () => {
-  const m = member("Contra");
-  const f = memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "fact", text: "Netflix subscriber growth accelerated in Asia", memberId: m });
-  const o = memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "observation", text: "Netflix subscriber growth in Asia slowed and declined", agentId: agentId("filing_flash") });
-  const qs = memory.dossier("NFLX").openQuestions;
+test("contradiction: an observation that points the other way from an active fact raises an open question", async () => {
+  const m = await member("Contra");
+  const f = await memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "fact", text: "Netflix subscriber growth accelerated in Asia", memberId: m });
+  const o = await memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "observation", text: "Netflix subscriber growth in Asia slowed and declined", agentId: await agentId("filing_flash") });
+  const qs = (await memory.dossier("NFLX")).openQuestions;
   assert.equal(qs.length, 1);
   assert.match(qs[0].text, new RegExp(`\\[m${o}\\].*\\[m${f}\\]`));
   // Unrelated observations don't trigger it.
-  memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "observation", text: "Ad tier pricing fell", agentId: agentId("filing_flash") });
-  assert.equal(memory.dossier("NFLX").openQuestions.length, 1);
+  await memory.remember({ scope: "symbol", scopeKey: "NFLX", kind: "observation", text: "Ad tier pricing fell", agentId: await agentId("filing_flash") });
+  assert.equal((await memory.dossier("NFLX")).openQuestions.length, 1);
 });
 
 test("promptBlock and forPrompt: ids, kinds, authors, a cap, and a 'memory' step for Why?", async () => {
-  memory.remember({ scope: "symbol", scopeKey: "ORCL", kind: "observation", text: "RPO jumped on cloud contracts", memberId: member("P1") });
+  await memory.remember({ scope: "symbol", scopeKey: "ORCL", kind: "observation", text: "RPO jumped on cloud contracts", memberId: await member("P1") });
   await runs.run({ workflow: "macro_brief", symbol: "ORCL" }, async (ctx) => {
-    const r = memory.forPrompt(ctx, { symbol: "ORCL", query: "cloud" });
+    const r = await memory.forPrompt(ctx, { symbol: "ORCL", query: "cloud" });
     assert.match(r.block, /^<fund_memory note=/);
     assert.match(r.block, /\[m\d+\] observation · ORCL · \d{4}-\d\d-\d\d · by P1: RPO jumped/);
     assert.ok(r.rules.includes("cite its id"));
@@ -153,13 +154,13 @@ test("promptBlock and forPrompt: ids, kinds, authors, a cap, and a 'memory' step
 });
 
 test("Ask PIF: memory in the prompt, cited ids in the output, and remember/forget commands", async () => {
-  const m = member("Asker");
-  const id = memory.remember({ scope: "symbol", scopeKey: "NVDA", kind: "observation", text: "Blackwell supply is the main constraint", memberId: member("Other") });
+  const m = await member("Asker");
+  const id = await memory.remember({ scope: "symbol", scopeKey: "NVDA", kind: "observation", text: "Blackwell supply is the main constraint", memberId: await member("Other") });
   // "remember ..." stores a preference without a model call.
   const r1 = await runs.run({ workflow: "ask_pif", memberId: m }, (ctx) => ask({ question: "Remember I care about FCF conversion." }, ctx));
   assert.equal(requests.length, 0);
   assert.match(r1.output.answer, /keep this in mind/);
-  const pref = memory.get(r1.output.memoryId);
+  const pref = await memory.get(r1.output.memoryId);
   assert.equal(pref.scope, "member");
   assert.equal(pref.kind, "preference");
   // A normal question gets the memory block (the ticker's memory and the preference).
@@ -173,44 +174,44 @@ test("Ask PIF: memory in the prompt, cited ids in the output, and remember/forge
   assert.deepEqual(r2.output.unbackedNumbers, [], "memory ids aren't flagged as unbacked numbers");
   // Another member's question doesn't see the preference.
   replies = [msg(JSON.stringify({ answer: "Supply.", claims: [], followUps: [] }))];
-  await runs.run({ workflow: "ask_pif", memberId: member("Third") }, (ctx) => ask({ question: "What limits NVDA right now?" }, ctx));
+  await runs.run({ workflow: "ask_pif", memberId: await member("Third") }, (ctx) => ask({ question: "What limits NVDA right now?" }, ctx));
   assert.equal(inputText(requests[1]).includes("FCF conversion"), false);
   // "forget ..." retracts it.
   const r3 = await runs.run({ workflow: "ask_pif", memberId: m }, (ctx) => ask({ question: "forget that I care about FCF conversion" }, ctx));
   assert.match(r3.output.answer, /forgotten/);
-  assert.equal(status(pref.id), "retracted");
+  assert.equal(await status(pref.id), "retracted");
 });
 
 test("blackboard: a thesis handoff becomes a THESIS_CHECK event and the message is done", async () => {
-  const brief = Number(db.prepare("INSERT INTO agent_runs (workflow, symbol, status) VALUES ('filing_flash', 'KO', 'done')").run().lastInsertRowid);
-  const id = handoffs.post({ fromRunId: brief, topic: "thesis", kind: "handoff", symbol: "KO", payload: { briefRunId: brief, title: "KO thesis check after 8-K" } });
+  const brief = Number((await adb.run("INSERT INTO agent_runs (workflow, symbol, status) VALUES ('filing_flash', 'KO', 'done')")).lastInsertRowid);
+  const id = await handoffs.post({ fromRunId: brief, topic: "thesis", kind: "handoff", symbol: "KO", payload: { briefRunId: brief, title: "KO thesis check after 8-K" } });
   await new Promise((r) => setTimeout(r, 30));
-  const m = handoffs.get(id);
+  const m = await handoffs.get(id);
   assert.equal(m.status, "done");
-  assert.equal(m.fromAgentId, agentId("filing_flash"), "sender resolved from the run");
-  const ev = db.prepare("SELECT * FROM agent_events WHERE dedupeKey = ?").get(`THESIS_CHECK:${brief}`);
+  assert.equal(m.fromAgentId, await agentId("filing_flash"), "sender resolved from the run");
+  const ev = await adb.one("SELECT * FROM agent_events WHERE dedupeKey = ?", [`THESIS_CHECK:${brief}`]);
   assert.ok(ev);
   assert.equal(JSON.parse(ev.payload).handoffId, id);
-  assert.equal(handoffs.list({ topic: "thesis" })[0].from.name, db.prepare("SELECT name FROM agents WHERE id = ?").get(agentId("filing_flash")).name);
+  assert.equal((await handoffs.list({ topic: "thesis" }))[0].from.name, (await adb.one("SELECT name FROM agents WHERE id = ?", [await agentId("filing_flash")])).name);
 });
 
 test("blackboard: an open request on a topic is answered by the research desk", async () => {
   replies = [msg(JSON.stringify({ answer: "Supply chain looks fine per filings.", sources: [], confidence: "medium" }))];
-  const id = handoffs.request({ fromAgentId: agentId("macro_brief"), topic: "question", symbol: "NVDA", question: "Is the NVDA supply chain at risk?" });
-  for (let i = 0; i < 50 && handoffs.get(id).status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
-  const req = handoffs.get(id);
+  const id = await handoffs.request({ fromAgentId: await agentId("macro_brief"), topic: "question", symbol: "NVDA", question: "Is the NVDA supply chain at risk?" });
+  for (let i = 0; i < 50 && (await handoffs.get(id)).status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
+  const req = await handoffs.get(id);
   assert.equal(req.status, "done");
   assert.match(req.answer, /Supply chain looks fine/);
-  const ans = handoffs.list({ kind: "answer" }).find((x) => x.payload.requestId === id);
+  const ans = (await handoffs.list({ kind: "answer" })).find((x) => x.payload.requestId === id);
   assert.ok(ans);
-  assert.equal(db.prepare("SELECT workflow FROM agent_runs WHERE id = ?").get(ans.fromRunId).workflow, "blackboard_answer");
+  assert.equal((await adb.one("SELECT workflow FROM agent_runs WHERE id = ?", [ans.fromRunId])).workflow, "blackboard_answer");
 });
 
 test("ask_agent: a child run answers as the other agent, linked to the parent; depth is capped", async () => {
-  const owner = member("Owner");
+  const owner = await member("Owner");
   const spec = { v: 1, steps: [{ id: "a1", type: "ai", tier: "cheap", instructions: "Watch semiconductor supply chains.", tools: ["get_research_overview"] }] };
-  db.prepare("INSERT INTO agents (slug, name, description, kind, workflow, ownerId, visibility, spec) VALUES ('semis-watch', 'Semis watcher', 'Tracks chip supply', 'custom', 'engine', ?, 'team', ?)").run(owner, JSON.stringify(spec));
-  db.prepare("INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, spec) VALUES ('secret-agent', 'Private one', 'custom', 'engine', ?, 'private', '{}')").run(owner);
+  await adb.run("INSERT INTO agents (slug, name, description, kind, workflow, ownerId, visibility, spec) VALUES ('semis-watch', 'Semis watcher', 'Tracks chip supply', 'custom', 'engine', ?, 'team', ?)", [owner, JSON.stringify(spec)]);
+  await adb.run("INSERT INTO agents (slug, name, kind, workflow, ownerId, visibility, spec) VALUES ('secret-agent', 'Private one', 'custom', 'engine', ?, 'private', '{}')", [owner]);
   // Parent run: the model calls ask_agent, the child (scripted second) answers, the parent finishes.
   replies = [
     call("ask_agent", { agent: "semis-watch", question: "Any NVDA supply risk?", symbol: "NVDA" }),
@@ -218,25 +219,25 @@ test("ask_agent: a child run answers as the other agent, linked to the parent; d
     msg(JSON.stringify({ answer: "The semis watcher says CoWoS capacity is tight.", claims: [], followUps: [] })),
   ];
   const parent = await runs.run({ workflow: "ask_pif", memberId: owner }, (ctx) => ask({ question: "Ask the semis agent about NVDA supply" }, ctx));
-  const child = db.prepare("SELECT * FROM agent_runs WHERE parentRunId = ?").get(parent.runId);
+  const child = await adb.one("SELECT * FROM agent_runs WHERE parentRunId = ?", [parent.runId]);
   assert.ok(child);
   assert.equal(child.workflow, "ask_agent");
-  assert.equal(child.agentId, db.prepare("SELECT id FROM agents WHERE slug = 'semis-watch'").get().id);
+  assert.equal(child.agentId, (await adb.one("SELECT id FROM agents WHERE slug = 'semis-watch'")).id);
   assert.match(inputText(requests[1]), /Semis watcher.*Watch semiconductor supply chains/);
   const tl = requests[1].tools.map((t) => t.name).filter(Boolean);
   assert.equal(tl.includes("ask_agent"), false, "the child can't ask onward from its tool list");
-  const m = handoffs.list({ kind: "request" }).find((x) => x.claimedByRunId === child.id);
+  const m = (await handoffs.list({ kind: "request" })).find((x) => x.claimedByRunId === child.id);
   assert.equal(m.status, "done");
   assert.match(m.answer, /CoWoS/);
   // Depth and visibility limits.
   await assert.rejects(handoffs.askAgent({ agent: "semis-watch", question: "x y z" }, { depth: 2 }), /two levels|2 levels/);
-  await assert.rejects(handoffs.askAgent({ agent: "secret-agent", question: "x y z" }, { memberId: member("Nosy") }), /No active team agent/);
-  assert.ok(handoffs.askable(null).some((a) => a.slug === "semis-watch"));
-  assert.equal(handoffs.askable(null).some((a) => a.slug === "secret-agent"), false);
+  await assert.rejects(handoffs.askAgent({ agent: "secret-agent", question: "x y z" }, { memberId: await member("Nosy") }), /No active team agent/);
+  assert.ok((await handoffs.askable(null)).some((a) => a.slug === "semis-watch"));
+  assert.equal((await handoffs.askable(null)).some((a) => a.slug === "secret-agent"), false);
 });
 
 test("get_memory tool returns ranked items with ids and sources", async () => {
-  memory.remember({ scope: "symbol", scopeKey: "PLTR", kind: "observation", text: "Government revenue grew faster than commercial", sourceUrl: "https://www.sec.gov/x", memberId: member("T") });
+  await memory.remember({ scope: "symbol", scopeKey: "PLTR", kind: "observation", text: "Government revenue grew faster than commercial", sourceUrl: "https://www.sec.gov/x", memberId: await member("T") });
   const r = await tools.callTool("get_memory", { symbol: "pltr", query: "government revenue", kinds: null });
   assert.equal(r.data.items[0].about, "PLTR");
   assert.match(r.data.items[0].id, /^m\d+$/);
@@ -244,14 +245,14 @@ test("get_memory tool returns ranked items with ids and sources", async () => {
 });
 
 test("dossier writer: summarises memory with checked ids, stores the card and its open questions", async () => {
-  const m = member("Dos");
-  const a = memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "observation", text: "Daily active users grew 40%", memberId: m });
-  const b = memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "decision", text: "Hold through the next print", memberId: m });
+  const m = await member("Dos");
+  const a = await memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "observation", text: "Daily active users grew 40%", memberId: m });
+  const b = await memory.remember({ scope: "symbol", scopeKey: "DUOL", kind: "decision", text: "Hold through the next print", memberId: m });
   assert.ok((await dossier.due()).some((d) => d.symbol === "DUOL"));
   replies = [msg(JSON.stringify({ summary: "Users are growing fast and the fund is holding.", points: [{ text: "DAU +40%", memoryIds: [a, 99999] }, { text: "Holding", memoryIds: [b] }], openQuestions: ["Is monetisation keeping up?"] }))];
   const r = await dossier.refresh("DUOL");
   assert.deepEqual(r.output.points[0].memoryIds, [a], "made-up ids are dropped");
-  const d = memory.dossier("DUOL");
+  const d = await memory.dossier("DUOL");
   assert.equal(d.summary.text, "Users are growing fast and the fund is holding.");
   assert.equal(d.summary.stale, false);
   assert.equal(d.openQuestions[0].text, "Is monetisation keeping up?");
@@ -265,15 +266,15 @@ test("flash hands off to the thesis check through the blackboard and writes an o
   const yahoo = require("../lib/sources/yahoo");
   sec.getFilingText = async () => "Revenue was $10 billion. Margins improved.";
   yahoo.getQuotes = async () => ({ HSY: { price: 180 } });
-  db.prepare("INSERT OR IGNORE INTO positions (symbol, shares, lastPrice) VALUES ('HSY', 10, 180)").run();
-  db.prepare("INSERT OR REPLACE INTO research_notes (symbol, thesis) VALUES ('HSY', 'Pricing power holds')").run();
-  memory.remember({ scope: "symbol", scopeKey: "HSY", kind: "observation", text: "Cocoa costs squeezed margins last year", memberId: member("H") });
+  await adb.run("INSERT OR IGNORE INTO positions (symbol, shares, lastPrice) VALUES ('HSY', 10, 180)");
+  await adb.run("INSERT OR REPLACE INTO research_notes (symbol, thesis) VALUES ('HSY', 'Pricing power holds')");
+  await memory.remember({ scope: "symbol", scopeKey: "HSY", kind: "observation", text: "Cocoa costs squeezed margins last year", memberId: await member("H") });
   replies = [msg(JSON.stringify({ headline: "Margins improved", bottomLine: "Margins improved on pricing.", tone: "positive", points: [{ text: "Margins up", quote: "Margins improved." }], kpis: [], questions: [] }))];
   const r = await runs.run({ workflow: "filing_flash", symbol: "HSY" }, (ctx) => flash.flash({ symbol: "HSY", type: "8-K", items: "8.01", asOf: "2026-11-18", sourceUrl: "https://www.sec.gov/Archives/edgar/data/1/x.htm", workflow: "filing_flash", tier: "digest" }, ctx));
   assert.ok(inputText(requests[0]).includes("Cocoa costs"), "memory in the flash prompt");
   await new Promise((res) => setTimeout(res, 30));
-  assert.ok(db.prepare("SELECT 1 FROM agent_events WHERE dedupeKey = ?").get(`THESIS_CHECK:${r.runId}`));
-  const msgRow = db.prepare("SELECT * FROM agent_messages WHERE fromRunId = ? AND topic = 'thesis'").get(r.runId);
+  assert.ok(await adb.one("SELECT 1 FROM agent_events WHERE dedupeKey = ?", [`THESIS_CHECK:${r.runId}`]));
+  const msgRow = await adb.one("SELECT * FROM agent_messages WHERE fromRunId = ? AND topic = 'thesis'", [r.runId]);
   assert.equal(msgRow.status, "done");
-  assert.ok(memory.dossier("HSY").observations.some((o) => o.sourceRunId === r.runId && /Margins improved/.test(o.text)));
+  assert.ok((await memory.dossier("HSY")).observations.some((o) => o.sourceRunId === r.runId && /Margins improved/.test(o.text)));
 });
