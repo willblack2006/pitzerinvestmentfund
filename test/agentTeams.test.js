@@ -138,7 +138,7 @@ test("committee on a pitch: four memos, a rebuttal round and a PM synthesis, pos
   assert.equal(parent.memberId, null, "team runs are billed to the fund");
   assert.equal(parent.triggeredBy, starter);
   assert.equal((await adb.one("SELECT workflow FROM agents WHERE id = ?", [parent.agentId])).workflow, "committee");
-  const items = feed.list({ limit: 20 }).filter((i) => i.runId === runId || tree.workers.some((w) => w.runId === i.runId));
+  const items = (await feed.list({ limit: 20 })).filter((i) => i.runId === runId || tree.workers.some((w) => w.runId === i.runId));
   assert.equal(items.length, 1, "one feed post for the team, none per worker");
   assert.match(items[0].title, /Committee on NVDA/);
   const note = await adb.one("SELECT title FROM notifications WHERE memberId = ? ORDER BY id DESC", [author]);

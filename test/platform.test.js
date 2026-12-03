@@ -8,7 +8,9 @@ const fs = require("node:fs");
 
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-platform-")), "platform.db");
 
-const db = require("../db");
+const db = require("../db"); // only handed to the schema loaders (they take the sync handle)
+const adb = require("../lib/db");
+const { hasTable, hasColumn } = require("../lib/db/introspect");
 const cron = require("../lib/platform/cron");
 const jobs = require("../lib/platform/jobs");
 const bus = require("../lib/platform/bus");
@@ -19,37 +21,35 @@ const { marketHolidays, isTradingDay } = require("../lib/calendar");
 const { BUILTINS } = require("../lib/schema/platform");
 
 const iso = (d) => d.toISOString();
-const member = (name = "Plat") => Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES (?, 'Analyst', '')").run(name).lastInsertRowid);
+const member = async (name = "Plat") => (await adb.one("INSERT INTO members (name, role, pinHash) VALUES (?, 'Analyst', '') RETURNING id", [name])).id;
 
 // ---- schema ----
 
 test("schema: every platform table exists and agent_runs has the new columns", async () => {
-  const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
-  for (const t of ["agents", "agent_versions", "agent_follows", "feed_items", "feed_comments", "feed_reactions", "agent_memory", "agent_messages", "thesis_pillars", "thesis_checks", "thesis_versions", "scenario_marks"]) assert.ok(tables.has(t), t);
-  const cols = db.prepare("PRAGMA table_info(agent_runs)").all().map((c) => c.name);
-  for (const c of ["agentId", "parentRunId", "trigger", "triggeredBy", "shared", "summary"]) assert.ok(cols.includes(c), c);
+  for (const t of ["agents", "agent_versions", "agent_follows", "feed_items", "feed_comments", "feed_reactions", "agent_memory", "agent_messages", "thesis_pillars", "thesis_checks", "thesis_versions", "scenario_marks"]) assert.ok(await hasTable(t), t);
+  for (const c of ["agentId", "parentRunId", "trigger", "triggeredBy", "shared", "summary"]) assert.ok(await hasColumn("agent_runs", c), c);
 });
 
 test("schema: built-in agents seeded once per workflow, and loading again is idempotent", async () => {
-  const rows = db.prepare("SELECT * FROM agents WHERE kind = 'builtin'").all();
+  const rows = await adb.many("SELECT * FROM agents WHERE kind = 'builtin'");
   assert.equal(rows.length, BUILTINS.length);
   assert.equal(rows.find((r) => r.workflow === "filing_flash").slug, "filing-flash");
-  require("../lib/schema")(db, { addColumn: (t, c, d) => { const cols = db.prepare(`PRAGMA table_info(${t})`).all().map((x) => x.name); if (!cols.includes(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } });
-  assert.equal(db.prepare("SELECT COUNT(*) c FROM agents WHERE kind = 'builtin'").get().c, BUILTINS.length);
+  require("../lib/schema")(db, { addColumn: () => {} }); // the columns already exist; this only re-runs the seeds
+  assert.equal((await adb.one("SELECT COUNT(*) c FROM agents WHERE kind = 'builtin'")).c, BUILTINS.length);
 });
 
 test("schema: back-fill gives old runs the agent of their workflow", async () => {
-  const id = Number(db.prepare("INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done')").run().lastInsertRowid);
-  db.prepare("UPDATE agent_runs SET agentId = NULL WHERE id = ?").run(id);
+  const { id } = await adb.one("INSERT INTO agent_runs (workflow, status) VALUES ('macro_brief', 'done') RETURNING id");
+  await adb.run("UPDATE agent_runs SET agentId = NULL WHERE id = ?", [id]);
   require("../lib/schema/platform")(db, { addColumn: () => {} });
-  const r = db.prepare("SELECT r.agentId, a.workflow FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?").get(id);
+  const r = await adb.one("SELECT r.agentId, a.workflow FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?", [id]);
   assert.equal(r.workflow, "macro_brief");
 });
 
 test("schema: CHECK constraints reject bad values", async () => {
-  assert.throws(() => db.prepare("INSERT INTO agents (slug, name, kind) VALUES ('x', 'X', 'robot')").run());
-  assert.throws(() => db.prepare("INSERT INTO agent_memory (scope, kind, text) VALUES ('planet', 'fact', 't')").run());
-  assert.throws(() => db.prepare("INSERT INTO thesis_pillars (symbol, text, status) VALUES ('A', 't', 'fine')").run());
+  await assert.rejects(adb.run("INSERT INTO agents (slug, name, kind) VALUES ('x', 'X', 'robot')"));
+  await assert.rejects(adb.run("INSERT INTO agent_memory (scope, kind, text) VALUES ('planet', 'fact', 't')"));
+  await assert.rejects(adb.run("INSERT INTO thesis_pillars (symbol, text, status) VALUES ('A', 't', 'fine')"));
 });
 
 // ---- market calendar ----
@@ -162,17 +162,17 @@ test("bus: handoff writes agent_messages, emits, and claim is first-wins", async
   bus._reset();
   const seen = [];
   bus.on("handoff", (p) => seen.push(p));
-  const from = db.prepare("SELECT id FROM agents WHERE workflow = 'filing_flash'").get().id;
-  const id = bus.handoff({ fromAgentId: from, topic: "thesis", kind: "finding", symbol: "NVDA", payload: { note: "margin down" } });
+  const from = (await adb.one("SELECT id FROM agents WHERE workflow = 'filing_flash'")).id;
+  const id = await bus.handoff({ fromAgentId: from, topic: "thesis", kind: "finding", symbol: "NVDA", payload: { note: "margin down" } });
   await new Promise((r) => setImmediate(r));
   assert.equal(seen[0].id, id);
-  const row = db.prepare("SELECT * FROM agent_messages WHERE id = ?").get(id);
+  const row = await adb.one("SELECT * FROM agent_messages WHERE id = ?", [id]);
   assert.equal(row.topic, "thesis"); assert.equal(row.status, "open"); assert.equal(JSON.parse(row.payload).note, "margin down");
-  const r1 = Number(db.prepare("INSERT INTO agent_runs (workflow) VALUES ('thesis_check')").run().lastInsertRowid);
-  const r2 = Number(db.prepare("INSERT INTO agent_runs (workflow) VALUES ('thesis_check')").run().lastInsertRowid);
-  assert.equal(bus.claim(id, r1), true); assert.equal(bus.claim(id, r2), false);
-  assert.throws(() => bus.handoff({ kind: "handoff" }), /toAgentId or topic/);
-  assert.throws(() => bus.handoff({ topic: "x", kind: "shout" }));
+  const { id: r1 } = await adb.one("INSERT INTO agent_runs (workflow) VALUES ('thesis_check') RETURNING id");
+  const { id: r2 } = await adb.one("INSERT INTO agent_runs (workflow) VALUES ('thesis_check') RETURNING id");
+  assert.equal(await bus.claim(id, r1), true); assert.equal(await bus.claim(id, r2), false);
+  await assert.rejects(bus.handoff({ kind: "handoff" }), /toAgentId or topic/);
+  await assert.rejects(bus.handoff({ topic: "x", kind: "shout" }));
 });
 
 // ---- feed ----
@@ -183,17 +183,17 @@ test("feed: post stores, publishes SSE to members, lists newest first with filte
   const fakeRes = { write: (s) => sent.push(s) };
   events._clients.add({ res: fakeRes, member: { id: 1 } });
   events._clients.add({ res: { write: () => sent.push("VISITOR") }, member: null });
-  const a = feed.post({ kind: "tripwire_tripped", title: "NVDA under $100", symbol: "nvda", body: { price: 99 }, importance: "high" });
-  const b = feed.post({ kind: "note_shared", actorType: "member", actorId: 1, title: "Note" });
+  const a = await feed.post({ kind: "tripwire_tripped", title: "NVDA under $100", symbol: "nvda", body: { price: 99 }, importance: "high" });
+  const b = await feed.post({ kind: "note_shared", actorType: "member", actorId: 1, title: "Note" });
   events._clients.clear();
   assert.ok(sent.some((s) => s.startsWith("event: feed")));
   assert.ok(!sent.includes("VISITOR"), "visitors don't get feed events");
-  const items = feed.list({ limit: 10 });
+  const items = await feed.list({ limit: 10 });
   assert.equal(items[0].id, b); assert.equal(items[1].id, a);
   assert.equal(items[1].symbol, "NVDA"); assert.equal(items[1].body.price, 99);
-  assert.deepEqual(feed.list({ symbol: "NVDA" }).map((i) => i.id), [a]);
-  assert.deepEqual(feed.list({ before: b, limit: 1 }).map((i) => i.id), [a]);
-  assert.throws(() => feed.post({ kind: "made_up" }), /Unknown feed kind/);
+  assert.deepEqual((await feed.list({ symbol: "NVDA" })).map((i) => i.id), [a]);
+  assert.deepEqual((await feed.list({ before: b, limit: 1 })).map((i) => i.id), [a]);
+  await assert.rejects(feed.post({ kind: "made_up" }), /Unknown feed kind/);
 });
 
 // ---- memory ----
@@ -201,11 +201,11 @@ test("feed: post stores, publishes SSE to members, lists newest first with filte
 test("memory: remember/recall by symbol, agent, member and fund; supersede and retract", async () => {
   // WS5 semantics (lib/agents/memory.js): an agent's fact waits for approval ('proposed'); recall
   // ranks by query overlap instead of filtering (fuller cases in test/memory.test.js).
-  const m = member("Mem");
-  const agentId = db.prepare("SELECT id FROM agents WHERE workflow = 'thesis_check'").get().id;
+  const m = await member("Mem");
+  const agentId = (await adb.one("SELECT id FROM agents WHERE workflow = 'thesis_check'")).id;
   const proposed = await memory.remember({ scope: "symbol", scopeKey: "nvda", kind: "fact", text: "Data center is 88% of revenue", sourceUrl: "https://sec.gov/x", agentId });
-  assert.equal(db.prepare("SELECT status FROM agent_memory WHERE id = ?").get(proposed).status, "proposed");
-  db.prepare("UPDATE agent_memory SET status = 'active' WHERE id = ?").run(proposed);
+  assert.equal((await adb.one("SELECT status FROM agent_memory WHERE id = ?", [proposed])).status, "proposed");
+  await adb.run("UPDATE agent_memory SET status = 'active' WHERE id = ?", [proposed]);
   const f = proposed;
   await memory.remember({ scope: "symbol", scopeKey: "MU", kind: "fact", text: "Other company", memberId: m });
   await memory.remember({ scope: "fund", kind: "decision", text: "Max 10% per position", memberId: m });
@@ -218,7 +218,7 @@ test("memory: remember/recall by symbol, agent, member and fund; supersede and r
   assert.equal((await memory.recall({ symbol: "NVDA", kinds: ["fact"] })).length, 1);
   assert.equal((await memory.recall({ symbol: "NVDA", query: "data center" }))[0].id, f, "query overlap ranks first");
   const f2 = await memory.supersede(f, { text: "Data center is 90% of revenue" });
-  assert.equal(db.prepare("SELECT status FROM agent_memory WHERE id = ?").get(f).status, "superseded");
+  assert.equal((await adb.one("SELECT status FROM agent_memory WHERE id = ?", [f])).status, "superseded");
   assert.equal((await memory.dossier("nvda")).facts[0].id, f2);
   assert.equal(await memory.retract(f2, m), true);
   assert.equal((await memory.dossier("NVDA")).facts.length, 0);
@@ -232,38 +232,38 @@ test("runs: platform fields recorded, agent resolved from workflow, feed post an
   bus._reset();
   const outputs = [];
   bus.on("agent_output", (p) => outputs.push(p));
-  const parent = Number(db.prepare("INSERT INTO agent_runs (workflow) VALUES ('macro_brief')").run().lastInsertRowid);
+  const { id: parent } = await adb.one("INSERT INTO agent_runs (workflow) VALUES ('macro_brief') RETURNING id");
   const out = await runs.run({ workflow: "macro_brief", symbol: "SPY", parentRunId: parent, trigger: "handoff" }, async (ctx) => {
     assert.ok(ctx.agentId);
     await ctx.remember({ scope: "symbol", scopeKey: "SPY", kind: "observation", text: "Curve steepened" });
     assert.equal((await ctx.recall({ kinds: ["observation"] }))[0].text, "Curve steepened");
     return { title: "Macro brief: curve", summary: "Rates fell." };
   });
-  const r = db.prepare("SELECT r.*, a.workflow AS aw FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?").get(out.runId);
+  const r = await adb.one("SELECT r.*, a.workflow AS aw FROM agent_runs r JOIN agents a ON a.id = r.agentId WHERE r.id = ?", [out.runId]);
   assert.equal(r.aw, "macro_brief"); assert.equal(r.parentRunId, parent); assert.equal(r.trigger, "handoff"); assert.equal(r.summary, "Rates fell.");
-  const mem = db.prepare("SELECT * FROM agent_memory WHERE text = 'Curve steepened'").get();
+  const mem = await adb.one("SELECT * FROM agent_memory WHERE text = 'Curve steepened'");
   assert.equal(mem.sourceRunId, out.runId); assert.equal(mem.createdByAgent, r.agentId);
-  const item = feed.list({ agentId: r.agentId })[0];
+  const item = (await feed.list({ agentId: r.agentId }))[0];
   assert.equal(item.kind, "agent_brief"); assert.equal(item.runId, out.runId); assert.equal(item.title, "Macro brief: curve");
   await new Promise((res) => setImmediate(res));
   assert.equal(outputs[0].runId, out.runId); assert.equal(outputs[0].workflow, "macro_brief");
-  assert.ok(db.prepare("SELECT lastRunAt FROM agents WHERE id = ?").get(r.agentId).lastRunAt);
+  assert.ok((await adb.one("SELECT lastRunAt FROM agents WHERE id = ?", [r.agentId])).lastRunAt);
 });
 
 test("runs: member runs default to manual and private workflows don't reach the feed", async () => {
-  const m = member("Asker");
-  const before = db.prepare("SELECT COUNT(*) c FROM feed_items").get().c;
+  const m = await member("Asker");
+  const before = (await adb.one("SELECT COUNT(*) c FROM feed_items")).c;
   const out = await runs.run({ workflow: "ask_pif", memberId: m }, async () => ({ answer: "42" }));
-  const r = db.prepare("SELECT trigger, triggeredBy FROM agent_runs WHERE id = ?").get(out.runId);
+  const r = await adb.one("SELECT trigger, triggeredBy FROM agent_runs WHERE id = ?", [out.runId]);
   assert.equal(r.trigger, "manual"); assert.equal(r.triggeredBy, m);
   const ev = await runs.run({ workflow: "weekly_memo", eventId: null }, async () => ({ title: "Memo" }));
-  assert.equal(db.prepare("SELECT trigger FROM agent_runs WHERE id = ?").get(ev.runId).trigger, "schedule");
-  assert.equal(db.prepare("SELECT COUNT(*) c FROM feed_items").get().c, before, "ask_pif and weekly_memo stay out of the feed");
+  assert.equal((await adb.one("SELECT trigger FROM agent_runs WHERE id = ?", [ev.runId])).trigger, "schedule");
+  assert.equal((await adb.one("SELECT COUNT(*) c FROM feed_items")).c, before, "ask_pif and weekly_memo stay out of the feed");
 });
 
 test("runs: an unknown workflow still runs (no agent, no feed)", async () => {
   const out = await runs.run({ workflow: "test_only" }, async () => ({ title: "x" }));
-  assert.equal(db.prepare("SELECT agentId FROM agent_runs WHERE id = ?").get(out.runId).agentId, null);
+  assert.equal((await adb.one("SELECT agentId FROM agent_runs WHERE id = ?", [out.runId])).agentId, null);
 });
 
 // ---- server auto-mount and front-end registries ----
