@@ -23,6 +23,11 @@
     "A": [
       "lib/db/**",
       "scripts/pg-*.js",
+      "lib/llm/**",
+      "routes/llmRoutes.js",
+      "test/llm.test.js",
+      "lib/data/validate.js",
+      "test/dataValidate.test.js",
       "test/helpers/pgPreload.mjs",
       "test/dataMarket.test.js",
       "scripts/check-ownership.js",
