@@ -9,7 +9,9 @@ const PASSWORD = "test-edit-password";       // the server's EDIT_PASSWORD (firs
 const ADMIN_PASSWORD = "test-admin-password";
 
 // `dir` reuses an existing database folder (to restart against the same data).
-async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {} } = {}) {
+// On Postgres each server process gets its own cloned database (the suite preload runs in the child too); shareDb: true
+// makes it use the test process's database instead, for tests that read or write rows directly (dbRun/dbOne).
+async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {}, shareDb = false } = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
@@ -20,6 +22,7 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
       EDIT_PASSWORD: PASSWORD,
       DISABLE_SCHEDULER: "true",
       AUTO_REFRESH_PRICES: "false",
+      ...(shareDb ? { PG_SUITE_TEMPLATE: "" } : {}),
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -74,6 +77,20 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
     log: () => log,
     dir,
     dbPath: path.join(dir, "test.db"),
+    // Run SQL (positional ?) against the database this server uses: the shared Postgres database through adb
+    // when the suite runs on Postgres, otherwise the server's SQLite file. dbRun returns { lastInsertRowid }.
+    async dbRun(sql, args = []) {
+      if (process.env.DB_DRIVER === "postgres") return require("../lib/db").run(sql, args);
+      const Database = require("libsql");
+      const conn = new Database(path.join(dir, "test.db"));
+      try { return conn.prepare(sql).run(...args); } finally { conn.close(); }
+    },
+    async dbOne(sql, args = []) {
+      if (process.env.DB_DRIVER === "postgres") return require("../lib/db").one(sql, args);
+      const Database = require("libsql");
+      const conn = new Database(path.join(dir, "test.db"));
+      try { return conn.prepare(sql).get(...args) || null; } finally { conn.close(); }
+    },
     async stop({ keep = false } = {}) {
       child.kill();
       await new Promise((r) => child.once("exit", r));

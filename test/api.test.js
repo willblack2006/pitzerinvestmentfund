@@ -689,7 +689,7 @@ test("server log has no unexpected errors (after the newest features)", () => {
 test("first-admin setup takes over an old PIN-era member with the same name", async () => {
   // Boot once so the schema exists, then add the kind of row the old PIN system left behind.
   const pgDb = await freshPgDatabase(); // Postgres: an empty database of its own (the shared one already has an admin)
-  const env = pgDb ? { DATABASE_URL: pgDb.url } : {};
+  const env = pgDb ? { DATABASE_URL: pgDb.url, PG_SUITE_TEMPLATE: "" } : {}; // "" keeps the suite preload from cloning again
   const first = await startServer({ env });
   await first.stop({ keep: true });
   if (pgDb) {
