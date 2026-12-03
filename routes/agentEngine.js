@@ -23,7 +23,8 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const db = require("../db");
+const adb = require("../lib/db");
+const { sqlNow } = require("../lib/db/time");
 const { requireSignedIn, requireAi, logActivity } = require("../middleware/auth");
 const specLib = require("../lib/agents/spec");
 const engine = require("../lib/agents/engine");
@@ -67,16 +68,16 @@ function visibleTo(agent, member) {
 function canEdit(agent, member) {
   return agent.kind === "custom" && (agent.ownerId === member.id || member.isAdmin);
 }
-function load(idOrSlug, member) {
-  const a = engine.getAgent(idOrSlug);
+async function load(idOrSlug, member) {
+  const a = await engine.getAgent(idOrSlug);
   if (!a || (a.status === "archived" && !member.isAdmin && a.ownerId !== member.id)) throw http(404, "No such agent.");
   if (!visibleTo(a, member)) throw http(404, "No such agent.");
   return a;
 }
-function view(a, member) {
-  const owner = a.ownerId ? db.prepare("SELECT name FROM members WHERE id = ?").get(a.ownerId) : null;
-  const followers = db.prepare("SELECT COUNT(*) AS n FROM agent_follows WHERE agentId = ?").get(a.id).n;
-  const following = !!db.prepare("SELECT 1 FROM agent_follows WHERE agentId = ? AND memberId = ?").get(a.id, member.id);
+async function view(a, member) {
+  const owner = a.ownerId ? await adb.one("SELECT name FROM members WHERE id = ?", [a.ownerId]) : null;
+  const followers = (await adb.one("SELECT COUNT(*) AS n FROM agent_follows WHERE agentId = ?", [a.id])).n;
+  const following = !!await adb.one("SELECT 1 FROM agent_follows WHERE agentId = ? AND memberId = ?", [a.id, member.id]);
   const norm = a.kind === "custom" ? specLib.normalize(a.spec) : null;
   return {
     id: a.id, slug: a.slug, name: a.name, description: a.description, icon: a.icon, kind: a.kind, workflow: a.workflow,
@@ -86,15 +87,15 @@ function view(a, member) {
     describe: norm && !norm.errors.length ? specLib.describe(norm.spec) : null,
     estimate: norm && !norm.errors.length ? norm.estimate : null,
     canEdit: canEdit(a, member),
-    monthSpendUsd: Math.round(engine.monthSpend(a.id) * 10000) / 10000,
+    monthSpendUsd: Math.round(await engine.monthSpend(a.id) * 10000) / 10000,
   };
 }
 
 const slugify = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "agent";
-function uniqueSlug(name) {
+async function uniqueSlug(name) {
   const base = slugify(name).length >= 2 ? slugify(name) : `agent-${slugify(name)}`;
   let slug = base;
-  for (let i = 2; db.prepare("SELECT 1 FROM agents WHERE slug = ?").get(slug); i++) slug = `${base}-${i}`;
+  for (let i = 2; await adb.one("SELECT 1 FROM agents WHERE slug = ?", [slug]); i++) slug = `${base}-${i}`;
   return slug;
 }
 function cleanMeta(body, { partial = false } = {}) {
@@ -110,22 +111,22 @@ function cleanMeta(body, { partial = false } = {}) {
   return out;
 }
 
-function postFeed(kind, agent, member, title) {
+async function postFeed(kind, agent, member, title) {
   if (agent.visibility !== "team") return;
-  try { require("../lib/platform/feed").post({ kind, actorType: "member", actorId: member.id, agentId: agent.id, title, body: { summary: agent.description || "", describe: (() => { try { return specLib.describe(specLib.normalize(agent.spec).spec); } catch { return null; } })() } }); } catch { /* feed optional */ }
+  try { await require("../lib/platform/feed").post({ kind, actorType: "member", actorId: member.id, agentId: agent.id, title, body: { summary: agent.description || "", describe: (() => { try { return specLib.describe(specLib.normalize(agent.spec).spec); } catch { return null; } })() } }); } catch { /* feed optional */ }
 }
 
-function saveVersion(agentId, version, spec, memberId, note) {
-  db.prepare("INSERT OR REPLACE INTO agent_versions (agentId, version, spec, editedBy, note) VALUES (?, ?, ?, ?, ?)").run(agentId, version, JSON.stringify(spec), memberId, String(note || "").slice(0, 300));
+async function saveVersion(agentId, version, spec, memberId, note) {
+  await adb.run("INSERT INTO agent_versions (agentId, version, spec, editedBy, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT (agentId, version) DO UPDATE SET spec = excluded.spec, editedBy = excluded.editedBy, note = excluded.note", [agentId, version, JSON.stringify(spec), memberId, String(note || "").slice(0, 300)]);
 }
 
 // ---- Routes ----
 
 router.get("/metrics", requireSignedIn, (req, res) => res.json({ metrics: registry.list() }));
 
-router.get("/platform/agents", requireSignedIn, wrap((req, res) => {
-  const rows = db.prepare(`SELECT * FROM agents WHERE status != 'archived' AND (visibility = 'team' OR ownerId = ?) ORDER BY kind DESC, name`).all(req.member.id);
-  res.json({ agents: rows.map((r) => view(engine.parseAgent(r), req.member)) });
+router.get("/platform/agents", requireSignedIn, wrap(async (req, res) => {
+  const rows = await adb.many(`SELECT * FROM agents WHERE status != 'archived' AND (visibility = 'team' OR ownerId = ?) ORDER BY kind DESC, name`, [req.member.id]);
+  res.json({ agents: await Promise.all(rows.map(async (r) => view(await engine.parseAgent(r), req.member))) });
 }));
 
 router.get("/platform/agents/templates", requireSignedIn, wrap((req, res) => res.json({ templates: templates() })));
@@ -149,105 +150,102 @@ router.post("/platform/agents/dry-run", requireAi, wrap(async (req, res) => {
   res.json(await dryRun(spec, { days: req.body?.days }));
 }));
 
-router.post("/platform/agents", requireAi, wrap((req, res) => {
+router.post("/platform/agents", requireAi, wrap(async (req, res) => {
   const meta = cleanMeta(req.body || {});
   const { spec, warnings } = specLib.validate(req.body?.spec);
-  const slug = uniqueSlug(meta.name);
-  const info = db.prepare(`INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version)
-    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, ?, 'active', ?, 1)`).run(slug, meta.name, meta.description, meta.icon, req.member.id, meta.visibility, JSON.stringify(spec));
-  const id = Number(info.lastInsertRowid);
-  saveVersion(id, 1, spec, req.member.id, req.body?.note || "Created");
-  db.prepare("INSERT OR IGNORE INTO agent_follows (agentId, memberId) VALUES (?, ?)").run(id, req.member.id);
-  triggers.reschedule(id);
-  const agent = engine.getAgent(id);
-  postFeed("agent_created", agent, req.member, `${req.member.name} made a new agent: ${agent.name}`);
+  const slug = await uniqueSlug(meta.name);
+  const { id } = await adb.one(`INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version)
+    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, ?, 'active', ?, 1) RETURNING id`, [slug, meta.name, meta.description, meta.icon, req.member.id, meta.visibility, JSON.stringify(spec)]);
+  await saveVersion(id, 1, spec, req.member.id, req.body?.note || "Created");
+  await adb.run("INSERT INTO agent_follows (agentId, memberId) VALUES (?, ?) ON CONFLICT (agentId, memberId) DO NOTHING", [id, req.member.id]);
+  await triggers.reschedule(id);
+  const agent = await engine.getAgent(id);
+  await postFeed("agent_created", agent, req.member, `${req.member.name} made a new agent: ${agent.name}`);
   logActivity(req, "agent_create", { id, slug });
-  res.status(201).json({ agent: view(agent, req.member), warnings });
+  res.status(201).json({ agent: await view(agent, req.member), warnings });
 }));
 
-router.get("/platform/agents/:idOrSlug", requireSignedIn, wrap((req, res) => {
-  const a = load(req.params.idOrSlug, req.member);
-  const runs = db.prepare("SELECT id, symbol, status, trigger, costUsd, summary, error, createdAt, finishedAt FROM agent_runs WHERE agentId = ? ORDER BY id DESC LIMIT 20").all(a.id);
-  const fired = db.prepare("SELECT dedupeKey, trigger, symbol, outcome, runId, detail, createdAt FROM agent_trigger_log WHERE agentId = ? ORDER BY id DESC LIMIT 30").all(a.id);
-  res.json({ agent: view(a, req.member), runs, triggerLog: fired });
+router.get("/platform/agents/:idOrSlug", requireSignedIn, wrap(async (req, res) => {
+  const a = await load(req.params.idOrSlug, req.member);
+  const runs = await adb.many("SELECT id, symbol, status, trigger, costUsd, summary, error, createdAt, finishedAt FROM agent_runs WHERE agentId = ? ORDER BY id DESC LIMIT 20", [a.id]);
+  const fired = await adb.many("SELECT dedupeKey, trigger, symbol, outcome, runId, detail, createdAt FROM agent_trigger_log WHERE agentId = ? ORDER BY id DESC LIMIT 30", [a.id]);
+  res.json({ agent: await view(a, req.member), runs, triggerLog: fired });
 }));
 
-router.put("/platform/agents/:id", requireAi, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.put("/platform/agents/:id", requireAi, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   if (!canEdit(a, req.member)) throw http(403, a.kind === "builtin" ? "Built-in agents can't be edited; fork one instead." : "Only the agent's owner or an admin can edit it. You can fork it.");
   const meta = cleanMeta(req.body || {}, { partial: true });
   let spec = a.spec, warnings = [], version = a.version;
   if (req.body?.spec !== undefined) {
     ({ spec, warnings } = specLib.validate(req.body.spec));
-    if (JSON.stringify(spec) !== JSON.stringify(a.spec)) { version = a.version + 1; saveVersion(a.id, version, spec, req.member.id, req.body?.note); }
+    if (JSON.stringify(spec) !== JSON.stringify(a.spec)) { version = a.version + 1; await saveVersion(a.id, version, spec, req.member.id, req.body?.note); }
   }
   const m = { name: a.name, description: a.description, icon: a.icon, visibility: a.visibility, ...meta };
-  db.prepare("UPDATE agents SET name = ?, description = ?, icon = ?, visibility = ?, spec = ?, version = ?, updatedAt = datetime('now') WHERE id = ?")
-    .run(m.name, m.description, m.icon, m.visibility, JSON.stringify(spec), version, a.id);
-  triggers.reschedule(a.id);
-  const agent = engine.getAgent(a.id);
-  if (version !== a.version) postFeed("agent_edited", agent, req.member, `${req.member.name} updated ${agent.name} (v${version})`);
+  await adb.run("UPDATE agents SET name = ?, description = ?, icon = ?, visibility = ?, spec = ?, version = ?, updatedAt = ? WHERE id = ?", [m.name, m.description, m.icon, m.visibility, JSON.stringify(spec), version, sqlNow(), a.id]);
+  await triggers.reschedule(a.id);
+  const agent = await engine.getAgent(a.id);
+  if (version !== a.version) await postFeed("agent_edited", agent, req.member, `${req.member.name} updated ${agent.name} (v${version})`);
   logActivity(req, "agent_edit", { id: a.id, version });
-  res.json({ agent: view(agent, req.member), warnings });
+  res.json({ agent: await view(agent, req.member), warnings });
 }));
 
-router.delete("/platform/agents/:id", requireAi, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.delete("/platform/agents/:id", requireAi, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   if (!canEdit(a, req.member)) throw http(403, "Only the agent's owner or an admin can archive it.");
-  db.prepare("UPDATE agents SET status = 'archived', nextRunAt = NULL, updatedAt = datetime('now') WHERE id = ?").run(a.id);
+  await adb.run("UPDATE agents SET status = 'archived', nextRunAt = NULL, updatedAt = ? WHERE id = ?", [sqlNow(), a.id]);
   logActivity(req, "agent_archive", { id: a.id });
   res.json({ ok: true });
 }));
 
-router.get("/platform/agents/:id/versions", requireSignedIn, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
-  const versions = db.prepare(`SELECT v.version, v.spec, v.editedBy, m.name AS editedByName, v.note, v.createdAt FROM agent_versions v
-    LEFT JOIN members m ON m.id = v.editedBy WHERE v.agentId = ? ORDER BY v.version DESC`).all(a.id).map((v) => ({ ...v, spec: JSON.parse(v.spec) }));
+router.get("/platform/agents/:id/versions", requireSignedIn, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
+  const versions = (await adb.many(`SELECT v.version, v.spec, v.editedBy, m.name AS editedByName, v.note, v.createdAt FROM agent_versions v
+    LEFT JOIN members m ON m.id = v.editedBy WHERE v.agentId = ? ORDER BY v.version DESC`, [a.id])).map((v) => ({ ...v, spec: JSON.parse(v.spec) }));
   res.json({ versions });
 }));
 
-router.post("/platform/agents/:id/restore", requireAi, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.post("/platform/agents/:id/restore", requireAi, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   if (!canEdit(a, req.member)) throw http(403, "Only the agent's owner or an admin can restore a version.");
-  const v = db.prepare("SELECT spec FROM agent_versions WHERE agentId = ? AND version = ?").get(a.id, Number(req.body?.version));
+  const v = await adb.one("SELECT spec FROM agent_versions WHERE agentId = ? AND version = ?", [a.id, Number(req.body?.version)]);
   if (!v) throw http(404, "No such version.");
   const { spec } = specLib.validate(JSON.parse(v.spec));
   const version = a.version + 1;
-  saveVersion(a.id, version, spec, req.member.id, `Restored v${req.body.version}`);
-  db.prepare("UPDATE agents SET spec = ?, version = ?, updatedAt = datetime('now') WHERE id = ?").run(JSON.stringify(spec), version, a.id);
-  triggers.reschedule(a.id);
-  res.json({ agent: view(engine.getAgent(a.id), req.member) });
+  await saveVersion(a.id, version, spec, req.member.id, `Restored v${req.body.version}`);
+  await adb.run("UPDATE agents SET spec = ?, version = ?, updatedAt = ? WHERE id = ?", [JSON.stringify(spec), version, sqlNow(), a.id]);
+  await triggers.reschedule(a.id);
+  res.json({ agent: await view(await engine.getAgent(a.id), req.member) });
 }));
 
-router.post("/platform/agents/:id/fork", requireAi, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.post("/platform/agents/:id/fork", requireAi, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   if (a.kind !== "custom") throw http(400, "Built-in agents run fixed workflows; start from a template instead.");
   const { spec } = specLib.validate(a.spec);
   const name = String(req.body?.name || `${a.name} (copy)`).trim().slice(0, 60);
-  const slug = uniqueSlug(name);
-  const info = db.prepare(`INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version, forkedFrom)
-    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, 'private', 'paused', ?, 1, ?)`).run(slug, name, a.description, a.icon, req.member.id, JSON.stringify(spec), a.id);
-  const id = Number(info.lastInsertRowid);
-  saveVersion(id, 1, spec, req.member.id, `Forked from ${a.name} v${a.version}`);
+  const slug = await uniqueSlug(name);
+  const { id } = await adb.one(`INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version, forkedFrom)
+    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, 'private', 'paused', ?, 1, ?) RETURNING id`, [slug, name, a.description, a.icon, req.member.id, JSON.stringify(spec), a.id]);
+  await saveVersion(id, 1, spec, req.member.id, `Forked from ${a.name} v${a.version}`);
   logActivity(req, "agent_fork", { from: a.id, id });
   // A fork starts private and paused, so a copy never doubles the original's alerts by surprise.
-  res.status(201).json({ agent: view(engine.getAgent(id), req.member) });
+  res.status(201).json({ agent: await view(await engine.getAgent(id), req.member) });
 }));
 
-function setStatus(req, res, from, to, { admin = false } = {}) {
-  const a = load(req.params.id, req.member);
+async function setStatus(req, res, from, to, { admin = false } = {}) {
+  const a = await load(req.params.id, req.member);
   if (a.kind !== "custom") throw http(400, "Built-in agents are controlled in Settings.");
   if (admin ? !req.member.isAdmin : !canEdit(a, req.member)) throw http(403, admin ? "Only an admin can do that." : "Only the agent's owner or an admin can do that.");
   if (a.status === "suspended" && !req.member.isAdmin) throw http(403, "An admin suspended this agent.");
   if (!from.includes(a.status)) throw http(409, `The agent is ${a.status}.`);
-  db.prepare("UPDATE agents SET status = ?, updatedAt = datetime('now') WHERE id = ?").run(to, a.id);
-  triggers.reschedule(a.id);
+  await adb.run("UPDATE agents SET status = ?, updatedAt = ? WHERE id = ?", [to, sqlNow(), a.id]);
+  await triggers.reschedule(a.id);
   logActivity(req, `agent_${to}`, { id: a.id });
-  res.json({ agent: view(engine.getAgent(a.id), req.member) });
+  res.json({ agent: await view(await engine.getAgent(a.id), req.member) });
 }
 router.post("/platform/agents/:id/pause", requireAi, wrap((req, res) => setStatus(req, res, ["active"], "paused")));
-router.post("/platform/agents/:id/resume", requireAi, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.post("/platform/agents/:id/resume", requireAi, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   specLib.validate(a.spec); // a broken spec can't be resumed
   return setStatus(req, res, ["paused"], "active");
 }));
@@ -255,7 +253,7 @@ router.post("/platform/agents/:id/suspend", requireAi, wrap((req, res) => setSta
 router.post("/platform/agents/:id/unsuspend", requireAi, wrap((req, res) => setStatus(req, res, ["suspended"], "paused", { admin: true })));
 
 router.post("/platform/agents/:id/run", requireAi, wrap(async (req, res) => {
-  const a = load(req.params.id, req.member);
+  const a = await load(req.params.id, req.member);
   if (a.kind !== "custom") throw http(400, "Built-in agents run from their own pages.");
   const { spec } = specLib.validate(a.spec);
   let symbol = req.body?.symbol ? String(req.body.symbol).trim().toUpperCase() : null;
@@ -268,20 +266,20 @@ router.post("/platform/agents/:id/run", requireAi, wrap(async (req, res) => {
 }));
 
 router.post("/platform/agents/:id/dry-run", requireAi, wrap(async (req, res) => {
-  const a = load(req.params.id, req.member);
+  const a = await load(req.params.id, req.member);
   const { spec } = specLib.validate(a.spec);
   res.json(await dryRun(spec, { days: req.body?.days }));
 }));
 
-router.post("/platform/agents/:id/follow", requireSignedIn, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
+router.post("/platform/agents/:id/follow", requireSignedIn, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
   const notify = ["inbox", "digest", "push", "none"].includes(req.body?.notify) ? req.body.notify : "inbox";
-  db.prepare("INSERT INTO agent_follows (agentId, memberId, notify) VALUES (?, ?, ?) ON CONFLICT(agentId, memberId) DO UPDATE SET notify = excluded.notify").run(a.id, req.member.id, notify);
+  await adb.run("INSERT INTO agent_follows (agentId, memberId, notify) VALUES (?, ?, ?) ON CONFLICT(agentId, memberId) DO UPDATE SET notify = excluded.notify", [a.id, req.member.id, notify]);
   res.json({ following: true, notify });
 }));
-router.delete("/platform/agents/:id/follow", requireSignedIn, wrap((req, res) => {
-  const a = load(req.params.id, req.member);
-  db.prepare("DELETE FROM agent_follows WHERE agentId = ? AND memberId = ?").run(a.id, req.member.id);
+router.delete("/platform/agents/:id/follow", requireSignedIn, wrap(async (req, res) => {
+  const a = await load(req.params.id, req.member);
+  await adb.run("DELETE FROM agent_follows WHERE agentId = ? AND memberId = ?", [a.id, req.member.id]);
   res.json({ following: false });
 }));
 

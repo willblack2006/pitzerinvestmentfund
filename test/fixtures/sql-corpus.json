@@ -1,97 +1,5 @@
 [
  {
-  "file": "?",
-  "sql": "INSERT INTO adb_t (name) VALUES (?)"
- },
- {
-  "file": "?",
-  "sql": "INSERT INTO adb_t (name, n) VALUES (@name, @n)"
- },
- {
-  "file": "?",
-  "sql": "INSERT INTO wh.contracts_checked (ticker, checked_at, kept) VALUES (@ticker, @at, @kept)\n      ON CONFLICT (ticker) DO UPDATE SET checked_at = excluded.checked_at, kept = excluded.kept"
- },
- {
-  "file": "?",
-  "sql": "INSERT INTO wh.form4_seen (accession, ticker, filed_date, trades, seen_at) VALUES (@accession, @ticker, @filed, @trades, @at)\n      ON CONFLICT (accession) DO UPDATE SET trades = excluded.trades, seen_at = excluded.seen_at"
- },
- {
-  "file": "?",
-  "sql": "INSERT INTO wh.lda_checked (ticker, checked_at, kept) VALUES (@ticker, @at, @kept)\n      ON CONFLICT (ticker) DO UPDATE SET checked_at = excluded.checked_at, kept = excluded.kept"
- },
- {
-  "file": "?",
-  "sql": "SELECT * FROM adb_t WHERE name = ?"
- },
- {
-  "file": "?",
-  "sql": "SELECT * FROM adb_t WHERE name = @name"
- },
- {
-  "file": "?",
-  "sql": "SELECT 1 AS x"
- },
- {
-  "file": "?",
-  "sql": "SELECT accession FROM wh.form4_seen WHERE filed_date >= @since"
- },
- {
-  "file": "?",
-  "sql": "SELECT date FROM wh.alt_series WHERE source = @s AND entity = '_file' AND metric = 'rows' AND date >= @since"
- },
- {
-  "file": "?",
-  "sql": "SELECT id, source, source_id, ticker, kind, title, event_date, filed_date, actor, amount, direction, url, payload_json, license, as_of\n    FROM wh.alt_events WHERE ticker = @ticker AND filed_date >= @since AND (filed_date < @before OR (filed_date = @before AND id < @beforeId)) \n    ORDER BY filed_date DESC, id DESC LIMIT @limit"
- },
- {
-  "file": "?",
-  "sql": "SELECT id, source, source_id, ticker, kind, title, event_date, filed_date, actor, amount, direction, url, payload_json, license, as_of\n    FROM wh.alt_events WHERE ticker = @ticker AND filed_date >= @since AND (filed_date < @before OR (filed_date = @before AND id < @beforeId)) AND kind IN (@k0)\n    ORDER BY filed_date DESC, id DESC LIMIT @limit"
- },
- {
-  "file": "?",
-  "sql": "SELECT kind, COUNT(*) AS n, MAX(filed_date) AS latest FROM wh.alt_events WHERE ticker = @ticker GROUP BY kind"
- },
- {
-  "file": "?",
-  "sql": "SELECT n FROM adb_t WHERE name = 'b'"
- },
- {
-  "file": "?",
-  "sql": "SELECT name FROM adb_t"
- },
- {
-  "file": "?",
-  "sql": "SELECT name FROM adb_t ORDER BY id"
- },
- {
-  "file": "?",
-  "sql": "SELECT name FROM adb_t WHERE name = 'held'"
- },
- {
-  "file": "?",
-  "sql": "SELECT name FROM adb_t WHERE name = ?"
- },
- {
-  "file": "?",
-  "sql": "SELECT name, n FROM adb_t WHERE name = @name"
- },
- {
-  "file": "?",
-  "sql": "SELECT ticker, checked_at FROM wh.contracts_checked"
- },
- {
-  "file": "?",
-  "sql": "SELECT ticker, checked_at FROM wh.lda_checked"
- },
- {
-  "file": "?",
-  "sql": "UPDATE adb_t SET n = @n WHERE name = @name"
- },
- {
-  "file": "?",
-  "sql": "UPDATE wh.lda_checked SET checked_at = '2026-01-01' WHERE ticker = 'AAPL'"
- },
- {
   "file": "lib/agents/askThreads.js",
   "sql": "INSERT INTO ask_messages (threadId, memberId, question, agentSlug, runId) VALUES (?, ?, ?, ?, ?)"
  },
@@ -868,6 +776,18 @@
   "sql": "INSERT INTO wh.alt_events (source, source_id, cik, ticker, kind, title, event_date, filed_date, actor, amount, direction, url, payload_json, license, as_of)\n        VALUES (@source, @source_id, @cik, @ticker, @kind, @title, @event_date, @filed_date, @actor, @amount, @direction, @url, @payload_json, @license, @as_of)\n        ON CONFLICT (source, source_id) DO UPDATE SET cik = excluded.cik, ticker = excluded.ticker, kind = excluded.kind, title = excluded.title,\n          event_date = excluded.event_date, filed_date = excluded.filed_date, actor = excluded.actor, amount = excluded.amount,\n          direction = excluded.direction, url = excluded.url, payload_json = excluded.payload_json, license = excluded.license, as_of = excluded.as_of"
  },
  {
+  "file": "lib/altEvents/index.js",
+  "sql": "SELECT id, source, source_id, ticker, kind, title, event_date, filed_date, actor, amount, direction, url, payload_json, license, as_of\n    FROM wh.alt_events WHERE ticker = @ticker AND filed_date >= @since AND (filed_date < @before OR (filed_date = @before AND id < @beforeId)) \n    ORDER BY filed_date DESC, id DESC LIMIT @limit"
+ },
+ {
+  "file": "lib/altEvents/index.js",
+  "sql": "SELECT id, source, source_id, ticker, kind, title, event_date, filed_date, actor, amount, direction, url, payload_json, license, as_of\n    FROM wh.alt_events WHERE ticker = @ticker AND filed_date >= @since AND (filed_date < @before OR (filed_date = @before AND id < @beforeId)) AND kind IN (@k0)\n    ORDER BY filed_date DESC, id DESC LIMIT @limit"
+ },
+ {
+  "file": "lib/altEvents/index.js",
+  "sql": "SELECT kind, COUNT(*) AS n, MAX(filed_date) AS latest FROM wh.alt_events WHERE ticker = @ticker GROUP BY kind"
+ },
+ {
   "file": "lib/cache.js",
   "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
  },
@@ -892,6 +812,14 @@
   "sql": "SELECT payload, expires_at, fetched_at FROM api_cache WHERE cache_key = ?"
  },
  {
+  "file": "lib/collectors/contracts.js",
+  "sql": "INSERT INTO wh.contracts_checked (ticker, checked_at, kept) VALUES (@ticker, @at, @kept)\n      ON CONFLICT (ticker) DO UPDATE SET checked_at = excluded.checked_at, kept = excluded.kept"
+ },
+ {
+  "file": "lib/collectors/contracts.js",
+  "sql": "SELECT ticker, checked_at FROM wh.contracts_checked"
+ },
+ {
   "file": "lib/collectors/finraOtc.js",
   "sql": "INSERT INTO wh.alt_series (source, entity, metric, date, value) VALUES (@source, @entity, @metric, @date, @value)\n        ON CONFLICT (source, entity, metric, date) DO UPDATE SET value = excluded.value"
  },
@@ -902,6 +830,14 @@
  {
   "file": "lib/collectors/finraShortVolume.js",
   "sql": "SELECT date, metric, value FROM wh.alt_series WHERE source = ? AND entity = ? AND metric IN ('short_volume','total_volume') ORDER BY date DESC LIMIT ?"
+ },
+ {
+  "file": "lib/collectors/form4.js",
+  "sql": "INSERT INTO wh.form4_seen (accession, ticker, filed_date, trades, seen_at) VALUES (@accession, @ticker, @filed, @trades, @at)\n      ON CONFLICT (accession) DO UPDATE SET trades = excluded.trades, seen_at = excluded.seen_at"
+ },
+ {
+  "file": "lib/collectors/form4.js",
+  "sql": "SELECT accession FROM wh.form4_seen WHERE filed_date >= @since"
  },
  {
   "file": "lib/collectors/index.js",
@@ -946,6 +882,18 @@
  {
   "file": "lib/collectors/index.js",
   "sql": "UPDATE wh.collector_runs SET status = 'error', finished_at = started_at, message = 'Server restarted during this run' WHERE status = 'running'"
+ },
+ {
+  "file": "lib/collectors/lobbying.js",
+  "sql": "INSERT INTO wh.lda_checked (ticker, checked_at, kept) VALUES (@ticker, @at, @kept)\n      ON CONFLICT (ticker) DO UPDATE SET checked_at = excluded.checked_at, kept = excluded.kept"
+ },
+ {
+  "file": "lib/collectors/lobbying.js",
+  "sql": "SELECT ticker, checked_at FROM wh.lda_checked"
+ },
+ {
+  "file": "lib/collectors/secFtd.js",
+  "sql": "SELECT date FROM wh.alt_series WHERE source = @s AND entity = '_file' AND metric = 'rows' AND date >= @since"
  },
  {
   "file": "lib/collectors/universe.js",
@@ -1965,23 +1913,23 @@
  },
  {
   "file": "routes/agentEngine.js",
+  "sql": "INSERT INTO agent_follows (agentId, memberId) VALUES (?, ?) ON CONFLICT (agentId, memberId) DO NOTHING"
+ },
+ {
+  "file": "routes/agentEngine.js",
   "sql": "INSERT INTO agent_follows (agentId, memberId, notify) VALUES (?, ?, ?) ON CONFLICT(agentId, memberId) DO UPDATE SET notify = excluded.notify"
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version)\n    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, ?, 'active', ?, 1)"
+  "sql": "INSERT INTO agent_versions (agentId, version, spec, editedBy, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT (agentId, version) DO UPDATE SET spec = excluded.spec, editedBy = excluded.editedBy, note = excluded.note"
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version, forkedFrom)\n    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, 'private', 'paused', ?, 1, ?)"
+  "sql": "INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version)\n    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, ?, 'active', ?, 1) RETURNING id"
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "INSERT OR IGNORE INTO agent_follows (agentId, memberId) VALUES (?, ?)"
- },
- {
-  "file": "routes/agentEngine.js",
-  "sql": "INSERT OR REPLACE INTO agent_versions (agentId, version, spec, editedBy, note) VALUES (?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO agents (slug, name, description, icon, kind, workflow, ownerId, visibility, status, spec, version, forkedFrom)\n    VALUES (?, ?, ?, ?, 'custom', 'engine', ?, 'private', 'paused', ?, 1, ?) RETURNING id"
  },
  {
   "file": "routes/agentEngine.js",
@@ -2021,19 +1969,19 @@
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "UPDATE agents SET name = ?, description = ?, icon = ?, visibility = ?, spec = ?, version = ?, updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agents SET name = ?, description = ?, icon = ?, visibility = ?, spec = ?, version = ?, updatedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "UPDATE agents SET spec = ?, version = ?, updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agents SET spec = ?, version = ?, updatedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/agentEngine.js",
-  "sql": "UPDATE agents SET status = ?, updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agents SET status = ?, updatedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/agentMetrics.js",
-  "sql": "INSERT INTO agent_feedback (runId, memberId, verdict, reasons) VALUES (?, ?, ?, ?)\n    ON CONFLICT(runId, memberId) DO UPDATE SET verdict = excluded.verdict, reasons = excluded.reasons, createdAt = datetime('now')"
+  "sql": "INSERT INTO agent_feedback (runId, memberId, verdict, reasons, createdAt) VALUES (?, ?, ?, ?, ?)\n    ON CONFLICT(runId, memberId) DO UPDATE SET verdict = excluded.verdict, reasons = excluded.reasons, createdAt = excluded.createdAt"
  },
  {
   "file": "routes/agentMetrics.js",
@@ -2093,11 +2041,11 @@
  },
  {
   "file": "routes/agents.js",
-  "sql": "SELECT r.workflow, SUM(f.verdict = 'useful') AS useful, SUM(f.verdict = 'wrong') AS wrong, SUM(f.verdict = 'not_useful') AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId GROUP BY r.workflow"
+  "sql": "SELECT r.workflow, SUM(CASE WHEN f.verdict = 'useful' THEN 1 ELSE 0 END) AS useful, SUM(CASE WHEN f.verdict = 'wrong' THEN 1 ELSE 0 END) AS wrong, SUM(CASE WHEN f.verdict = 'not_useful' THEN 1 ELSE 0 END) AS notUseful\n    FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId GROUP BY r.workflow"
  },
  {
   "file": "routes/agents.js",
-  "sql": "SELECT workflow, COUNT(*) AS runs, ROUND(SUM(costUsd), 4) AS costUsd FROM agent_runs WHERE createdAt >= ? GROUP BY workflow ORDER BY costUsd DESC"
+  "sql": "SELECT workflow, COUNT(*) AS runs, ROUND(CAST(SUM(costUsd) AS numeric), 4) AS costUsd FROM agent_runs WHERE createdAt >= ? GROUP BY workflow ORDER BY SUM(costUsd) DESC"
  },
  {
   "file": "routes/auth.js",
@@ -2117,11 +2065,11 @@
  },
  {
   "file": "routes/auth.js",
-  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canTrade) VALUES (?, 'Analyst', '', ?, ?, 0, 0)"
+  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canTrade) VALUES (?, 'Analyst', '', ?, ?, 0, 0) RETURNING id"
  },
  {
   "file": "routes/auth.js",
-  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canTrade) VALUES (?, ?, '', ?, ?, 1, 1)"
+  "sql": "INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canTrade) VALUES (?, ?, '', ?, ?, 1, 1) RETURNING id"
  },
  {
   "file": "routes/auth.js",
@@ -2165,11 +2113,11 @@
  },
  {
   "file": "routes/auth.js",
-  "sql": "UPDATE invites SET usedAt = datetime('now') WHERE tokenHash = ?"
+  "sql": "UPDATE invites SET usedAt = ? WHERE tokenHash = ?"
  },
  {
   "file": "routes/auth.js",
-  "sql": "UPDATE join_links SET revokedAt = datetime('now') WHERE revokedAt IS NULL"
+  "sql": "UPDATE join_links SET revokedAt = ? WHERE revokedAt IS NULL"
  },
  {
   "file": "routes/auth.js",
@@ -2193,11 +2141,11 @@
  },
  {
   "file": "routes/chat.js",
-  "sql": "INSERT INTO chat_images (memberId, mime, data, bytes) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO chat_images (memberId, mime, data, bytes) VALUES (?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "routes/chat.js",
-  "sql": "INSERT INTO chat_messages (memberId, body, attachment, imageId, replyTo, mentions) VALUES (?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO chat_messages (memberId, body, attachment, imageId, replyTo, mentions) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "routes/chat.js",
@@ -2205,7 +2153,7 @@
  },
  {
   "file": "routes/chat.js",
-  "sql": "INSERT INTO chat_reads (memberId, lastReadId) VALUES (?, ?)\n    ON CONFLICT(memberId) DO UPDATE SET lastReadId = MAX(lastReadId, excluded.lastReadId)"
+  "sql": "INSERT INTO chat_reads (memberId, lastReadId) VALUES (?, ?)\n    ON CONFLICT(memberId) DO UPDATE SET lastReadId = CASE WHEN chat_reads.lastReadId > excluded.lastReadId THEN chat_reads.lastReadId ELSE excluded.lastReadId END"
  },
  {
   "file": "routes/chat.js",
@@ -2229,7 +2177,7 @@
  },
  {
   "file": "routes/chat.js",
-  "sql": "SELECT COUNT(*) AS c FROM chat_messages WHERE id > ? AND deletedAt IS NULL AND (',' || trim(mentions, '[]') || ',') LIKE ?"
+  "sql": "SELECT COUNT(*) AS c FROM chat_messages WHERE id > ? AND deletedAt IS NULL AND (',' || replace(replace(mentions, '[', ''), ']', '') || ',') LIKE ?"
  },
  {
   "file": "routes/chat.js",
@@ -2237,7 +2185,7 @@
  },
  {
   "file": "routes/chat.js",
-  "sql": "SELECT emoji, COUNT(*) AS count, SUM(memberId = ?) AS mine FROM chat_reactions WHERE messageId = ? GROUP BY emoji"
+  "sql": "SELECT emoji, COUNT(*) AS count, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine FROM chat_reactions WHERE messageId = ? GROUP BY emoji"
  },
  {
   "file": "routes/chat.js",
@@ -2261,15 +2209,15 @@
  },
  {
   "file": "routes/chat.js",
-  "sql": "UPDATE chat_messages SET body = ?, mentions = ?, editedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE chat_messages SET body = ?, mentions = ?, editedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/chat.js",
-  "sql": "UPDATE chat_messages SET deletedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE chat_messages SET deletedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/cockpit.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "routes/cockpit.js",
@@ -2325,10 +2273,6 @@
  },
  {
   "file": "routes/members.js",
-  "sql": "DELETE FROM member_sessions WHERE memberId = ?"
- },
- {
-  "file": "routes/members.js",
   "sql": "DELETE FROM members WHERE id = ?"
  },
  {
@@ -2337,15 +2281,11 @@
  },
  {
   "file": "routes/members.js",
-  "sql": "INSERT INTO members (name, role, pinHash, email, isAdmin, canTrade, canUseAi) VALUES (?, ?, '', ?, ?, ?, ?)"
+  "sql": "INSERT INTO members (name, role, pinHash, email, isAdmin, canTrade, canUseAi) VALUES (?, ?, '', ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "routes/members.js",
   "sql": "SELECT * FROM members ORDER BY active DESC, name"
- },
- {
-  "file": "routes/members.js",
-  "sql": "SELECT * FROM members WHERE id = ?"
  },
  {
   "file": "routes/members.js",
@@ -2377,7 +2317,7 @@
  },
  {
   "file": "routes/myAlerts.js",
-  "sql": "INSERT INTO member_alerts (memberId, symbol, kind, value, note) VALUES (?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO member_alerts (memberId, symbol, kind, value, note) VALUES (?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "routes/myAlerts.js",
@@ -2405,7 +2345,7 @@
  },
  {
   "file": "routes/notes.js",
-  "sql": "INSERT INTO notes (memberId, symbol, pageRef, pageTitle, quote, body, tags, visibility, pinned)\n    VALUES (@memberId, @symbol, @pageRef, @pageTitle, @quote, @body, @tags, @visibility, @pinned)"
+  "sql": "INSERT INTO notes (memberId, symbol, pageRef, pageTitle, quote, body, tags, visibility, pinned)\n    VALUES (@memberId, @symbol, @pageRef, @pageTitle, @quote, @body, @tags, @visibility, @pinned) RETURNING id"
  },
  {
   "file": "routes/notes.js",
@@ -2413,15 +2353,15 @@
  },
  {
   "file": "routes/notes.js",
-  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND (n.body LIKE ? ESCAPE '\\' OR n.quote LIKE ? ESCAPE '\\' OR n.symbol LIKE ? ESCAPE '\\' OR n.pageTitle LIKE ? ESCAPE '\\') ORDER BY (n.memberId = ? AND n.pinned) DESC, n.updatedAt DESC LIMIT ?"
+  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND (lower(n.body) LIKE lower(?) ESCAPE '\\' OR lower(n.quote) LIKE lower(?) ESCAPE '\\' OR lower(n.symbol) LIKE lower(?) ESCAPE '\\' OR lower(n.pageTitle) LIKE lower(?) ESCAPE '\\') ORDER BY (CASE WHEN n.memberId = ? AND n.pinned = 1 THEN 1 ELSE 0 END) DESC, n.updatedAt DESC LIMIT ?"
  },
  {
   "file": "routes/notes.js",
-  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND n.symbol = ? ORDER BY (n.memberId = ? AND n.pinned) DESC, n.updatedAt DESC LIMIT ?"
+  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND lower(n.tags) LIKE lower(?) ORDER BY (CASE WHEN n.memberId = ? AND n.pinned = 1 THEN 1 ELSE 0 END) DESC, n.updatedAt DESC LIMIT ?"
  },
  {
   "file": "routes/notes.js",
-  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND n.tags LIKE ? ORDER BY (n.memberId = ? AND n.pinned) DESC, n.updatedAt DESC LIMIT ?"
+  "sql": "SELECT n.*, m.name AS authorName FROM notes n JOIN members m ON m.id = n.memberId WHERE (n.memberId = ? OR n.visibility = 'club') AND n.symbol = ? ORDER BY (CASE WHEN n.memberId = ? AND n.pinned = 1 THEN 1 ELSE 0 END) DESC, n.updatedAt DESC LIMIT ?"
  },
  {
   "file": "routes/notes.js",
@@ -2429,11 +2369,11 @@
  },
  {
   "file": "routes/notes.js",
-  "sql": "SELECT symbol, SUM(memberId = ?) AS mine, COUNT(*) AS total FROM notes\n    WHERE symbol IS NOT NULL AND (memberId = ? OR visibility = 'club') GROUP BY symbol"
+  "sql": "SELECT symbol, SUM(CASE WHEN memberId = ? THEN 1 ELSE 0 END) AS mine, COUNT(*) AS total FROM notes\n    WHERE symbol IS NOT NULL AND (memberId = ? OR visibility = 'club') GROUP BY symbol"
  },
  {
   "file": "routes/notes.js",
-  "sql": "UPDATE notes SET symbol=@symbol, pageRef=@pageRef, pageTitle=@pageTitle, quote=@quote, body=@body, tags=@tags,\n    visibility=@visibility, pinned=@pinned, updatedAt=datetime('now') WHERE id=@id"
+  "sql": "UPDATE notes SET symbol=@symbol, pageRef=@pageRef, pageTitle=@pageTitle, quote=@quote, body=@body, tags=@tags,\n    visibility=@visibility, pinned=@pinned, updatedAt=@now WHERE id=@id"
  },
  {
   "file": "routes/notifications.js",
@@ -2449,15 +2389,15 @@
  },
  {
   "file": "routes/notifications.js",
-  "sql": "UPDATE notifications SET readAt = datetime('now') WHERE id = ? AND memberId = ? AND readAt IS NULL"
+  "sql": "UPDATE notifications SET readAt = ? WHERE id = ? AND memberId = ? AND readAt IS NULL"
  },
  {
   "file": "routes/notifications.js",
-  "sql": "UPDATE notifications SET readAt = datetime('now') WHERE memberId = ? AND readAt IS NULL"
+  "sql": "UPDATE notifications SET readAt = ? WHERE memberId = ? AND readAt IS NULL"
  },
  {
   "file": "routes/paperTrading.js",
-  "sql": "INSERT INTO paper_seasons (name, startingCash, feeBps, minHoldings, maxPositionPct, minPrice, minMarketCap) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO paper_seasons (name, startingCash, feeBps, minHoldings, maxPositionPct, minPrice, minMarketCap) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *"
  },
  {
   "file": "routes/paperTrading.js",
@@ -2469,7 +2409,7 @@
  },
  {
   "file": "routes/paperTrading.js",
-  "sql": "UPDATE paper_seasons SET endedAt = datetime('now') WHERE endedAt IS NULL"
+  "sql": "UPDATE paper_seasons SET endedAt = ? WHERE endedAt IS NULL"
  },
  {
   "file": "routes/paperTrading.js",
@@ -2477,11 +2417,11 @@
  },
  {
   "file": "routes/pitches.js",
-  "sql": "\n    INSERT INTO pitches (symbol, direction, title, author, authorId, thesis, variantView, killCriteria, catalysts, risks, valuation, bullCase, baseCase, bearCase, bullPrice, basePrice, bearPrice, sizePct, confidencePct, horizonMonths, preMortem, bearChecklist, priceAtPitch)\n    VALUES (@symbol, @direction, @title, @author, @authorId, @thesis, @variantView, @killCriteria, @catalysts, @risks, @valuation, @bullCase, @baseCase, @bearCase, @bullPrice, @basePrice, @bearPrice, @sizePct, @confidencePct, @horizonMonths, @preMortem, @bearChecklist, @priceAtPitch)\n  "
+  "sql": "\n    INSERT INTO pitches (symbol, direction, title, author, authorId, thesis, variantView, killCriteria, catalysts, risks, valuation, bullCase, baseCase, bearCase, bullPrice, basePrice, bearPrice, sizePct, confidencePct, horizonMonths, preMortem, bearChecklist, priceAtPitch)\n    VALUES (@symbol, @direction, @title, @author, @authorId, @thesis, @variantView, @killCriteria, @catalysts, @risks, @valuation, @bullCase, @baseCase, @bearCase, @bullPrice, @basePrice, @bearPrice, @sizePct, @confidencePct, @horizonMonths, @preMortem, @bearChecklist, @priceAtPitch)\n    RETURNING *\n  "
  },
  {
   "file": "routes/pitches.js",
-  "sql": "\n    INSERT INTO votes (pitchId, memberId, vote, comment) VALUES (?, ?, ?, ?)\n    ON CONFLICT(pitchId, memberId) DO UPDATE SET vote = excluded.vote, comment = excluded.comment, createdAt = datetime('now')\n  "
+  "sql": "\n    INSERT INTO votes (pitchId, memberId, vote, comment) VALUES (?, ?, ?, ?)\n    ON CONFLICT(pitchId, memberId) DO UPDATE SET vote = excluded.vote, comment = excluded.comment, createdAt = ?\n  "
  },
  {
   "file": "routes/pitches.js",
@@ -2489,7 +2429,7 @@
  },
  {
   "file": "routes/pitches.js",
-  "sql": "\n    UPDATE pitches SET symbol=@symbol, direction=@direction, title=@title, thesis=@thesis, variantView=@variantView, killCriteria=@killCriteria, catalysts=@catalysts, risks=@risks,\n      valuation=@valuation, bullCase=@bullCase, baseCase=@baseCase, bearCase=@bearCase, bullPrice=@bullPrice, basePrice=@basePrice,\n      bearPrice=@bearPrice, sizePct=@sizePct, confidencePct=@confidencePct, horizonMonths=@horizonMonths, preMortem=@preMortem,\n      bearChecklist=@bearChecklist, updatedAt=datetime('now') WHERE id=@id\n  "
+  "sql": "\n    UPDATE pitches SET symbol=@symbol, direction=@direction, title=@title, thesis=@thesis, variantView=@variantView, killCriteria=@killCriteria, catalysts=@catalysts, risks=@risks,\n      valuation=@valuation, bullCase=@bullCase, baseCase=@baseCase, bearCase=@bearCase, bullPrice=@bullPrice, basePrice=@basePrice,\n      bearPrice=@bearPrice, sizePct=@sizePct, confidencePct=@confidencePct, horizonMonths=@horizonMonths, preMortem=@preMortem,\n      bearChecklist=@bearChecklist, updatedAt=@now WHERE id=@id\n  "
  },
  {
   "file": "routes/pitches.js",
@@ -2513,15 +2453,15 @@
  },
  {
   "file": "routes/pitches.js",
-  "sql": "UPDATE pitches SET status='executed', updatedAt=datetime('now') WHERE id=?"
+  "sql": "UPDATE pitches SET status='executed', updatedAt=? WHERE id=?"
  },
  {
   "file": "routes/pitches.js",
-  "sql": "UPDATE pitches SET status='voting', votingOpenedAt=datetime('now'), updatedAt=datetime('now') WHERE id=?"
+  "sql": "UPDATE pitches SET status='voting', votingOpenedAt=?, updatedAt=? WHERE id=?"
  },
  {
   "file": "routes/pitches.js",
-  "sql": "UPDATE pitches SET status=?, decisionNote=?, decidedAt=datetime('now'), updatedAt=datetime('now') WHERE id=?"
+  "sql": "UPDATE pitches SET status=?, decisionNote=?, decidedAt=?, updatedAt=? WHERE id=?"
  },
  {
   "file": "routes/portfolio.js",
@@ -2529,35 +2469,23 @@
  },
  {
   "file": "routes/portfolio.js",
-  "sql": "INSERT INTO price_alerts (symbol, direction, price, note) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO price_alerts (symbol, direction, price, note) VALUES (?, ?, ?, ?) RETURNING *"
  },
  {
   "file": "routes/portfolio.js",
   "sql": "SELECT * FROM price_alerts ORDER BY symbol"
  },
  {
-  "file": "routes/portfolio.js",
-  "sql": "SELECT * FROM price_alerts WHERE id = ?"
+  "file": "routes/positions.js",
+  "sql": "\n      INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome, notes, updatedAt)\n      VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome, @notes, @now)\n      RETURNING *\n    "
  },
  {
   "file": "routes/positions.js",
-  "sql": "\n      INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome, notes, updatedAt)\n      VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome, @notes, datetime('now'))\n    "
- },
- {
-  "file": "routes/positions.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "routes/positions.js",
-  "sql": "\n    UPDATE positions SET\n      symbol = @symbol, shares = @shares, lastPrice = @lastPrice, avgCost = @avgCost,\n      totalCost = @totalCost, marketValue = @marketValue, divIncome = @divIncome,\n      notes = @notes, updatedAt = datetime('now')\n    WHERE id = @id\n  "
+  "sql": "\n    UPDATE positions SET\n      symbol = @symbol, shares = @shares, lastPrice = @lastPrice, avgCost = @avgCost,\n      totalCost = @totalCost, marketValue = @marketValue, divIncome = @divIncome,\n      notes = @notes, updatedAt = @now\n    WHERE id = @id\n  "
  },
  {
   "file": "routes/positions.js",
   "sql": "DELETE FROM positions WHERE id = ?"
- },
- {
-  "file": "routes/positions.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
  },
  {
   "file": "routes/positions.js",
@@ -2569,11 +2497,7 @@
  },
  {
   "file": "routes/positions.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
- },
- {
-  "file": "routes/profiles.js",
-  "sql": "SELECT * FROM members WHERE id = ?"
+  "sql": "SELECT 1 AS x FROM positions WHERE symbol = ?"
  },
  {
   "file": "routes/profiles.js",
@@ -2581,7 +2505,7 @@
  },
  {
   "file": "routes/profiles.js",
-  "sql": "SELECT SUM(visibility = 'club') AS shared, SUM(visibility = 'private') AS private FROM notes WHERE memberId = ?"
+  "sql": "SELECT SUM(CASE WHEN visibility = 'club' THEN 1 ELSE 0 END) AS shared, SUM(CASE WHEN visibility = 'private' THEN 1 ELSE 0 END) AS private FROM notes WHERE memberId = ?"
  },
  {
   "file": "routes/profiles.js",
@@ -2601,23 +2525,19 @@
  },
  {
   "file": "routes/research.js",
-  "sql": "\n    INSERT INTO research_notes (symbol, author, thesis, targetPrice, priceAtThesis, createdAt, updatedAt)\n    VALUES (@symbol, @author, @thesis, @targetPrice, @priceAtThesis, datetime('now'), datetime('now'))\n    ON CONFLICT(symbol) DO UPDATE SET\n      author = excluded.author, thesis = excluded.thesis, targetPrice = excluded.targetPrice,\n      priceAtThesis = excluded.priceAtThesis, updatedAt = datetime('now')\n  "
+  "sql": "\n    INSERT INTO research_notes (symbol, author, thesis, targetPrice, priceAtThesis, createdAt, updatedAt)\n    VALUES (@symbol, @author, @thesis, @targetPrice, @priceAtThesis, @now, @now)\n    ON CONFLICT(symbol) DO UPDATE SET\n      author = excluded.author, thesis = excluded.thesis, targetPrice = excluded.targetPrice,\n      priceAtThesis = excluded.priceAtThesis, updatedAt = excluded.updatedAt\n  "
  },
  {
   "file": "routes/research.js",
   "sql": "SELECT * FROM research_notes WHERE symbol = ?"
  },
  {
-  "file": "routes/research.js",
-  "sql": "SELECT symbol FROM positions"
- },
- {
-  "file": "routes/research.js",
-  "sql": "SELECT symbol FROM watchlist"
+  "file": "routes/researchViz.js",
+  "sql": "SELECT 1 AS ok FROM pragma_table_info(?) WHERE name = ?"
  },
  {
   "file": "routes/researchViz.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "routes/researchViz.js",
@@ -2645,10 +2565,6 @@
  },
  {
   "file": "routes/signalMatrix.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
- },
- {
-  "file": "routes/signalMatrix.js",
   "sql": "SELECT status FROM thesis_pillars WHERE symbol = ? AND retiredAt IS NULL"
  },
  {
@@ -2673,11 +2589,7 @@
  },
  {
   "file": "routes/today.js",
-  "sql": "SELECT COUNT(*) AS c FROM chat_messages WHERE id > ? AND memberId != ? AND deletedAt IS NULL"
- },
- {
-  "file": "routes/today.js",
-  "sql": "SELECT c.id, c.body, c.createdAt, m.name AS by FROM chat_messages c JOIN members m ON m.id = c.memberId\n    WHERE c.id > ? AND c.deletedAt IS NULL AND (',' || trim(c.mentions, '[]') || ',') LIKE ? ORDER BY c.id DESC LIMIT 3"
+  "sql": "SELECT c.id, c.body, c.createdAt, m.name AS by FROM chat_messages c JOIN members m ON m.id = c.memberId\n    WHERE c.id > ? AND c.deletedAt IS NULL AND (',' || replace(replace(c.mentions, '[', ''), ']', '') || ',') LIKE ? ORDER BY c.id DESC LIMIT 3"
  },
  {
   "file": "routes/today.js",
@@ -2685,15 +2597,11 @@
  },
  {
   "file": "routes/today.js",
-  "sql": "SELECT lastReadId FROM chat_reads WHERE memberId = ?"
- },
- {
-  "file": "routes/today.js",
   "sql": "SELECT p.id, p.symbol, p.direction, p.title, p.author FROM pitches p\n    WHERE p.status = 'voting' AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.pitchId = p.id AND v.memberId = ?) ORDER BY p.id DESC LIMIT 5"
  },
  {
   "file": "routes/tripwires.js",
-  "sql": "INSERT INTO tripwires (symbol, kind, value, dueDate, note, authorId, author) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO tripwires (symbol, kind, value, dueDate, note, authorId, author) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *"
  },
  {
   "file": "routes/tripwires.js",
@@ -2713,7 +2621,7 @@
  },
  {
   "file": "routes/watchlist.js",
-  "sql": "\n      INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt)\n      VALUES (@symbol, @note, @sourcedFrom, datetime('now'))\n    "
+  "sql": "\n      INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt)\n      VALUES (@symbol, @note, @sourcedFrom, @now)\n      RETURNING *\n    "
  },
  {
   "file": "routes/watchlist.js",
@@ -2725,7 +2633,7 @@
  },
  {
   "file": "routes/watchlist.js",
-  "sql": "SELECT * FROM watchlist WHERE id = ?"
+  "sql": "SELECT 1 AS x FROM watchlist WHERE symbol = ?"
  },
  {
   "file": "routes/watchlists.js",
@@ -2741,7 +2649,7 @@
  },
  {
   "file": "routes/watchlists.js",
-  "sql": "INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt) VALUES (?, ?, ?, datetime('now'))"
+  "sql": "INSERT INTO watchlist (symbol, note, sourcedFrom, addedAt) VALUES (?, ?, ?, ?)"
  },
  {
   "file": "routes/watchlists.js",
@@ -2749,7 +2657,7 @@
  },
  {
   "file": "routes/watchlists.js",
-  "sql": "INSERT INTO watchlists (ownerId, name, description, visibility) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO watchlists (ownerId, name, description, visibility) VALUES (?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "routes/watchlists.js",
@@ -2793,11 +2701,11 @@
  },
  {
   "file": "routes/watchlists.js",
-  "sql": "UPDATE watchlists SET name = ?, description = ?, visibility = ?, updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE watchlists SET name = ?, description = ?, visibility = ?, updatedAt = ? WHERE id = ?"
  },
  {
   "file": "routes/watchlists.js",
-  "sql": "UPDATE watchlists SET updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE watchlists SET updatedAt = ? WHERE id = ?"
  },
  {
   "file": "test/agentCost.test.js",
@@ -3477,6 +3385,18 @@
  },
  {
   "file": "test/db.test.js",
+  "sql": "INSERT INTO adb_t (name) VALUES (?)"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "INSERT INTO adb_t (name, n) VALUES (@name, @n)"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "INSERT INTO adb_u (name) VALUES (?)"
+ },
+ {
+  "file": "test/db.test.js",
   "sql": "INSERT INTO no_such_table VALUES (1)"
  },
  {
@@ -3485,7 +3405,23 @@
  },
  {
   "file": "test/db.test.js",
+  "sql": "SELECT * FROM adb_t WHERE name = ?"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "SELECT * FROM adb_t WHERE name = @name"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "SELECT 1 AS x"
+ },
+ {
+  "file": "test/db.test.js",
   "sql": "SELECT COUNT(*) AS c FROM positions"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "SELECT n FROM adb_t WHERE name = 'b'"
  },
  {
   "file": "test/db.test.js",
@@ -3493,11 +3429,31 @@
  },
  {
   "file": "test/db.test.js",
+  "sql": "SELECT name FROM adb_t ORDER BY id"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "SELECT name FROM adb_t WHERE name = 'held'"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "SELECT name FROM adb_t WHERE name = ?"
+ },
+ {
+  "file": "test/db.test.js",
   "sql": "SELECT name FROM adb_t WHERE name LIKE 'tx%'"
  },
  {
   "file": "test/db.test.js",
+  "sql": "SELECT name FROM adb_u ORDER BY name"
+ },
+ {
+  "file": "test/db.test.js",
   "sql": "SELECT name, n FROM adb_t WHERE name = @name"
+ },
+ {
+  "file": "test/db.test.js",
+  "sql": "UPDATE adb_t SET n = @n WHERE name = @name"
  },
  {
   "file": "test/feed.test.js",
@@ -3594,6 +3550,10 @@
  {
   "file": "test/learnAgents.test.js",
   "sql": "SELECT COUNT(*) AS c FROM positions"
+ },
+ {
+  "file": "test/lobbyingEvents.test.js",
+  "sql": "UPDATE wh.lda_checked SET checked_at = '2026-01-01' WHERE ticker = 'AAPL'"
  },
  {
   "file": "test/memory.test.js",

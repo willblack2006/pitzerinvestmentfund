@@ -5,7 +5,8 @@
 // Read-only; reuses lib/portfolio, lib/prices and lib/benchmarks so numbers match the
 // Holdings, Performance and Allocation pages. Math lives in lib/attribution.js.
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
+const { hasTable } = require("../lib/db/introspect");
 const portfolio = require("../lib/portfolio");
 const { latestPrices, histories } = require("../lib/prices");
 const benchmarks = require("../lib/benchmarks");
@@ -18,7 +19,6 @@ const yahoo = require("../lib/sources/yahoo");
 const router = express.Router();
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const tableExists = (name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 
 function readBenchmark(req, res) {
   try { return benchmarkFor(req); } catch (e) { res.status(400).json({ error: e.message }); return null; }
@@ -26,35 +26,35 @@ function readBenchmark(req, res) {
 
 // Things that happened to the fund, for markers on the value chart. Every source is optional
 // (tables from later features may not exist yet), so each is wrapped.
-function fundEvents(since) {
+async function fundEvents(since) {
   const out = [];
-  const add = (fn) => { try { out.push(...fn()); } catch { /* table or column not there yet */ } };
-  add(() => db.prepare("SELECT id, date, type, symbol, shares, price, amount FROM transactions WHERE date >= ? ORDER BY date").all(since)
+  const add = async (fn) => { try { out.push(...(await fn())); } catch { /* table or column not there yet */ } };
+  await add(async () => (await adb.many("SELECT id, date, type, symbol, shares, price, amount FROM transactions WHERE date >= ? ORDER BY date", [since]))
     .filter((t) => ["buy", "sell", "deposit", "withdrawal"].includes(t.type))
     .map((t) => ({
       date: t.date, kind: "trade", sub: t.type, symbol: t.symbol || null, href: "#/transactions",
       title: t.type === "buy" || t.type === "sell" ? `${t.type === "buy" ? "Bought" : "Sold"} ${+t.shares.toFixed(4)} ${t.symbol} at $${t.price.toFixed(2)}` : `${t.type === "deposit" ? "Deposit" : "Withdrawal"} of $${Math.round(t.amount).toLocaleString("en-US")}`,
     })));
-  add(() => db.prepare("SELECT id, symbol, direction, status, createdAt, votingOpenedAt, decidedAt FROM pitches WHERE status != 'draft' AND (createdAt >= ? OR decidedAt >= ?)").all(since, since)
+  await add(async () => (await adb.many("SELECT id, symbol, direction, status, createdAt, votingOpenedAt, decidedAt FROM pitches WHERE status != 'draft' AND (createdAt >= ? OR decidedAt >= ?)", [since, since]))
     .flatMap((p) => [
       p.votingOpenedAt && p.votingOpenedAt.slice(0, 10) >= since && { date: p.votingOpenedAt.slice(0, 10), kind: "pitch", symbol: p.symbol, href: `#/pitches/${p.id}`, title: `Pitch opened for vote: ${p.direction} ${p.symbol}` },
       p.decidedAt && p.decidedAt.slice(0, 10) >= since && ["approved", "rejected", "executed"].includes(p.status) && { date: p.decidedAt.slice(0, 10), kind: "vote", symbol: p.symbol, href: `#/pitches/${p.id}`, title: `Vote ${p.status === "rejected" ? "rejected" : "approved"}: ${p.direction} ${p.symbol}` },
     ].filter(Boolean)));
-  add(() => db.prepare("SELECT id, symbol, trippedAt, trippedDetail FROM tripwires WHERE trippedAt IS NOT NULL AND trippedAt >= ?").all(since)
+  await add(async () => (await adb.many("SELECT id, symbol, trippedAt, trippedDetail FROM tripwires WHERE trippedAt IS NOT NULL AND trippedAt >= ?", [since]))
     .map((t) => ({ date: t.trippedAt.slice(0, 10), kind: "tripwire", symbol: t.symbol, href: `#/research/${encodeURIComponent(t.symbol)}`, title: `${t.symbol} tripwire tripped${t.trippedDetail ? `: ${t.trippedDetail}` : ""}` })));
   // High-importance agent alerts from the team feed (agent platform), when that exists.
-  if (tableExists("feed_items")) {
-    add(() => db.prepare("SELECT id, kind, symbol, title, createdAt FROM feed_items WHERE importance = 'high' AND kind IN ('agent_alert','thesis_change','tripwire_tripped') AND createdAt >= ? ORDER BY createdAt DESC LIMIT 60").all(since)
+  if (await hasTable("feed_items")) {
+    await add(async () => (await adb.many("SELECT id, kind, symbol, title, createdAt FROM feed_items WHERE importance = 'high' AND kind IN ('agent_alert','thesis_change','tripwire_tripped') AND createdAt >= ? ORDER BY createdAt DESC LIMIT 60", [since]))
       .map((f) => ({ date: f.createdAt.slice(0, 10), kind: f.kind === "tripwire_tripped" ? "tripwire" : "agent", symbol: f.symbol || null, href: "#/agents", title: f.title })));
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // Latest thesis health per symbol from the agent platform's thesis tracking, when present.
-function thesisHealth(symbols) {
-  if (!symbols.length || !tableExists("thesis_checks")) return {};
+async function thesisHealth(symbols) {
+  if (!symbols.length || !(await hasTable("thesis_checks"))) return {};
   try {
-    const rows = db.prepare(`SELECT symbol, status, createdAt FROM thesis_checks WHERE pillarId IS NULL AND symbol IN (${symbols.map(() => "?").join(",")}) ORDER BY createdAt`).all(...symbols);
+    const rows = await adb.many(`SELECT symbol, status, createdAt FROM thesis_checks WHERE pillarId IS NULL AND symbol IN (${symbols.map(() => "?").join(",")}) ORDER BY createdAt`, [...symbols]);
     const out = {};
     for (const r of rows) out[r.symbol] = { status: r.status, asOf: r.createdAt };
     return out;
@@ -62,8 +62,8 @@ function thesisHealth(symbols) {
 }
 
 async function gather(benchmark) {
-  const s = getSettings();
-  const positions = db.prepare("SELECT symbol, shares, avgCost, totalCost, marketValue FROM positions ORDER BY symbol").all();
+  const s = await getSettings();
+  const positions = await adb.many("SELECT symbol, shares, avgCost, totalCost, marketValue FROM positions ORDER BY symbol");
   const symbols = positions.map((p) => p.symbol);
   const [hist, live, bench, alloc] = await Promise.all([
     histories(symbols, "2y"),
@@ -88,7 +88,7 @@ router.get("/cockpit", async (req, res) => {
   for (const k of A.PERIOD_KEYS) contribs[k] = A.contribution({ positions, histories: hist, cash, from: k, prices });
   const sectorOf = Object.fromEntries((alloc?.positions || []).map((p) => [p.symbol, p.sector]));
   const nameOf = Object.fromEntries((alloc?.positions || []).map((p) => [p.symbol, p.name]));
-  const health = thesisHealth(g.symbols);
+  const health = await thesisHealth(g.symbols);
   const rows = positions.map((p) => {
     const price = prices[p.symbol] ?? hist[p.symbol]?.at(-1)?.close ?? (p.shares ? p.marketValue / p.shares : null);
     const value = Number.isFinite(price) ? price * p.shares : p.marketValue;
@@ -114,8 +114,8 @@ router.get("/cockpit", async (req, res) => {
 
   // Value series: today's holdings over two years, and the recorded NAV ledger.
   const { series: hv, covered } = A.holdingsValueSeries(positions, hist, cash);
-  const navRows = db.prepare("SELECT date, totalValue, netFlow FROM nav_history WHERE totalValue > 0 ORDER BY date").all();
-  const twr = portfolio.twr(db.prepare("SELECT date, totalValue, netFlow FROM nav_history ORDER BY date").all(), bench);
+  const navRows = await adb.many("SELECT date, totalValue, netFlow FROM nav_history WHERE totalValue > 0 ORDER BY date");
+  const twr = portfolio.twr(await adb.many("SELECT date, totalValue, netFlow FROM nav_history ORDER BY date"), bench);
   const reb = A.rebased(hv, bench);
   const firstDate = reb.dates[0] || new Date(Date.now() - 730 * 864e5).toISOString().slice(0, 10);
 
@@ -149,7 +149,7 @@ router.get("/cockpit", async (req, res) => {
     navTwr: twr ? twr.series : null,
     calendar: A.dailyCalendar(hv, bench).filter((d) => d.date >= firstDate),
     monthly: A.monthlyReturns(hv),
-    events: fundEvents(firstDate),
+    events: await fundEvents(firstDate),
     explain,
   });
 });
@@ -163,8 +163,8 @@ router.get("/cockpit/contribution", async (req, res) => {
   const to = DATE.test(req.query.to || "") ? req.query.to : null;
   if (!from) return res.status(400).json({ error: "Pass ?period=1m or ?from=YYYY-MM-DD." });
   if (to && !period && to < from) return res.status(400).json({ error: "The end date is before the start date." });
-  const s = getSettings();
-  const positions = db.prepare("SELECT symbol, shares FROM positions").all();
+  const s = await getSettings();
+  const positions = await adb.many("SELECT symbol, shares FROM positions");
   const [hist, live, bench, alloc] = await Promise.all([
     histories(positions.map((p) => p.symbol), "2y"),
     to ? Promise.resolve({}) : latestPrices(positions.map((p) => p.symbol)).catch(() => ({})),
@@ -223,8 +223,8 @@ router.get("/cockpit/exposures", async (req, res) => {
 router.get("/cockpit/performance", async (req, res) => {
   const benchmark = readBenchmark(req, res);
   if (!benchmark) return;
-  const s = getSettings();
-  const positions = db.prepare("SELECT symbol, shares FROM positions").all();
+  const s = await getSettings();
+  const positions = await adb.many("SELECT symbol, shares FROM positions");
   const [hist, bench] = await Promise.all([histories(positions.map((p) => p.symbol), "2y"), benchmarks.series(benchmark, "2y").catch(() => [])]);
   const { series: hv, covered } = A.holdingsValueSeries(positions, hist, Number(s.cash) || 0);
   if (hv.length < 30) return res.json({ ready: false, reason: "Not enough overlapping price history for today's holdings yet." });
@@ -249,8 +249,8 @@ router.get("/cockpit/attribution", async (req, res) => {
   const benchmark = readBenchmark(req, res);
   if (!benchmark) return;
   const period = A.PERIOD_KEYS.includes(req.query.period) ? req.query.period : "3m";
-  const s = getSettings();
-  const positions = db.prepare("SELECT symbol, shares FROM positions").all();
+  const s = await getSettings();
+  const positions = await adb.many("SELECT symbol, shares FROM positions");
   const etfs = Object.values(SECTOR_ETF);
   const [hist, etfHist, bench, alloc] = await Promise.all([
     histories(positions.map((p) => p.symbol), "2y"),
@@ -290,8 +290,8 @@ router.get("/cockpit/attribution", async (req, res) => {
 router.get("/cockpit/position/:symbol", async (req, res) => {
   const symbol = String(req.params.symbol || "").toUpperCase();
   if (!/^[A-Z0-9.\-^=]{1,12}$/.test(symbol)) return res.status(400).json({ error: "Bad ticker." });
-  const pos = db.prepare("SELECT symbol, shares, avgCost, totalCost FROM positions WHERE symbol = ?").get(symbol);
-  const txns = db.prepare("SELECT id, date, type, shares, price, amount, costBasis, realizedGain, note FROM transactions WHERE symbol = ? ORDER BY date, id").all(symbol);
+  const pos = await adb.one("SELECT symbol, shares, avgCost, totalCost FROM positions WHERE symbol = ?", [symbol]);
+  const txns = await adb.many("SELECT id, date, type, shares, price, amount, costBasis, realizedGain, note FROM transactions WHERE symbol = ? ORDER BY date, id", [symbol]);
   if (!pos && !txns.length) return res.status(404).json({ error: `The fund has no history in ${symbol}.` });
   let history = [];
   try { history = await yahoo.getChart(symbol, "2y", "1d"); } catch { /* chart shows trades only */ }

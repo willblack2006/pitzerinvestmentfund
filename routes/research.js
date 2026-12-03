@@ -1,5 +1,6 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
+const { sqlNow } = require("../lib/db/time");
 const { requireSignedIn, requireAi } = require("../middleware/auth");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
@@ -100,8 +101,8 @@ function streetView(qs, price) {
 router.get("/symbols/search", async (req, res) => {
   const q = String(req.query.q || "").trim().slice(0, 60);
   if (!q) return res.json({ q, results: [] });
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const [dir, yh] = await Promise.allSettled([sec.getCompanyDirectory(), yahoo.search(q)]);
   const directory = settledValue(dir) || [];
   const names = new Map(directory.map((r) => [r.ticker, r.name]));
@@ -174,13 +175,13 @@ router.get("/research/:symbol", async (req, res) => {
 
   const qs = settledValue(quoteSummary);
   const quote = settledValue(live)?.[symbol] || null;
-  const note = db.prepare("SELECT * FROM research_notes WHERE symbol = ?").get(symbol);
-  const position = db.prepare("SELECT * FROM positions WHERE symbol = ?").get(symbol) || null;
-  const watch = db.prepare("SELECT * FROM watchlist WHERE symbol = ?").get(symbol) || null;
-  const pitches = db.prepare("SELECT id, direction, status, author, basePrice, createdAt FROM pitches WHERE symbol = ? ORDER BY createdAt DESC").all(symbol);
-  const alerts = db.prepare("SELECT * FROM price_alerts WHERE symbol = ?").all(symbol);
+  const note = await adb.one("SELECT * FROM research_notes WHERE symbol = ?", [symbol]);
+  const position = await adb.one("SELECT * FROM positions WHERE symbol = ?", [symbol]) || null;
+  const watch = await adb.one("SELECT * FROM watchlist WHERE symbol = ?", [symbol]) || null;
+  const pitches = await adb.many("SELECT id, direction, status, author, basePrice, createdAt FROM pitches WHERE symbol = ? ORDER BY createdAt DESC", [symbol]);
+  const alerts = await adb.many("SELECT * FROM price_alerts WHERE symbol = ?", [symbol]);
   // The fund's own buys and sells, for markers on the price chart.
-  const trades = db.prepare("SELECT date, type, shares, price FROM transactions WHERE symbol = ? AND type IN ('buy','sell') ORDER BY date").all(symbol);
+  const trades = await adb.many("SELECT date, type, shares, price FROM transactions WHERE symbol = ? AND type IN ('buy','sell') ORDER BY date", [symbol]);
   const chartPoints = settledValue(chart) || [];
   const factsValue = settledValue(facts);
   // Live quote first; the quoteSummary price can be hours old (that module is cached 6h).
@@ -512,23 +513,23 @@ router.post("/research/:symbol/filings/:accession/summary", requireAi, async (re
   }
 });
 
-router.put("/research/:symbol/thesis", requireSignedIn, (req, res) => {
+router.put("/research/:symbol/thesis", requireSignedIn, async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   const { author, thesis, targetPrice, priceAtThesis } = req.body || {};
   const tp = targetPrice === "" || targetPrice === null || targetPrice === undefined ? null : Number(targetPrice);
   if (tp !== null && !(tp > 0)) return res.status(400).json({ error: "Target price must be a positive number." });
-  const existing = db.prepare("SELECT * FROM research_notes WHERE symbol = ?").get(symbol);
+  const existing = await adb.one("SELECT * FROM research_notes WHERE symbol = ?", [symbol]);
   // Price at thesis is locked in when a target is first set, so calls can be graded later.
   const pat = existing?.priceAtThesis ?? (tp !== null && Number(priceAtThesis) > 0 ? Number(priceAtThesis) : null);
-  db.prepare(`
+  await adb.run(`
     INSERT INTO research_notes (symbol, author, thesis, targetPrice, priceAtThesis, createdAt, updatedAt)
-    VALUES (@symbol, @author, @thesis, @targetPrice, @priceAtThesis, datetime('now'), datetime('now'))
+    VALUES (@symbol, @author, @thesis, @targetPrice, @priceAtThesis, @now, @now)
     ON CONFLICT(symbol) DO UPDATE SET
       author = excluded.author, thesis = excluded.thesis, targetPrice = excluded.targetPrice,
-      priceAtThesis = excluded.priceAtThesis, updatedAt = datetime('now')
-  `).run({ symbol, author: author || "", thesis: thesis || "", targetPrice: tp, priceAtThesis: pat });
-  try { require("../lib/thesis/store").saveVersion({ symbol, text: thesis || "", targetPrice: tp, editedBy: req.member?.id || null }); } catch { /* thesis history (WS4) is best effort */ }
-  res.json(db.prepare("SELECT * FROM research_notes WHERE symbol = ?").get(symbol));
+      priceAtThesis = excluded.priceAtThesis, updatedAt = excluded.updatedAt
+  `, { symbol, author: author || "", thesis: thesis || "", targetPrice: tp, priceAtThesis: pat, now: sqlNow() });
+  try { await require("../lib/thesis/store").saveVersion({ symbol, text: thesis || "", targetPrice: tp, editedBy: req.member?.id || null }); } catch { /* thesis history (WS4) is best effort */ }
+  res.json(await adb.one("SELECT * FROM research_notes WHERE symbol = ?", [symbol]));
 });
 
 module.exports = router;

@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const { requireSignedIn, requireTrader } = require("../middleware/auth");
 const { fundChanged } = require("../lib/events");
 const portfolio = require("../lib/portfolio");
@@ -35,8 +35,8 @@ router.get("/quotes", async (req, res) => {
 
 // ---- Transactions ----
 
-router.get("/transactions", (req, res) => {
-  res.json(db.prepare("SELECT * FROM transactions ORDER BY date DESC, id DESC").all());
+router.get("/transactions", async (req, res) => {
+  res.json(await adb.many("SELECT * FROM transactions ORDER BY date DESC, id DESC"));
 });
 
 router.post("/transactions", requireTrader, async (req, res) => {
@@ -69,7 +69,7 @@ router.post("/transactions", requireTrader, async (req, res) => {
   }
 });
 
-router.delete("/transactions/:id", requireTrader, (req, res) => {
+router.delete("/transactions/:id", requireTrader, async (req, res) => {
   try {
     const t = portfolio.deleteTransaction(Number(req.params.id));
     if (!t) return res.status(404).json({ error: "Transaction not found." });
@@ -95,7 +95,7 @@ router.get("/portfolio/performance", async (req, res) => {
   // ?benchmark= lets a viewer compare against something else without changing the fund setting.
   let benchmark;
   try { benchmark = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
-  const positions = db.prepare("SELECT symbol, shares, totalCost, marketValue FROM positions").all();
+  const positions = await adb.many("SELECT symbol, shares, totalCost, marketValue FROM positions");
   const [hist, bench2y] = await Promise.all([
     histories(positions.map((p) => p.symbol)),
     benchmarks.series(benchmark, "2y").catch(() => []),
@@ -137,9 +137,9 @@ router.get("/portfolio/performance", async (req, res) => {
   // Hosts that sleep when idle (e.g. Render's free plan) may miss scheduled snapshots, so
   // viewing performance also records today's valuation.
   await portfolio.snapshot().catch(() => {});
-  const navHistory = db.prepare("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date").all();
-  const realized = db.prepare("SELECT COALESCE(SUM(realizedGain), 0) AS g FROM transactions WHERE type = 'sell'").get().g;
-  const dividends = db.prepare("SELECT COALESCE(SUM(amount), 0) AS d FROM transactions WHERE type = 'dividend'").get().d;
+  const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
+  const realized = (await adb.one("SELECT COALESCE(SUM(realizedGain), 0) AS g FROM transactions WHERE type = 'sell'")).g;
+  const dividends = (await adb.one("SELECT COALESCE(SUM(amount), 0) AS d FROM transactions WHERE type = 'dividend'")).d;
 
   res.json({
     benchmark: benchmarks.shortName(benchmark),
@@ -159,7 +159,7 @@ router.get("/portfolio/performance", async (req, res) => {
 
 router.get("/portfolio/risk", async (req, res) => {
   try {
-    const stored = db.prepare("SELECT symbol, shares, marketValue FROM positions").all();
+    const stored = await adb.many("SELECT symbol, shares, marketValue FROM positions");
     if (!stored.length) return res.json({ risk: null, reason: "No holdings yet." });
     const symbols = stored.map((p) => p.symbol);
     const [hist, live, spy, spyLong, growth] = await Promise.all([
@@ -184,7 +184,7 @@ router.get("/portfolio/risk", async (req, res) => {
 // histories the Performance page also uses (cached 6h), so switching frames on the page
 // costs nothing after the first load.
 router.get("/portfolio/period-bases", async (req, res) => {
-  const symbols = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
+  const symbols = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const hist = await histories(symbols, "2y");
   const bySymbol = {};
   for (const s of symbols) bySymbol[s] = basesFor(hist[s]);
@@ -203,8 +203,8 @@ router.get("/portfolio/period-bases", async (req, res) => {
 // ---- Earnings calendar for holdings + watchlist ----
 
 router.get("/portfolio/earnings", async (req, res) => {
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const from = new Date().toISOString().slice(0, 10);
   const to = new Date(Date.now() + 45 * 864e5).toISOString().slice(0, 10);
   try {
@@ -221,20 +221,19 @@ router.get("/portfolio/earnings", async (req, res) => {
 
 // ---- Price alerts ----
 
-router.get("/price-alerts", (req, res) => res.json(db.prepare("SELECT * FROM price_alerts ORDER BY symbol").all()));
+router.get("/price-alerts", async (req, res) => res.json(await adb.many("SELECT * FROM price_alerts ORDER BY symbol")));
 
-router.post("/price-alerts", requireSignedIn, (req, res) => {
+router.post("/price-alerts", requireSignedIn, async (req, res) => {
   const { symbol, direction, price, note = "" } = req.body || {};
   const sym = String(symbol || "").toUpperCase().trim();
   if (!sym || !["above", "below"].includes(direction) || !(Number(price) > 0)) {
     return res.status(400).json({ error: "Alerts need a ticker, above/below and a positive price." });
   }
-  const info = db.prepare("INSERT INTO price_alerts (symbol, direction, price, note) VALUES (?, ?, ?, ?)").run(sym, direction, Number(price), String(note).slice(0, 200));
-  res.status(201).json(db.prepare("SELECT * FROM price_alerts WHERE id = ?").get(info.lastInsertRowid));
+  res.status(201).json(await adb.one("INSERT INTO price_alerts (symbol, direction, price, note) VALUES (?, ?, ?, ?) RETURNING *", [sym, direction, Number(price), String(note).slice(0, 200)]));
 });
 
-router.delete("/price-alerts/:id", requireSignedIn, (req, res) => {
-  const info = db.prepare("DELETE FROM price_alerts WHERE id = ?").run(req.params.id);
+router.delete("/price-alerts/:id", requireSignedIn, async (req, res) => {
+  const info = await adb.run("DELETE FROM price_alerts WHERE id = ?", [req.params.id]);
   if (!info.changes) return res.status(404).json({ error: "Alert not found." });
   res.status(204).end();
 });
@@ -245,7 +244,7 @@ router.delete("/price-alerts/:id", requireSignedIn, (req, res) => {
 router.get("/meeting-brief", async (req, res) => {
   const { movesSince } = require("../lib/meetingBrief");
   const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || "") ? req.query.since : new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  const positions = db.prepare("SELECT symbol, shares FROM positions").all();
+  const positions = await adb.many("SELECT symbol, shares FROM positions");
   const symbols = positions.map((p) => p.symbol);
   const [hist, quotes] = await Promise.all([histories(symbols, "1y"), latestPrices(symbols)]);
   const prices = Object.fromEntries(Object.entries(quotes).map(([s, q]) => [s, q.price]));
@@ -261,9 +260,9 @@ router.get("/meeting-brief", async (req, res) => {
     since,
     holdingsChangePct: startTotal ? endTotal / startTotal - 1 : null,
     moves,
-    voting: db.prepare("SELECT id, symbol, direction, author FROM pitches WHERE status = 'voting'").all(),
-    awaitingExecution: db.prepare("SELECT id, symbol, direction, author, decidedAt FROM pitches WHERE status = 'approved'").all(),
-    decidedSince: db.prepare("SELECT id, symbol, direction, status, decidedAt FROM pitches WHERE decidedAt >= ? ORDER BY decidedAt").all(since),
+    voting: await adb.many("SELECT id, symbol, direction, author FROM pitches WHERE status = 'voting'"),
+    awaitingExecution: await adb.many("SELECT id, symbol, direction, author, decidedAt FROM pitches WHERE status = 'approved'"),
+    decidedSince: await adb.many("SELECT id, symbol, direction, status, decidedAt FROM pitches WHERE decidedAt >= ? ORDER BY decidedAt", [since]),
     earnings: earnings.sort((a, b) => a.date.localeCompare(b.date)),
   });
 });
@@ -284,10 +283,10 @@ router.get("/signals", (req, res) => {
 
 router.get("/alerts", async (req, res) => {
   const alerts = [];
-  const positions = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
-  const priceAlerts = db.prepare("SELECT * FROM price_alerts").all();
-  const notes = db.prepare("SELECT symbol, targetPrice, author FROM research_notes WHERE targetPrice IS NOT NULL").all();
+  const positions = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
+  const priceAlerts = await adb.many("SELECT * FROM price_alerts");
+  const notes = await adb.many("SELECT symbol, targetPrice, author FROM research_notes WHERE targetPrice IS NOT NULL");
   const prices = await latestPrices([...new Set([...priceAlerts.map((a) => a.symbol), ...notes.map((n) => n.symbol)])]);
 
   for (const a of priceAlerts) {
@@ -311,7 +310,7 @@ router.get("/alerts", async (req, res) => {
 
   try {
     await require("../lib/tripwires").check();
-    for (const t of db.prepare("SELECT * FROM tripwires WHERE status = 'tripped' ORDER BY trippedAt").all()) {
+    for (const t of await adb.many("SELECT * FROM tripwires WHERE status = 'tripped' ORDER BY trippedAt")) {
       alerts.push({ type: "tripwire", level: "action", symbol: t.symbol, title: `${t.symbol} tripwire: ${require("../lib/tripwires").describe(t)}`, detail: `${t.trippedDetail}${t.note ? ` Why we set it: ${t.note}` : ""} Decide whether to trim, sell or reset it.` });
     }
   } catch { /* best-effort */ }
@@ -336,7 +335,7 @@ router.get("/alerts", async (req, res) => {
   for (const s of stored) alerts.push(...s.alerts);
   const signalsAsOf = stored.length ? `${stored.map((s) => s.computedAt).sort()[0]}Z` : null;
 
-  const voting = db.prepare("SELECT id, symbol, direction FROM pitches WHERE status = 'voting'").all();
+  const voting = await adb.many("SELECT id, symbol, direction FROM pitches WHERE status = 'voting'");
   for (const p of voting) alerts.push({ type: "vote", level: "action", symbol: p.symbol, pitchId: p.id, title: `Vote open: ${p.direction} ${p.symbol}`, detail: "Members can cast their vote on the pitch page." });
 
   const order = { action: 0, watch: 1 };
