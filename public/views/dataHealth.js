@@ -59,6 +59,7 @@ function render(container, s) {
     ${!s.scheduled ? `<p class="spend-banner is-warn">Collectors aren't scheduled on this server (COLLECTORS=off or the scheduler is disabled). They only run when started by hand here.</p>` : ""}
     <div class="trace-tiles">
       <div class="trace-tile"><span class="muted small">Collectors</span><strong>${s.collectors.length}</strong><span class="muted small">${bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "all on schedule"}</span></div>
+      ${s.database ? `<div class="trace-tile"><span class="muted small">Database</span><strong>${s.database.driver === "postgres" ? "Postgres" : "SQLite"}</strong><span class="muted small">${s.database.driver === "postgres" ? `${s.database.migrations} migrations, ${mb(s.database.bytes)}` : "the file on the disk"}</span></div>` : ""}
       <div class="trace-tile"><span class="muted small">Warehouse size</span><strong>${mb(s.warehouse.bytes)}</strong><span class="muted small">separate from member data</span></div>
       <div class="trace-tile"><span class="muted small">Stored data points</span><strong>${num(s.warehouse.seriesRows)}</strong><span class="muted small">across every series</span></div>
     </div>

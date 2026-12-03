@@ -4,13 +4,21 @@
 const express = require("express");
 const { requireAdmin, logActivity } = require("../middleware/auth");
 const collectors = require("../lib/collectors");
+const adb = require("../lib/db");
 
 collectors.loadAll(); // defines them even when the scheduler is off (tests, DISABLE_SCHEDULER)
 
 const router = express.Router();
 
 router.get("/admin/data-health", requireAdmin, async (req, res) => {
-  res.json(await collectors.status());
+  const out = await collectors.status();
+  // Which database the app is on, and (Postgres) how many migrations are applied and how big the database is.
+  const database = { driver: adb.driver };
+  if (adb.driver === "postgres") {
+    database.migrations = Number((await adb.one("SELECT COUNT(*) AS n FROM public.schema_migrations")).n);
+    database.bytes = Number((await adb.one("SELECT pg_database_size(current_database()) AS b")).b);
+  }
+  res.json({ ...out, database });
 });
 
 const runningByHand = new Set();
