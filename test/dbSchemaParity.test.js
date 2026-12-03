@@ -20,6 +20,7 @@ test("Postgres schema matches the SQLite schema", { skip: !url && "set PG_TEST_U
   await admin.query(`CREATE DATABASE ${dbName}`);
   const u = new URL(url); u.pathname = "/" + dbName;
   const pool = new Pool({ connectionString: u.toString(), max: 2 });
+  pool.on("error", () => {}); admin.on("error", () => {});
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`); await admin.end(); });
 
   assert.deepStrictEqual(await migrate(pool), listMigrations().map((m) => m.version));
