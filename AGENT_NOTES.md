@@ -379,3 +379,7 @@ Format:
 ## 2026-12-03 — Claude (Phase 1 batch P1-10: feed and platform on adb)
 - Did: lib/feed/{follows, query, comments, share, agents, mentions, store}, lib/platform/{bus, feed}, lib/metrics/registry on `adb`. `bus.emit` still defers handlers (`setImmediate`), now with `.catch`; `{sync:true}` awaits them. `store.ensure()` and `runsHas()` are async (use `lib/db/introspect`). `platform.test.js` still requires the sync `../db` for the schema loaders only (P1-16).
 - Gotcha: `chat.parseMentions` is sync and called by `mentions.parseMemberMentions` (lib/chat.js and lib/notify.js are P1-13).
+
+## 2026-12-03 — Claude (Phase 1 batch P1-13: core helpers on adb)
+- Did: notify, settings, prefs, cache (`getCached`/`setCached`/`purgeExpired` async), memberAlerts, tripwires, pitchReview (`seedTripwires(p)` no longer takes a db), learnProgress, events and middleware/auth (all `require*` middleware are async; same 401/403/429 behavior) on `adb`. `setSettings` writes all keys in one statement.
+- Open: no index on `cache.api_cache(expires_at)` on Postgres (SQLite gets it from lib/cache.js): add a migration with the cutover. `lib/schema/*` boot DDL, `lib/scheduler.js`, `routes/agentMetrics.js`, `lib/thesis/store.js` schema call and `server.js` still use the sync handle (P1-14).

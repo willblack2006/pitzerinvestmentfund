@@ -801,23 +801,11 @@
  },
  {
   "file": "lib/cache.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "lib/cache.js",
-  "sql": "\n  INSERT INTO api_cache (cache_key, payload, fetched_at, expires_at, source)\n  VALUES (@key, @payload, datetime('now'), @expiresAt, @source)\n  ON CONFLICT(cache_key) DO UPDATE SET\n    payload = excluded.payload, fetched_at = excluded.fetched_at,\n    expires_at = excluded.expires_at, source = excluded.source\n"
+  "sql": "\n    INSERT INTO api_cache (cache_key, payload, fetched_at, expires_at, source)\n    VALUES (@key, @payload, @now, @expiresAt, @source)\n    ON CONFLICT(cache_key) DO UPDATE SET\n      payload = excluded.payload, fetched_at = excluded.fetched_at,\n      expires_at = excluded.expires_at, source = excluded.source\n  "
  },
  {
   "file": "lib/cache.js",
   "sql": "DELETE FROM api_cache WHERE expires_at < ?"
- },
- {
-  "file": "lib/cache.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
- },
- {
-  "file": "lib/cache.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
  },
  {
   "file": "lib/cache.js",
@@ -1365,7 +1353,7 @@
  },
  {
   "file": "lib/notify.js",
-  "sql": "INSERT INTO notifications (memberId, type, title, body, link) VALUES (?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO notifications (memberId, type, title, body, link) VALUES (?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/notify.js",
@@ -1377,7 +1365,7 @@
  },
  {
   "file": "lib/notify.js",
-  "sql": "SELECT id FROM notifications WHERE memberId = ? AND type = ? AND readAt IS NULL AND createdAt >= date('now')"
+  "sql": "SELECT id FROM notifications WHERE memberId = ? AND type = ? AND readAt IS NULL AND createdAt >= ?"
  },
  {
   "file": "lib/notify.js",
@@ -1429,7 +1417,7 @@
  },
  {
   "file": "lib/pitchReview.js",
-  "sql": "SELECT 1 FROM tripwires WHERE pitchId = ?"
+  "sql": "SELECT 1 AS x FROM tripwires WHERE pitchId = ?"
  },
  {
   "file": "lib/platform/bus.js",
@@ -1521,31 +1509,31 @@
  },
  {
   "file": "lib/prefs.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "lib/prefs.js",
   "sql": "DELETE FROM member_prefs WHERE memberId = ? AND key = ?"
  },
  {
   "file": "lib/prefs.js",
-  "sql": "INSERT INTO member_prefs (memberId, key, value, updatedAt) VALUES (?, ?, ?, datetime('now'))\n    ON CONFLICT(memberId, key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt"
+  "sql": "INSERT INTO member_prefs (memberId, key, value, updatedAt) VALUES (?, ?, ?, ?)\n        ON CONFLICT(memberId, key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt"
  },
  {
   "file": "lib/prefs.js",
+  "sql": "SELECT key AS key, value AS value FROM member_prefs WHERE memberId = ?"
+ },
+ {
+  "file": "lib/prefs.js",
+  "sql": "SELECT value AS value FROM member_prefs WHERE memberId = ? AND key = 'benchmark'"
+ },
+ {
+  "file": "lib/scheduler.js",
+  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
+ },
+ {
+  "file": "lib/scheduler.js",
   "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
  },
  {
-  "file": "lib/prefs.js",
+  "file": "lib/scheduler.js",
   "sql": "SELECT COUNT(*) AS c FROM positions"
- },
- {
-  "file": "lib/prefs.js",
-  "sql": "SELECT key, value FROM member_prefs WHERE memberId = ?"
- },
- {
-  "file": "lib/prefs.js",
-  "sql": "SELECT value FROM member_prefs WHERE memberId = ? AND key = 'benchmark'"
  },
  {
   "file": "lib/schema/memory.js",
@@ -1662,6 +1650,18 @@
  {
   "file": "lib/settings.js",
   "sql": "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+ },
+ {
+  "file": "lib/settings.js",
+  "sql": "INSERT INTO settings (key, value) VALUES (?, ?), (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+ },
+ {
+  "file": "lib/settings.js",
+  "sql": "INSERT INTO settings (key, value) VALUES (?, ?), (?, ?), (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+ },
+ {
+  "file": "lib/settings.js",
+  "sql": "INSERT INTO settings (key, value) VALUES (?, ?), (?, ?), (?, ?), (?, ?), (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
  },
  {
   "file": "lib/settings.js",
@@ -1857,23 +1857,11 @@
  },
  {
   "file": "lib/tripwires.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "lib/tripwires.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
- },
- {
-  "file": "lib/tripwires.js",
   "sql": "SELECT * FROM tripwires WHERE status = 'active' AND kind != 'custom'"
  },
  {
   "file": "lib/tripwires.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
- },
- {
-  "file": "lib/tripwires.js",
-  "sql": "UPDATE tripwires SET status = 'tripped', trippedAt = datetime('now'), trippedDetail = ? WHERE id = ? AND status = 'active'"
+  "sql": "UPDATE tripwires SET status = 'tripped', trippedAt = ?, trippedDetail = ? WHERE id = ? AND status = 'active'"
  },
  {
   "file": "lib/warehouse.js",
@@ -3297,15 +3285,7 @@
  },
  {
   "file": "test/cache.test.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "test/cache.test.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
- },
- {
-  "file": "test/cache.test.js",
-  "sql": "INSERT OR REPLACE INTO api_cache (cache_key, payload, fetched_at, expires_at, source) VALUES ('t:age', '{}', '2026-01-01 00:00:00', '2999-01-01 00:00:00', 'test')"
+  "sql": "INSERT INTO api_cache (cache_key, payload, fetched_at, expires_at, source) VALUES ('t:age', '{}', '2026-01-01 00:00:00', '2999-01-01 00:00:00', 'test') ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at, expires_at = excluded.expires_at"
  },
  {
   "file": "test/cache.test.js",
@@ -3314,10 +3294,6 @@
  {
   "file": "test/cache.test.js",
   "sql": "SELECT 1 FROM api_cache WHERE cache_key='t:undef'"
- },
- {
-  "file": "test/cache.test.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
  },
  {
   "file": "test/collectors.test.js",
@@ -3457,15 +3433,11 @@
  },
  {
   "file": "test/learnAgents.test.js",
-  "sql": "\n    INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)\n    VALUES (@symbol, @shares, @lastPrice, @avgCost, @totalCost, @marketValue, @divIncome)\n  "
- },
- {
-  "file": "test/learnAgents.test.js",
   "sql": "INSERT INTO agent_follows (agentId, memberId) VALUES (?, ?)"
  },
  {
   "file": "test/learnAgents.test.js",
-  "sql": "INSERT INTO agents (slug, name, kind, workflow, ownerId) VALUES (?, ?, 'custom', 'engine', ?)"
+  "sql": "INSERT INTO agents (slug, name, kind, workflow, ownerId) VALUES (?, ?, 'custom', 'engine', ?) RETURNING id"
  },
  {
   "file": "test/learnAgents.test.js",
@@ -3473,23 +3445,15 @@
  },
  {
   "file": "test/learnAgents.test.js",
-  "sql": "INSERT INTO feed_items (kind, actorType, title) VALUES ('agent_brief', 'agent', 'x')"
+  "sql": "INSERT INTO feed_items (kind, actorType, title) VALUES ('agent_brief', 'agent', 'x') RETURNING id"
  },
  {
   "file": "test/learnAgents.test.js",
-  "sql": "INSERT INTO members (name, pinHash) VALUES (?, 'x')"
+  "sql": "INSERT INTO members (name, pinHash) VALUES (?, 'x') RETURNING id"
  },
  {
   "file": "test/learnAgents.test.js",
-  "sql": "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"
- },
- {
-  "file": "test/learnAgents.test.js",
-  "sql": "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
- },
- {
-  "file": "test/learnAgents.test.js",
-  "sql": "SELECT COUNT(*) AS c FROM positions"
+  "sql": "SELECT 1 AS ok FROM sqlite_master WHERE type IN ('table','view') AND name = ?"
  },
  {
   "file": "test/lobbyingEvents.test.js",
