@@ -91,7 +91,7 @@ test("budget: monthly cap counts every logged call and refuses once reached", as
   await budget.check();
   await budget.logAppCall({ feature: "news_triage", model: "gpt-6-luna", usage: { input: 1, output: 1 }, costUsd: 0.02 });
   await assert.rejects(() => budget.check(), (e) => e instanceof budget.BudgetError && e.code === "ai_month_cap");
-  setSettings({ aiMonthlyCapUsd: 50 });
+  await setSettings({ aiMonthlyCapUsd: 50 });
   await budget.check();
   assert.equal((await budget.status()).monthSpentUsd, 25.01);
 });
@@ -110,7 +110,7 @@ test("budget: the app's existing AI features are logged and blocked through the 
   const row = await adb.one("SELECT * FROM agent_runs WHERE workflow = 'news_triage'");
   assert.ok(row, "the call is logged");
   assert.ok(Math.abs(row.costUsd - (2000 * 0.10 + 200 * 0.50) / 1e6) < 1e-12);
-  setSettings({ aiMonthlyCapUsd: 0 });
+  await setSettings({ aiMonthlyCapUsd: 0 });
   await assert.rejects(openai.triageHeadlines("NVDA", ["Headline"]), (e) => e.code === "ai_month_cap");
   assert.equal(requests.length, 1, "a refused call never reaches OpenAI");
 });
@@ -133,7 +133,7 @@ test("runs: a run records model usage, cost, steps and output", async () => {
 });
 
 test("runs: a run is refused up front when the cap is reached, and recorded as refused", async () => {
-  setSettings({ aiMonthlyCapUsd: 0 });
+  await setSettings({ aiMonthlyCapUsd: 0 });
   await assert.rejects(runs.run({ workflow: "test_wf" }, async () => "never"), (e) => e instanceof budget.BudgetError);
   assert.equal((await adb.one("SELECT status FROM agent_runs ORDER BY id DESC")).status, "refused");
   assert.equal(requests.length, 0);

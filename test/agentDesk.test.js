@@ -24,9 +24,9 @@ const msg = (text) => ({ model: "gpt-6.1-sol", status: "completed", usage: { inp
 const call = (name, args, id = "c1") => ({ model: "gpt-6.1-sol", status: "completed", usage: { input_tokens: 500, output_tokens: 50 }, output: [{ type: "function_call", call_id: id, name, arguments: JSON.stringify(args) }] });
 const answer = (a, claims = [], followUps = []) => msg(JSON.stringify({ answer: a, claims, followUps }));
 
-test.beforeEach(() => {
+test.beforeEach(async () => {
   replies = []; requests = [];
-  setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5, maxPositionPct: 20, maxSectorPct: 40, minCashPct: 5 });
+  await setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 5, maxPositionPct: 20, maxSectorPct: 40, minCashPct: 5 });
   tools.setBaseUrl("http://app.test");
   global.fetch = async (url, opts) => {
     const u = String(url);

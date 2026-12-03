@@ -78,7 +78,7 @@ async function main() {
   process.env.DISABLE_SCHEDULER = "true";
   if (mode === "fake") process.env.OPENAI_API_KEY ||= "eval-fake";
   // The copy keeps the real caps; evals shouldn't be refused by today's member spend.
-  require("../lib/settings").setSettings({ aiMonthlyCapUsd: 1000, aiMemberDailyUsd: 1000 });
+  await require("../lib/settings").setSettings({ aiMonthlyCapUsd: 1000, aiMemberDailyUsd: 1000 });
 
   const results = await evals.runAll({ mode, only, onResult: (r) => console.log(`${r.pass ? "PASS" : "FAIL"} ${r.agent}/${r.id}  $${(r.costUsd || 0).toFixed(4)}  ${r.modelTurns} turns${r.notes.length ? `  · ${r.notes.join("; ")}` : ""}`) });
   const sum = evals.summarize(results);

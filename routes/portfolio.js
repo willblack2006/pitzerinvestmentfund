@@ -61,7 +61,7 @@ router.post("/transactions", requireTrader, async (req, res) => {
   if (["deposit", "withdrawal", "fee"].includes(type) && !(t.amount > 0)) return res.status(400).json({ error: "Enter a positive amount." });
   try {
     const saved = await portfolio.recordTransaction(t);
-    fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
+    await fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
     portfolio.snapshot().catch(() => {}); // keep today's valuation current
     res.status(201).json(saved);
   } catch (e) {
@@ -73,7 +73,7 @@ router.delete("/transactions/:id", requireTrader, async (req, res) => {
   try {
     const t = await portfolio.deleteTransaction(Number(req.params.id));
     if (!t) return res.status(404).json({ error: "Transaction not found." });
-    fundChanged(req, "transaction.delete", { id: t.id, type: t.type, symbol: t.symbol, shares: t.shares, amount: t.amount });
+    await fundChanged(req, "transaction.delete", { id: t.id, type: t.type, symbol: t.symbol, shares: t.shares, amount: t.amount });
     res.status(204).end();
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
@@ -84,17 +84,17 @@ router.delete("/transactions/:id", requireTrader, async (req, res) => {
 
 router.get("/portfolio/allocation", async (req, res) => {
   let benchmark;
-  try { benchmark = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
+  try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   res.json(await portfolio.allocation(benchmark));
 });
 
 // ---- Performance & risk ----
 
 router.get("/portfolio/performance", async (req, res) => {
-  const s = getSettings();
+  const s = await getSettings();
   // ?benchmark= lets a viewer compare against something else without changing the fund setting.
   let benchmark;
-  try { benchmark = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
+  try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   const positions = await adb.many("SELECT symbol, shares, totalCost, marketValue FROM positions");
   const [hist, bench2y] = await Promise.all([
     histories(positions.map((p) => p.symbol)),
@@ -170,7 +170,7 @@ router.get("/portfolio/risk", async (req, res) => {
       yahooSrc.getChart("QQQ", "1y", "1d").catch(() => null),
     ]);
     const values = Object.fromEntries(stored.map((p) => [p.symbol, live[p.symbol]?.price ? live[p.symbol].price * p.shares : p.marketValue]));
-    const st = getSettings();
+    const st = await getSettings();
     const risk = portfolioRisk({ histories: hist, spy, spyLong, growth, values, cash: st.cash || 0, limits: { maxPositionPct: st.maxPositionPct } });
     res.json({ risk, reason: risk ? null : "Not enough overlapping price history yet." });
   } catch (e) {

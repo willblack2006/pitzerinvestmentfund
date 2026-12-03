@@ -44,7 +44,7 @@ const PORT = process.env.PORT || 3000;
 const app = express();
 // Cheap liveness check for the host's health probe: no data-source calls, one trivial query.
 app.get("/healthz", (req, res) => {
-  try { require("./db").prepare("SELECT 1").get(); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); }
+  require("./lib/db").one("SELECT 1 AS ok").then(() => res.json({ ok: true }), () => res.status(503).json({ ok: false }));
 });
 app.set("trust proxy", 1); // Render/most hosts sit behind one proxy; needed for per-IP rate limits
 app.disable("x-powered-by");
@@ -160,16 +160,23 @@ app.use((err, req, res, next) => {
 
 // Run as a normal server (`npm start`).
 if (require.main === module) {
-  // One-time Schwab 11/09 sync (guarded by a marker row, so it only ever runs once per database).
-  const syncDb = require("./db");
-  const sync = require("./lib/migrations/schwab20261109").apply(syncDb, process.env.DB_PATH || path.join(__dirname, "data", "pif.db"));
-  if (sync.ran) console.log(`[migration] Schwab 11/09 applied: ${sync.positions} positions, backup ${sync.backup}`);
+  const adb = require("./lib/db");
+  // SQLite only: one-time Schwab 11/09 sync (guarded by a marker row, so it only ever runs once per database).
+  // On Postgres the data arrives through scripts/pg-copy.js and lib/db/bootstrap.js applies the migrations.
+  let syncDb = null;
+  if (adb.driver === "sqlite") {
+    syncDb = require("./db");
+    const sync = require("./lib/migrations/schwab20261109").apply(syncDb, process.env.DB_PATH || path.join(__dirname, "data", "pif.db"));
+    if (sync.ran) console.log(`[migration] Schwab 11/09 applied: ${sync.positions} positions, backup ${sync.backup}`);
+  }
   // A stray rejected promise (a data source failing in a background job or a route that
   // forgot a handler) should be logged, not stop the server for every member.
   process.on("unhandledRejection", (err) => console.error("[unhandled rejection]", err?.stack || err));
   require("./lib/agents/runs").markInterrupted()
     .then((interrupted) => { if (interrupted) console.log(`[agents] ${interrupted} run(s) interrupted by the last restart marked failed`); })
     .catch((err) => console.error("[agents] could not mark interrupted runs:", err.message));
+  const started = require("./lib/db/bootstrap").bootstrap().then((b) => { if (b.migrated.length) console.log(`[db] applied migrations ${b.migrated.join(", ")}`); });
+  started.catch((err) => { console.error("[db] boot failed:", err.message); process.exit(1); });
   const server = app.listen(PORT, () => {
     // Agent tools call the app's own read-only endpoints in-process.
     require("./lib/agents/tools").setBaseUrl(`http://127.0.0.1:${PORT}`);
@@ -181,8 +188,9 @@ if (require.main === module) {
   const shutdown = (signal) => {
     console.log(`[server] ${signal} received, shutting down`);
     setTimeout(() => process.exit(1), 10000).unref();
-    server.close(() => {
-      try { syncDb.pragma("wal_checkpoint(TRUNCATE)"); } catch (err) { console.error("[server] checkpoint failed:", err.message); }
+    server.close(async () => {
+      if (syncDb) { try { syncDb.pragma("wal_checkpoint(TRUNCATE)"); } catch (err) { console.error("[server] checkpoint failed:", err.message); } }
+      try { await adb.close(); } catch { /* exiting anyway */ }
       process.exit(0);
     });
     server.closeIdleConnections?.();

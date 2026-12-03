@@ -24,17 +24,17 @@ router.get("/securities/aliases", requireSignedIn, async (req, res) => {
 const id = (req) => Number(req.params.id) || 0;
 router.post("/securities/aliases/:id/confirm", requireSignedIn, async (req, res) => {
   const a = await sm.confirm(id(req), req.body?.ticker, req.member.id);
-  logActivity(req, "alias.confirm", { id: a.id, alias: a.alias_raw, ticker: a.ticker });
+  await logActivity(req, "alias.confirm", { id: a.id, alias: a.alias_raw, ticker: a.ticker });
   res.json({ alias: a });
 });
 router.post("/securities/aliases/:id/reject", requireSignedIn, async (req, res) => {
   const a = await sm.reject(id(req), req.member.id);
-  logActivity(req, "alias.reject", { id: a.id, alias: a.alias_raw });
+  await logActivity(req, "alias.reject", { id: a.id, alias: a.alias_raw });
   res.json({ alias: a });
 });
 router.post("/securities/aliases/:id/reopen", requireSignedIn, async (req, res) => {
   await sm.reopen(id(req));
-  logActivity(req, "alias.reopen", { id: id(req) });
+  await logActivity(req, "alias.reopen", { id: id(req) });
   res.json({ ok: true });
 });
 

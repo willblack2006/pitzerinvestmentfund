@@ -30,7 +30,7 @@ async function insertRun({ workflow = "filing_flash", status = "done", costUsd =
 test.beforeEach(async () => {
   await adb.exec("DELETE FROM agent_feedback; DELETE FROM agent_runs; DELETE FROM notifications;");
   try { await adb.exec("DELETE FROM agent_health_alerts;"); } catch { /* created lazily */ }
-  setSettings({ aiMonthlyCapUsd: 10, aiMemberDailyUsd: 5 });
+  await setSettings({ aiMonthlyCapUsd: 10, aiMemberDailyUsd: 5 });
 });
 
 test("trace: waterfall from steps with durations, tokens, cost and verification", async () => {
@@ -132,7 +132,7 @@ test("spend: groups by agent, member and tier, projects month end and flags 80%"
   assert.deepEqual(s.byTier.map((t) => t.key).sort(), ["cheap", "mid"]);
   assert.equal(s.byDay.length, 11); assert.equal(s.byDay.at(-1).cumulativeUsd, 7.5);
   assert.equal(s.top[0].costUsd, 4);
-  setSettings({ aiMonthlyCapUsd: 9 });
+  await setSettings({ aiMonthlyCapUsd: 9 });
   assert.equal((await metrics.fundSpend({ now })).level, "warn");
 });
 
@@ -163,9 +163,9 @@ test("routes: trace visibility, stats, admin-only spend, feedback reasons", asyn
   const base = `http://127.0.0.1:${server.address().port}`;
   const mk = async (name, extra = "") => Number((await adb.run(`INSERT INTO members (name, role, pinHash, email, passwordHash, canUseAi${extra ? ", isAdmin" : ""}) VALUES (?, 'Analyst', '', ?, 'x', 1${extra ? ", 1" : ""})`, [name, `${name.replace(/\W/g, "")}@t.edu`])).lastInsertRowid);
   const a = await mk("Route A"), b = await mk("Route B"), admin = await mk("Route Admin", "admin");
-  const cookie = (id) => `pif_session=${createSession(id)}`;
+  const cookie = async (id) => `pif_session=${await createSession(id)}`;
   const call = async (p, id, opts = {}) => {
-    const r = await fetch(base + p, { ...opts, headers: { cookie: cookie(id), "content-type": "application/json", "x-pif-app": "1" } });
+    const r = await fetch(base + p, { ...opts, headers: { cookie: await cookie(id), "content-type": "application/json", "x-pif-app": "1" } });
     return { status: r.status, body: await r.json() };
   };
   try {
@@ -196,7 +196,7 @@ test("evals: golden cases lint clean and pass offline with scripted replies", as
   const files = evals.loadCaseFiles();
   assert.ok(files.length >= 2);
   assert.deepEqual(files.flatMap((f) => evals.lint(f, require("../lib/agents").registered())), []);
-  setSettings({ aiMonthlyCapUsd: 100, aiMemberDailyUsd: 100 });
+  await setSettings({ aiMonthlyCapUsd: 100, aiMemberDailyUsd: 100 });
   const results = await evals.runAll({ mode: "fake" });
   assert.ok(results.length >= 3);
   for (const r of results) assert.equal(r.pass, true, `${r.agent}/${r.id}: ${r.notes.join("; ")}`);

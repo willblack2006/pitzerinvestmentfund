@@ -37,7 +37,7 @@ router.post("/positions", requireTrader, async (req, res) => {
       divIncome: divIncome || 0,
       notes: notes || "",
     });
-    fundChanged(req, "position.add", { symbol: row.symbol, shares: row.shares });
+    await fundChanged(req, "position.add", { symbol: row.symbol, shares: row.shares });
     res.status(201).json(row);
   } catch (e) {
     if (String(e).includes("UNIQUE")) {
@@ -68,7 +68,7 @@ router.put("/positions/:id", requireTrader, async (req, res) => {
   });
 
   const row = await adb.one("SELECT * FROM positions WHERE id = ?", [req.params.id]);
-  fundChanged(req, "position.edit", { symbol: row.symbol, shares: row.shares, previousShares: existing.shares, fields: Object.keys(req.body || {}) });
+  await fundChanged(req, "position.edit", { symbol: row.symbol, shares: row.shares, previousShares: existing.shares, fields: Object.keys(req.body || {}) });
   res.json(row);
 });
 
@@ -76,7 +76,7 @@ router.delete("/positions/:id", requireTrader, async (req, res) => {
   const existing = await adb.one("SELECT * FROM positions WHERE id = ?", [req.params.id]);
   if (!existing) return res.status(404).json({ error: "Position not found." });
   await adb.run("DELETE FROM positions WHERE id = ?", [existing.id]);
-  fundChanged(req, "position.delete", { symbol: existing.symbol, shares: existing.shares });
+  await fundChanged(req, "position.delete", { symbol: existing.symbol, shares: existing.shares });
   res.status(204).end();
 });
 

@@ -10,8 +10,8 @@ const router = express.Router();
 
 // ---- Settings (investment policy, voting rules, cash, benchmark) ----
 
-router.get("/settings", (req, res) => {
-  const s = getSettings();
+router.get("/settings", async (req, res) => {
+  const s = await getSettings();
   res.json({ ...s, benchmarkLabel: benchmarks.label(s.benchmark) });
 });
 
@@ -21,7 +21,7 @@ router.get("/benchmarks",  (req, res) => {
 });
 
 // Cash is part of the real fund (portfolio managers); everything else here is fund policy (admins).
-router.put("/settings", requireSignedIn, (req, res) => {
+router.put("/settings", requireSignedIn, async (req, res) => {
   const patch = req.body || {};
   const keys = Object.keys(patch);
   if (keys.includes("cash") && !req.member.canTrade) return res.status(403).json({ error: "Only portfolio managers can change cash.", code: "trader_required" });
@@ -35,8 +35,8 @@ router.put("/settings", requireSignedIn, (req, res) => {
   if (patch.benchmark !== undefined) {
     try { patch.benchmark = benchmarks.normalize(patch.benchmark); } catch (e) { return res.status(400).json({ error: e.message }); }
   }
-  const out = setSettings(patch);
-  logActivity(req, "settings.update", patch);
+  const out = await setSettings(patch);
+  await logActivity(req, "settings.update", patch);
   res.json(out);
 });
 
@@ -72,7 +72,7 @@ router.delete("/members/:id", requireAdmin, async (req, res) => {
     await t.run("UPDATE pitches SET authorId = NULL WHERE authorId = ?", [m.id]);
     await t.run("DELETE FROM members WHERE id = ?", [m.id]); // sessions, notes, votes, prefs, lists, alerts cascade
   });
-  logActivity(req, "member.delete", { id: m.id, name: m.name, email: m.email });
+  await logActivity(req, "member.delete", { id: m.id, name: m.name, email: m.email });
   res.status(204).end();
 });
 
@@ -84,7 +84,7 @@ router.post("/members", requireAdmin, async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return res.status(400).json({ error: "Enter a valid email." });
   try {
     const { id } = await adb.one("INSERT INTO members (name, role, pinHash, email, isAdmin, canTrade, canUseAi) VALUES (?, ?, '', ?, ?, ?, ?) RETURNING id", [String(name).trim().slice(0, 80), String(title).trim().slice(0, 60), e, isAdmin ? 1 : 0, canTrade ? 1 : 0, canUseAi ? 1 : 0]);
-    logActivity(req, "member.add", { id, name: String(name).trim(), isAdmin: !!isAdmin, canTrade: !!canTrade, canUseAi: !!canUseAi });
+    await logActivity(req, "member.add", { id, name: String(name).trim(), isAdmin: !!isAdmin, canTrade: !!canTrade, canUseAi: !!canUseAi });
     res.status(201).json({ member: adminView(await memberRow(id)), inviteToken: await createInvite(id, req.member.id) });
   } catch (err) {
     if (String(err).includes("UNIQUE")) return res.status(409).json({ error: "A member with that name or email already exists." });
@@ -119,7 +119,7 @@ router.put("/members/:id", requireAdmin, async (req, res) => {
   }
   // Deactivating (e.g. a graduating member) signs them out everywhere.
   if (!next.active) await adb.run("DELETE FROM member_sessions WHERE memberId = ?", [m.id]);
-  logActivity(req, "member.update", { id: m.id, name: next.name, changes: Object.keys(b) });
+  await logActivity(req, "member.update", { id: m.id, name: next.name, changes: Object.keys(b) });
   res.json(adminView(await memberRow(m.id)));
 });
 
@@ -127,7 +127,7 @@ router.put("/members/:id", requireAdmin, async (req, res) => {
 router.post("/members/:id/invite", requireAdmin, async (req, res) => {
   const m = await memberRow(req.params.id);
   if (!m || !m.active) return res.status(404).json({ error: "Active member not found." });
-  logActivity(req, "member.invite", { id: m.id, name: m.name });
+  await logActivity(req, "member.invite", { id: m.id, name: m.name });
   res.json({ inviteToken: await createInvite(m.id, req.member.id) });
 });
 
