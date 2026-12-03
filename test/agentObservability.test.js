@@ -10,6 +10,7 @@ process.env.OPENAI_API_KEY = "test-key";
 
 const express = require("express");
 const db = require("../db");
+const adb = require("../lib/db");
 const runs = require("../lib/agents/runs");
 const tools = require("../lib/agents/tools");
 const metrics = require("../lib/agents/metrics");
@@ -18,22 +19,21 @@ const { setSettings } = require("../lib/settings");
 const { createSession } = require("../middleware/auth");
 
 // Built-in agents (WS1 seeds one per workflow) are keyed a<id>; otherwise w<workflow>.
-const keyFor = (w) => { try { const a = db.prepare("SELECT id FROM agents WHERE workflow = ? AND kind = 'builtin'").get(w); if (a) return `a${a.id}`; } catch { /* no agents table */ } return `w${w}`; };
+const keyFor = async (w) => { try { const a = await adb.one("SELECT id FROM agents WHERE workflow = ? AND kind = 'builtin'", [w]); if (a) return `a${a.id}`; } catch { /* no agents table */ } return `w${w}`; };
 const iso = (d) => d.toISOString();
 const sql = (d) => d.toISOString().replace("T", " ").slice(0, 19);
 
-function insertRun({ workflow = "filing_flash", status = "done", costUsd = 0.01, createdAt, finishedAt, steps = [], memberId = null, model = "gpt-6.1-sol", output = null, error = null }) {
-  return Number(db.prepare(`INSERT INTO agent_runs (workflow, status, costUsd, createdAt, finishedAt, steps, memberId, model, output, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(workflow, status, costUsd, createdAt, finishedAt, JSON.stringify(steps), memberId, model, output ? JSON.stringify(output) : null, error).lastInsertRowid);
+async function insertRun({ workflow = "filing_flash", status = "done", costUsd = 0.01, createdAt, finishedAt, steps = [], memberId = null, model = "gpt-6.1-sol", output = null, error = null }) {
+  return Number((await adb.run(`INSERT INTO agent_runs (workflow, status, costUsd, createdAt, finishedAt, steps, memberId, model, output, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [workflow, status, costUsd, createdAt, finishedAt, JSON.stringify(steps), memberId, model, output ? JSON.stringify(output) : null, error])).lastInsertRowid);
 }
 
-test.beforeEach(() => {
-  db.exec("DELETE FROM agent_feedback; DELETE FROM agent_runs; DELETE FROM notifications;");
-  try { db.exec("DELETE FROM agent_health_alerts;"); } catch { /* created lazily */ }
+test.beforeEach(async () => {
+  await adb.exec("DELETE FROM agent_feedback; DELETE FROM agent_runs; DELETE FROM notifications;");
+  try { await adb.exec("DELETE FROM agent_health_alerts;"); } catch { /* created lazily */ }
   setSettings({ aiMonthlyCapUsd: 10, aiMemberDailyUsd: 5 });
 });
 
-test("trace: waterfall from steps with durations, tokens, cost and verification", () => {
+test("trace: waterfall from steps with durations, tokens, cost and verification", async () => {
   const t0 = new Date("2026-11-19T12:00:00Z");
   const at = (ms) => iso(new Date(t0.getTime() + ms));
   const steps = [
@@ -44,9 +44,9 @@ test("trace: waterfall from steps with durations, tokens, cost and verification"
     { at: at(5100), kind: "review", note: "Numbers not backed: 42%" },
     { at: at(5200), kind: "memory_read", label: "Recalled 3 notes", count: 3 },
   ];
-  const id = insertRun({ createdAt: sql(t0), finishedAt: sql(new Date(t0.getTime() + 6000)), steps, costUsd: 0.01,
+  const id = await insertRun({ createdAt: sql(t0), finishedAt: sql(new Date(t0.getTime() + 6000)), steps, costUsd: 0.01,
     output: { claims: [{ text: "a", quote: "x", verified: true, sourced: true }, { text: "b", quote: "y", verified: false, sourced: false }], unbackedNumbers: ["42%"] } });
-  const tr = metrics.trace(runs.getRun(id));
+  const tr = await metrics.trace(await runs.getRun(id));
   assert.equal(tr.spans.length, 6);
   const [m1, q, f, m2, rv, mem] = tr.spans;
   assert.equal(m1.start, 100); assert.equal(m1.ms, 1900); assert.equal(m1.costUsd, 0.002); assert.equal(m1.estimated, false);
@@ -74,7 +74,7 @@ test("RunContext logs duration, cost and a tool preview on each step", async () 
     : new Response(JSON.stringify([{ symbol: "NVDA", price: 181.2 }]), { status: 200 });
   try {
     const out = await runs.run({ workflow: "test_trace" }, (ctx) => ctx.agent({ system: "s", user: "u", tools: ["get_holdings"], maxSteps: 3 }));
-    const r = runs.getRun(out.runId);
+    const r = await runs.getRun(out.runId);
     const model = r.steps.filter((s) => s.kind === "model");
     assert.equal(model.length, 2);
     assert.ok(model.every((s) => Number.isFinite(s.ms) && s.costUsd > 0));
@@ -84,22 +84,22 @@ test("RunContext logs duration, cost and a tool preview on each step", async () 
   } finally { global.fetch = realFetch; }
 });
 
-test("stats: success rate, latency, cost quantiles, feedback reasons and failure streak", () => {
+test("stats: success rate, latency, cost quantiles, feedback reasons and failure streak", async () => {
   const now = new Date();
   const ago = (min) => sql(new Date(now.getTime() - min * 60e3));
-  insertRun({ status: "done", costUsd: 0.01, createdAt: ago(100), finishedAt: ago(99) });
-  insertRun({ status: "done", costUsd: 0.03, createdAt: ago(90), finishedAt: ago(88) });
-  const f1 = insertRun({ status: "failed", costUsd: 0.002, createdAt: ago(80), finishedAt: ago(80), error: "boom" });
-  insertRun({ status: "failed", costUsd: 0, createdAt: ago(70), finishedAt: ago(70) });
-  insertRun({ status: "failed", costUsd: 0, createdAt: ago(60), finishedAt: ago(60) });
-  insertRun({ workflow: "macro_brief", status: "done", costUsd: 0.5, createdAt: ago(50), finishedAt: ago(49) });
-  const m = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Stat Fan', 'Analyst', '')").run().lastInsertRowid);
+  await insertRun({ status: "done", costUsd: 0.01, createdAt: ago(100), finishedAt: ago(99) });
+  await insertRun({ status: "done", costUsd: 0.03, createdAt: ago(90), finishedAt: ago(88) });
+  const f1 = await insertRun({ status: "failed", costUsd: 0.002, createdAt: ago(80), finishedAt: ago(80), error: "boom" });
+  await insertRun({ status: "failed", costUsd: 0, createdAt: ago(70), finishedAt: ago(70) });
+  await insertRun({ status: "failed", costUsd: 0, createdAt: ago(60), finishedAt: ago(60) });
+  await insertRun({ workflow: "macro_brief", status: "done", costUsd: 0.5, createdAt: ago(50), finishedAt: ago(49) });
+  const m = Number((await adb.run("INSERT INTO members (name, role, pinHash) VALUES ('Stat Fan', 'Analyst', '')")).lastInsertRowid);
   require("../lib/schema/observability").ensure(db);
-  const first = db.prepare("SELECT id FROM agent_runs WHERE workflow = 'filing_flash' ORDER BY id LIMIT 1").get().id;
-  db.prepare("INSERT INTO agent_feedback (runId, memberId, verdict, reasons) VALUES (?, ?, 'useful', 'great_catch')").run(first, m);
-  db.prepare("INSERT INTO agent_feedback (runId, memberId, verdict, reasons) VALUES (?, ?, 'wrong', 'wrong_number')").run(f1, m);
+  const first = (await adb.one("SELECT id FROM agent_runs WHERE workflow = 'filing_flash' ORDER BY id LIMIT 1")).id;
+  await adb.run("INSERT INTO agent_feedback (runId, memberId, verdict, reasons) VALUES (?, ?, 'useful', 'great_catch')", [first, m]);
+  await adb.run("INSERT INTO agent_feedback (runId, memberId, verdict, reasons) VALUES (?, ?, 'wrong', 'wrong_number')", [f1, m]);
 
-  const s = metrics.agentStats("wfiling_flash", { days: 7, now });
+  const s = await metrics.agentStats("wfiling_flash", { days: 7, now });
   assert.equal(s.runs, 5); assert.equal(s.done, 2); assert.equal(s.failed, 3);
   assert.equal(s.successRate, 0.4);
   assert.equal(s.failureStreak, 3);
@@ -110,48 +110,49 @@ test("stats: success rate, latency, cost quantiles, feedback reasons and failure
   assert.equal(s.costPerUseful, 0.042);
   assert.equal(s.perDay.length, 8);
 
-  const ov = metrics.agentsOverview({ days: 7, now });
-  assert.deepEqual(ov.agents.filter((a) => a.runs).map((a) => a.key).sort(), [keyFor("filing_flash"), keyFor("macro_brief")].sort());
-  assert.equal(metrics.agentStats(keyFor("filing_flash"), { days: 7, now }).runs, 5, "agent key counts its workflow's runs");
-  assert.equal(metrics.agentStats("bad key!"), null);
+  const ov = await metrics.agentsOverview({ days: 7, now });
+  assert.deepEqual(ov.agents.filter((a) => a.runs).map((a) => a.key).sort(), [await keyFor("filing_flash"), await keyFor("macro_brief")].sort());
+  assert.equal((await metrics.agentStats(await keyFor("filing_flash"), { days: 7, now })).runs, 5, "agent key counts its workflow's runs");
+  assert.equal(await metrics.agentStats("bad key!"), null);
 });
 
-test("spend: groups by agent, member and tier, projects month end and flags 80%", () => {
+test("spend: groups by agent, member and tier, projects month end and flags 80%", async () => {
   const now = new Date(Date.UTC(2026, 10, 11, 12)); // Nov 11: 10.5 days in, 30 days in month
-  const m = Number(db.prepare("INSERT INTO members (name, role, pinHash) VALUES ('Spender', 'Analyst', '')").run().lastInsertRowid);
-  insertRun({ workflow: "ask_pif", memberId: m, costUsd: 4, model: runs.TIERS.mid(), createdAt: "2026-11-02 10:00:00", finishedAt: "2026-11-02 10:01:00" });
-  insertRun({ workflow: "filing_flash", costUsd: 3.5, model: runs.TIERS.cheap(), createdAt: "2026-11-10 10:00:00", finishedAt: "2026-11-10 10:01:00" });
-  insertRun({ workflow: "filing_flash", costUsd: 1, model: "gpt-unknown", createdAt: "2026-10-30 10:00:00", finishedAt: "2026-10-30 10:01:00" }); // last month
-  const s = metrics.fundSpend({ now });
+  const m = Number((await adb.run("INSERT INTO members (name, role, pinHash) VALUES ('Spender', 'Analyst', '')")).lastInsertRowid);
+  await insertRun({ workflow: "ask_pif", memberId: m, costUsd: 4, model: runs.TIERS.mid(), createdAt: "2026-11-02 10:00:00", finishedAt: "2026-11-02 10:01:00" });
+  await insertRun({ workflow: "filing_flash", costUsd: 3.5, model: runs.TIERS.cheap(), createdAt: "2026-11-10 10:00:00", finishedAt: "2026-11-10 10:01:00" });
+  await insertRun({ workflow: "filing_flash", costUsd: 1, model: "gpt-unknown", createdAt: "2026-10-30 10:00:00", finishedAt: "2026-10-30 10:01:00" }); // last month
+  const s = await metrics.fundSpend({ now });
   assert.equal(s.month, "2026-11");
   assert.equal(s.spentUsd, 7.5); assert.equal(s.pct, 0.75);
   assert.equal(s.level, "pace", "under 80% but on pace to go over");
   assert.ok(s.projectedUsd > 10);
-  assert.equal(s.byAgent[0].key, keyFor("ask_pif"));
+  assert.equal(s.byAgent[0].key, await keyFor("ask_pif"));
   assert.equal(s.byMember.find((x) => x.key === m).name, "Spender");
   assert.deepEqual(s.byTier.map((t) => t.key).sort(), ["cheap", "mid"]);
   assert.equal(s.byDay.length, 11); assert.equal(s.byDay.at(-1).cumulativeUsd, 7.5);
   assert.equal(s.top[0].costUsd, 4);
   setSettings({ aiMonthlyCapUsd: 9 });
-  assert.equal(metrics.fundSpend({ now }).level, "warn");
+  assert.equal((await metrics.fundSpend({ now })).level, "warn");
 });
 
-test("health: failure streak and fund budget alert once, to admins, with an inbox notification", () => {
+test("health: failure streak and fund budget alert once, to admins, with an inbox notification", async () => {
   const now = new Date();
   const ago = (min) => sql(new Date(now.getTime() - min * 60e3));
-  const admin = Number(db.prepare("INSERT INTO members (name, role, pinHash, isAdmin, passwordHash) VALUES ('Health Admin', 'Admin', '', 1, 'x')").run().lastInsertRowid);
-  for (let i = 0; i < 3; i++) insertRun({ workflow: "weekly_memo", status: "failed", costUsd: 0, createdAt: ago(30 - i), finishedAt: ago(30 - i) });
-  insertRun({ workflow: "ask_pif", status: "done", costUsd: 8.5, createdAt: ago(10), finishedAt: ago(10) });
-  const kinds = health.findProblems({ now }).map((p) => p.kind).sort();
+  const admin = Number((await adb.run("INSERT INTO members (name, role, pinHash, isAdmin, passwordHash) VALUES ('Health Admin', 'Admin', '', 1, 'x')")).lastInsertRowid);
+  for (let i = 0; i < 3; i++) await insertRun({ workflow: "weekly_memo", status: "failed", costUsd: 0, createdAt: ago(30 - i), finishedAt: ago(30 - i) });
+  await insertRun({ workflow: "ask_pif", status: "done", costUsd: 8.5, createdAt: ago(10), finishedAt: ago(10) });
+  const kinds = (await health.findProblems({ now })).map((p) => p.kind).sort();
   assert.deepEqual(kinds, ["failure_streak", "fund_budget"]);
-  const fresh = health.check({ now });
+  const fresh = await health.check({ now });
   assert.equal(fresh.length, 2);
-  assert.equal(health.check({ now }).length, 0, "deduped");
-  const notes = db.prepare("SELECT type, title, link FROM notifications WHERE memberId = ?").all(admin);
+  assert.equal((await health.check({ now })).length, 0, "deduped");
+  const notes = await adb.many("SELECT type, title, link FROM notifications WHERE memberId = ?", [admin]);
   assert.equal(notes.length, 2);
   assert.ok(notes.every((n) => n.type === "agentHealth"));
   assert.ok(notes.some((n) => n.link === "#/ai-spend"));
-  assert.ok(notes.some((n) => n.link === `#/agents/stats/${keyFor("weekly_memo")}`));
+  const memoKey = await keyFor("weekly_memo");
+  assert.ok(notes.some((n) => n.link === `#/agents/stats/${memoKey}`));
 });
 
 test("routes: trace visibility, stats, admin-only spend, feedback reasons", async () => {
@@ -160,8 +161,8 @@ test("routes: trace visibility, stats, admin-only spend, feedback reasons", asyn
   app.use("/api", require("../routes/agentMetrics"));
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
-  const mk = (name, extra = "") => Number(db.prepare(`INSERT INTO members (name, role, pinHash, email, passwordHash, canUseAi${extra ? ", isAdmin" : ""}) VALUES (?, 'Analyst', '', ?, 'x', 1${extra ? ", 1" : ""})`).run(name, `${name.replace(/\W/g, "")}@t.edu`).lastInsertRowid);
-  const a = mk("Route A"), b = mk("Route B"), admin = mk("Route Admin", "admin");
+  const mk = async (name, extra = "") => Number((await adb.run(`INSERT INTO members (name, role, pinHash, email, passwordHash, canUseAi${extra ? ", isAdmin" : ""}) VALUES (?, 'Analyst', '', ?, 'x', 1${extra ? ", 1" : ""})`, [name, `${name.replace(/\W/g, "")}@t.edu`])).lastInsertRowid);
+  const a = await mk("Route A"), b = await mk("Route B"), admin = await mk("Route Admin", "admin");
   const cookie = (id) => `pif_session=${createSession(id)}`;
   const call = async (p, id, opts = {}) => {
     const r = await fetch(base + p, { ...opts, headers: { cookie: cookie(id), "content-type": "application/json", "x-pif-app": "1" } });
@@ -169,7 +170,7 @@ test("routes: trace visibility, stats, admin-only spend, feedback reasons", asyn
   };
   try {
     const now = sql(new Date());
-    const mine = insertRun({ workflow: "ask_pif", memberId: a, createdAt: now, finishedAt: now, steps: [{ at: new Date().toISOString(), kind: "model", model: "gpt-6.1-sol", input: 10, output: 5 }] });
+    const mine = await insertRun({ workflow: "ask_pif", memberId: a, createdAt: now, finishedAt: now, steps: [{ at: new Date().toISOString(), kind: "model", model: "gpt-6.1-sol", input: 10, output: 5 }] });
     assert.equal((await call(`/api/agents/runs/${mine}/trace`, a)).status, 200);
     assert.equal((await call(`/api/agents/runs/${mine}/trace`, b)).status, 404, "another member's question is private");
     assert.equal((await call(`/api/agents/runs/${mine}/trace`, admin)).status, 200);
@@ -178,8 +179,8 @@ test("routes: trace visibility, stats, admin-only spend, feedback reasons", asyn
 
     assert.equal((await call("/api/admin/ai-spend", a)).status, 403);
     assert.equal((await call("/api/admin/ai-spend", admin)).status, 200);
-    assert.equal((await call("/api/agents/stats", b)).body.agents[0].key, keyFor("ask_pif"));
-    assert.equal((await call(`/api/agents/stats/${keyFor("ask_pif")}`, b)).body.recent.length, 0, "others don't see the private run list");
+    assert.equal((await call("/api/agents/stats", b)).body.agents[0].key, await keyFor("ask_pif"));
+    assert.equal((await call(`/api/agents/stats/${await keyFor("ask_pif")}`, b)).body.recent.length, 0, "others don't see the private run list");
 
     const rs = await call(`/api/agents/runs/${mine}/reasons`, a, { method: "POST", body: JSON.stringify({ reasons: ["wrong_number", "bogus"] }) });
     assert.deepEqual(rs.body, { verdict: "wrong", reasons: ["wrong_number"] });
@@ -200,7 +201,7 @@ test("evals: golden cases lint clean and pass offline with scripted replies", as
   assert.ok(results.length >= 3);
   for (const r of results) assert.equal(r.pass, true, `${r.agent}/${r.id}: ${r.notes.join("; ")}`);
   evals.save(db, results, "fake");
-  const ff = metrics.agentStats(keyFor("filing_flash"), { days: 2 });
+  const ff = await metrics.agentStats(await keyFor("filing_flash"), { days: 2 });
   assert.equal(ff.lastEval.cases, 2); assert.equal(ff.lastEval.passed, 2);
 });
 

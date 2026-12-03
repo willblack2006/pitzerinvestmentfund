@@ -11,6 +11,8 @@ process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pif-agent
 process.env.OPENAI_API_KEY = "test-key";
 
 const db = require("../db");
+const adb = require("../lib/db");
+const { sqlNow } = require("../lib/db/time");
 const verify = require("../lib/agents/verify");
 const tools = require("../lib/agents/tools");
 const runs = require("../lib/agents/runs");
@@ -20,7 +22,7 @@ const { fitParts } = require("../lib/agents/workflows/flash");
 const { setSettings } = require("../lib/settings");
 
 const realFetch = global.fetch;
-test.beforeEach(() => { db.exec("DELETE FROM agent_runs; DELETE FROM agent_events;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 0.5 }); });
+test.beforeEach(async () => { await adb.exec("DELETE FROM agent_runs; DELETE FROM agent_events;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 0.5 }); });
 test.afterEach(() => { global.fetch = realFetch; });
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -145,7 +147,7 @@ test("dispatch: a failed event is retried after a wait, up to 3 runs", async () 
   agents.register("flaky_test", async () => { attempts++; throw new Error("SEC said 429"); });
   const today = new Date().toISOString().slice(0, 10);
   const id = agents.recordEvent({ dedupeKey: "flaky:1", type: "X", asOf: today });
-  db.prepare("UPDATE agent_events SET status = 'routed', workflow = 'flaky_test', tier = 'inbox' WHERE id = ?").run(id);
+  await adb.run("UPDATE agent_events SET status = 'routed', workflow = 'flaky_test', tier = 'inbox' WHERE id = ?", [id]);
   await agents.dispatch();
   assert.equal(attempts, 1);
   await agents.dispatch();
@@ -153,72 +155,72 @@ test("dispatch: a failed event is retried after a wait, up to 3 runs", async () 
   const later = new Date(Date.now() + 25 * 60000);
   await agents.dispatch({ now: later });
   assert.equal(attempts, 2);
-  db.prepare("UPDATE agent_runs SET finishedAt = datetime('now', '-1 hour') WHERE eventId = ?").run(id);
+  await adb.run("UPDATE agent_runs SET finishedAt = ? WHERE eventId = ?", [sqlNow(Date.now() - 3600e3), id]);
   await agents.dispatch({ now: later });
   assert.equal(attempts, 3);
-  db.prepare("UPDATE agent_runs SET finishedAt = datetime('now', '-1 hour') WHERE eventId = ?").run(id);
+  await adb.run("UPDATE agent_runs SET finishedAt = ? WHERE eventId = ?", [sqlNow(Date.now() - 3600e3), id]);
   await agents.dispatch({ now: later });
   assert.equal(attempts, 3, "gives up after 3 runs");
-  assert.equal(db.prepare("SELECT status FROM agent_events WHERE id = ?").get(id).status, "failed");
+  assert.equal((await adb.one("SELECT status FROM agent_events WHERE id = ?", [id])).status, "failed");
 });
 
 // ---- alert volume: what goes out alone, what waits for the digest ----
 
-test("digest: only big filings, big-holding or negative earnings alert alone", () => {
+test("digest: only big filings, big-holding or negative earnings alert alone", async () => {
   const { alertFor } = require("../lib/agents/digest");
-  db.exec("DELETE FROM positions");
-  db.prepare("INSERT INTO positions (symbol, shares, marketValue) VALUES ('BIG', 1, 970), ('SMALL', 1, 30)").run();
-  assert.equal(alertFor({ tier: "push", workflow: "filing_flash", symbol: "SMALL" }), "important filing");
-  assert.match(alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "BIG", tone: "positive" }), /97% holding/);
-  assert.equal(alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "SMALL", tone: "positive" }), null);
-  assert.equal(alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "SMALL", tone: "negative" }), "negative earnings");
-  assert.equal(alertFor({ tier: "inbox", workflow: "filing_flash", symbol: "BIG", tone: "negative" }), null, "a 10-Q or officer change waits for the digest");
+  await adb.exec("DELETE FROM positions");
+  await adb.run("INSERT INTO positions (symbol, shares, marketValue) VALUES ('BIG', 1, 970), ('SMALL', 1, 30)");
+  assert.equal(await alertFor({ tier: "push", workflow: "filing_flash", symbol: "SMALL" }), "important filing");
+  assert.match(await alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "BIG", tone: "positive" }), /97% holding/);
+  assert.equal(await alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "SMALL", tone: "positive" }), null);
+  assert.equal(await alertFor({ tier: "inbox", workflow: "earnings_flash", symbol: "SMALL", tone: "negative" }), "negative earnings");
+  assert.equal(await alertFor({ tier: "inbox", workflow: "filing_flash", symbol: "BIG", tone: "negative" }), null, "a 10-Q or officer change waits for the digest");
 });
 
-test("digest: one notification per weekday evening listing what wasn't sent alone", () => {
+test("digest: one notification per weekday evening listing what wasn't sent alone", async () => {
   const digest = require("../lib/agents/digest");
-  db.exec("DELETE FROM notifications; DELETE FROM members;");
-  const ai = Number(db.prepare("INSERT INTO members (name, role, pinHash, email, passwordHash, canUseAi) VALUES ('AI', 'Analyst', '', 'ai@t.edu', 'x', 1)").run().lastInsertRowid);
-  db.prepare("INSERT INTO members (name, role, pinHash, email, passwordHash) VALUES ('Plain', 'Analyst', '', 'p@t.edu', 'x')").run();
-  const add = (workflow, symbol, output) => db.prepare("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES (?, ?, 'done', ?)").run(workflow, symbol, JSON.stringify(output));
-  add("filing_flash", "MU", { form: "10-Q", headline: "Margins widen" });
-  add("earnings_flash", "BIG", { headline: "Beat", alerted: "earnings on a 90% holding" });
-  add("earnings_preview", "TJX", { reportDate: "2026-11-20" });
-  add("thesis_check", "MU", { status: "intact" });
-  add("macro_brief", null, { title: "Rates fall again" });
-  add("ask_pif", null, { answer: "private question" });
+  await adb.exec("DELETE FROM notifications; DELETE FROM members;");
+  const ai = Number((await adb.run("INSERT INTO members (name, role, pinHash, email, passwordHash, canUseAi) VALUES ('AI', 'Analyst', '', 'ai@t.edu', 'x', 1)")).lastInsertRowid);
+  await adb.run("INSERT INTO members (name, role, pinHash, email, passwordHash) VALUES ('Plain', 'Analyst', '', 'p@t.edu', 'x')");
+  const add = async (workflow, symbol, output) => await adb.run("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES (?, ?, 'done', ?)", [workflow, symbol, JSON.stringify(output)]);
+  await add("filing_flash", "MU", { form: "10-Q", headline: "Margins widen" });
+  await add("earnings_flash", "BIG", { headline: "Beat", alerted: "earnings on a 90% holding" });
+  await add("earnings_preview", "TJX", { reportDate: "2026-11-20" });
+  await add("thesis_check", "MU", { status: "intact" });
+  await add("macro_brief", null, { title: "Rates fall again" });
+  await add("ask_pif", null, { answer: "private question" });
   const wed = (h) => new Date(Date.UTC(2026, 10, 18, h, 30));
-  assert.equal(digest.maybeSend({ now: wed(15) }), null, "not before the evening");
-  assert.equal(digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 21, 23)) }), null, "not on Saturday");
-  assert.deepEqual(digest.maybeSend({ now: wed(22) }), { sent: 1, items: 3 });
-  assert.equal(digest.maybeSend({ now: wed(23) }), null, "once a day");
-  const n = db.prepare("SELECT * FROM notifications").all();
+  assert.equal(await digest.maybeSend({ now: wed(15) }), null, "not before the evening");
+  assert.equal(await digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 21, 23)) }), null, "not on Saturday");
+  assert.deepEqual(await digest.maybeSend({ now: wed(22) }), { sent: 1, items: 3 });
+  assert.equal(await digest.maybeSend({ now: wed(23) }), null, "once a day");
+  const n = await adb.many("SELECT * FROM notifications");
   assert.equal(n.length, 1); assert.equal(n[0].memberId, ai); assert.equal(n[0].type, "agentDigest");
   assert.equal(n[0].title, "Research digest: 3 new items");
   assert.match(n[0].body, /MU 10-Q: Margins widen/); assert.match(n[0].body, /TJX reports 2026-11-20/); assert.match(n[0].body, /Rates fall again/);
   assert.doesNotMatch(n[0].body, /Beat|intact|private/, "alerted items, intact thesis checks and Ask PIF stay out");
 });
 
-test("notify: replaceToday folds a burst into one unread notification; muting 13F sticks", () => {
+test("notify: replaceToday folds a burst into one unread notification; muting 13F sticks", async () => {
   const { notify } = require("../lib/notify");
   const prefs = require("../lib/prefs");
-  db.exec("DELETE FROM notifications; DELETE FROM members;");
-  const m = Number(db.prepare("INSERT INTO members (name, role, pinHash, email, passwordHash) VALUES ('M', 'Analyst', '', 'm@t.edu', 'x')").run().lastInsertRowid);
+  await adb.exec("DELETE FROM notifications; DELETE FROM members;");
+  const m = Number((await adb.run("INSERT INTO members (name, role, pinHash, email, passwordHash) VALUES ('M', 'Analyst', '', 'm@t.edu', 'x')")).lastInsertRowid);
   notify([m], { type: "thirteenF", title: "13F filed: A" }, { replaceToday: true });
   notify([m], { type: "thirteenF", title: "13F filings today from 2 managers" }, { replaceToday: true });
-  assert.deepEqual(db.prepare("SELECT title FROM notifications").all().map((r) => r.title), ["13F filings today from 2 managers"]);
+  assert.deepEqual((await adb.many("SELECT title FROM notifications")).map((r) => r.title), ["13F filings today from 2 managers"]);
   prefs.setPrefs(m, { notifyOff: ["thirteenF", "agentDigest"] });
   assert.deepEqual(prefs.getPrefs(m).notifyOff, ["thirteenF", "agentDigest"]);
   notify([m], { type: "thirteenF", title: "another" }, { replaceToday: true });
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM notifications").get().n, 1, "muted type isn't delivered");
+  assert.equal((await adb.one("SELECT COUNT(*) n FROM notifications")).n, 1, "muted type isn't delivered");
 });
 
-test("digest: weekly reports alone don't send one; they ride along with the next", () => {
+test("digest: weekly reports alone don't send one; they ride along with the next", async () => {
   const digest = require("../lib/agents/digest");
-  db.exec("DELETE FROM notifications; DELETE FROM members; DELETE FROM agent_events;");
-  db.prepare("INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin) VALUES ('A', 'Admin', '', 'a@t.edu', 'x', 1)").run();
-  db.prepare("INSERT INTO agent_runs (workflow, status, output) VALUES ('macro_brief', 'done', ?)").run(JSON.stringify({ title: "Rates fall" }));
-  assert.deepEqual(digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 16, 22, 30)) }), { sent: 0 });
-  db.prepare("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES ('filing_flash', 'MU', 'done', ?)").run(JSON.stringify({ form: "8-K", headline: "CFO leaves" }));
-  assert.deepEqual(digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 17, 22, 30)) }), { sent: 1, items: 2 });
+  await adb.exec("DELETE FROM notifications; DELETE FROM members; DELETE FROM agent_events;");
+  await adb.run("INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin) VALUES ('A', 'Admin', '', 'a@t.edu', 'x', 1)");
+  await adb.run("INSERT INTO agent_runs (workflow, status, output) VALUES ('macro_brief', 'done', ?)", [JSON.stringify({ title: "Rates fall" })]);
+  assert.deepEqual(await digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 16, 22, 30)) }), { sent: 0 });
+  await adb.run("INSERT INTO agent_runs (workflow, symbol, status, output) VALUES ('filing_flash', 'MU', 'done', ?)", [JSON.stringify({ form: "8-K", headline: "CFO leaves" })]);
+  assert.deepEqual(await digest.maybeSend({ now: new Date(Date.UTC(2026, 10, 17, 22, 30)) }), { sent: 1, items: 2 });
 });

@@ -12,19 +12,19 @@ teams.install();
 const router = express.Router();
 const TICKER = /^[A-Z0-9.\-]{1,12}$/;
 
-router.get("/agents/teams", requireAi, (req, res) => {
-  res.json({ teams: teams.describe(), usage: teams.usage(req.member.id), runs: teams.listRuns({ limit: 25 }), aiConfigured: openai.configured() });
+router.get("/agents/teams", requireAi, async (req, res) => {
+  res.json({ teams: teams.describe(), usage: await teams.usage(req.member.id), runs: await teams.listRuns({ limit: 25 }), aiConfigured: openai.configured() });
 });
 
-router.get("/agents/teams/runs", requireAi, (req, res) => {
+router.get("/agents/teams/runs", requireAi, async (req, res) => {
   const team = teams.TEAMS[req.query.team] ? req.query.team : null;
   const symbol = TICKER.test(String(req.query.symbol || "").toUpperCase()) ? String(req.query.symbol).toUpperCase() : null;
   const pitchId = Number(req.query.pitchId) || null;
-  res.json({ runs: teams.listRuns({ team, symbol, pitchId, limit: Number(req.query.limit) || 30 }) });
+  res.json({ runs: await teams.listRuns({ team, symbol, pitchId, limit: Number(req.query.limit) || 30 }) });
 });
 
-router.get("/agents/teams/runs/:id", requireAi, (req, res) => {
-  const tree = teams.getTree(Number(req.params.id));
+router.get("/agents/teams/runs/:id", requireAi, async (req, res) => {
+  const tree = await teams.getTree(Number(req.params.id));
   if (!tree) return res.status(404).json({ error: "No such team run." });
   res.json(tree);
 });
@@ -54,8 +54,8 @@ router.post("/agents/teams/:team/runs", requireAi, async (req, res) => {
 });
 
 // The pitch page's committee panel: the newest committee run on this pitch (running first).
-router.get("/pitches/:id/committee", requireAi, (req, res) => {
-  res.json({ run: teams.latestForPitch(Number(req.params.id)), usage: teams.usage(req.member.id), aiConfigured: openai.configured() });
+router.get("/pitches/:id/committee", requireAi, async (req, res) => {
+  res.json({ run: await teams.latestForPitch(Number(req.params.id)), usage: await teams.usage(req.member.id), aiConfigured: openai.configured() });
 });
 
 module.exports = router;
