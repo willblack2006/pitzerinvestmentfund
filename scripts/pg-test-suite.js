@@ -21,8 +21,10 @@ const TEMPLATE = "pif_suite_template";
   pool.on("error", () => {});
   console.log("migrated", await migrate(pool));
   await pool.end();
-  const files = process.argv.slice(2);
-  const r = spawnSync(process.execPath, ["--test", ...(files.length ? files : ["test/*.test.js"])], {
+  // These test the SQLite facade and the SQLite/Postgres schema parity themselves; they run in the normal suite.
+  const SQLITE_ONLY = new Set(["db.test.js", "dbSchemaParity.test.js", "dbDialect.test.js", "schwabMigration.test.js", "codemodDb.test.js"]);
+  const files = process.argv.length > 2 ? process.argv.slice(2) : require("fs").readdirSync(path.join(__dirname, "../test")).filter((f) => f.endsWith(".test.js") && !SQLITE_ONLY.has(f)).map((f) => `test/${f}`);
+  const r = spawnSync(process.execPath, ["--test", ...files], {
     stdio: "inherit",
     env: { ...process.env, PG_SUITE_TEMPLATE: TEMPLATE, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --import ${path.join(__dirname, "../test/helpers/pgPreload.mjs")}` },
   });
