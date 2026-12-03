@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const { histories } = require("../lib/prices");
 const benchmarks = require("../lib/benchmarks");
 const { getSettings } = require("../lib/settings");
@@ -11,11 +11,11 @@ const router = express.Router();
 // Decided calls with a confidence level, a base-case target, and a horizon — everything the
 // journal needs to grade. Pending ones (horizon not reached) are reported separately.
 router.get("/track-record", async (req, res) => {
-  const pitches = db.prepare(`
+  const pitches = await adb.many(`
     SELECT * FROM pitches WHERE confidencePct IS NOT NULL AND horizonMonths IS NOT NULL AND basePrice IS NOT NULL
       AND status IN ('approved', 'rejected', 'executed')
     ORDER BY createdAt
-  `).all();
+  `);
   if (!pitches.length) return res.json({ rows: [], pending: [], brier: null, hitRate: null, buckets: [], byAnalyst: {}, bySector: {}, byDirection: {}, murphy: null, payoff: null, committee: null, learning: null, hitRateCi: null });
 
   const symbols = [...new Set(pitches.map((p) => p.symbol))];

@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const usaspending = require("../lib/sources/usaspending");
 const { isGovRelevant, recipientSearchText, summarizeAwards } = require("../lib/govContracts");
@@ -33,7 +33,7 @@ router.get("/research/:symbol/gov-contracts", async (req, res) => {
 
 // Holdings in defense, health and IT, ranked by recent award dollars.
 router.get("/gov-contracts", async (req, res) => {
-  const symbols = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
+  const symbols = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const results = await Promise.allSettled(symbols.map((s) => govContractsFor(s)));
   const rows = results
     .filter((r) => r.status === "fulfilled" && r.value.available && (r.value.relevant || r.value.count))

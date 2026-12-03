@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const finnhub = require("../lib/sources/finnhub");
 const { volumeZScore, latestGapPct, newsAttentionRatio, scoreCrowding } = require("../lib/crowding");
@@ -35,8 +35,8 @@ router.get("/crowding/:symbol", async (req, res) => {
 
 router.get("/crowding", async (req, res) => {
   const scope = ["holdings", "watchlist", "all"].includes(req.query.scope) ? req.query.scope : "all";
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   // An explicit ?symbols= list (e.g. the Discovery page's peer-suggested candidates, which
   // aren't on the watchlist yet) overrides the holdings/watchlist scope.
   const explicit = String(req.query.symbols || "").toUpperCase().split(",").map((s) => s.trim()).filter((s) => /^[A-Z0-9.\-]{1,10}$/.test(s)).slice(0, 40);

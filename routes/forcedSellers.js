@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
 const { isTaxLossCandidate, looksLikeSpinoff } = require("../lib/forcedSellers");
@@ -7,8 +7,8 @@ const { isTaxLossCandidate, looksLikeSpinoff } = require("../lib/forcedSellers")
 const router = express.Router();
 
 router.get("/forced-sellers", async (req, res) => {
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];
   const now = new Date();
   const jan1 = `${now.getUTCFullYear()}-01-01`;

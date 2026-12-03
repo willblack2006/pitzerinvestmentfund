@@ -1,13 +1,13 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const finnhub = require("../lib/sources/finnhub");
 
 const router = express.Router();
 
 router.get("/screener", async (req, res) => {
-  const holdings = db.prepare("SELECT symbol FROM positions ORDER BY symbol ASC").all().map((r) => r.symbol);
-  const watchlisted = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const holdings = (await adb.many("SELECT symbol FROM positions ORDER BY symbol ASC")).map((r) => r.symbol);
+  const watchlisted = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const owned = new Set(holdings);
   const watched = new Set(watchlisted);
 

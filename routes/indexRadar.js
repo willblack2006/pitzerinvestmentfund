@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const yahoo = require("../lib/sources/yahoo");
 const sec = require("../lib/sources/sec");
 const { russellReconstitutionDate, sp500EligibilityCheck } = require("../lib/indexRadar");
@@ -23,8 +23,8 @@ async function screenFor(symbol) {
 router.get("/index-radar", async (req, res) => {
   // S&P addition candidates come from the watchlist and non-S&P-sized holdings; screening
   // actual S&P 500 members is pointless, so this covers everything the fund tracks.
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];
   const results = await Promise.allSettled(symbols.map(screenFor));
   const rows = results.map((r, i) => (r.status === "fulfilled" ? r.value : { symbol: symbols[i], error: r.reason?.message || String(r.reason) }));

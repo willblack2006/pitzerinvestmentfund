@@ -1,5 +1,5 @@
 const express = require("express");
-const db = require("../db");
+const adb = require("../lib/db");
 const { histories } = require("../lib/prices");
 const benchmarks = require("../lib/benchmarks");
 const { benchmarkFor } = require("../lib/prefs");
@@ -28,8 +28,8 @@ router.get("/backtest", async (req, res) => {
 
   let bench;
   try { bench = benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
-  const owned = db.prepare("SELECT symbol FROM positions").all().map((r) => r.symbol);
-  const watched = db.prepare("SELECT symbol FROM watchlist").all().map((r) => r.symbol);
+  const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
+  const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];
   if (symbols.length < 6) return res.json({ error: "Need at least 6 holdings + watchlist names to form meaningful terciles.", universeSize: symbols.length });
 
