@@ -13,15 +13,15 @@
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "INSERT INTO ask_messages (threadId, memberId, question, agentSlug, runId) VALUES (?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO ask_messages (threadId, memberId, question, agentSlug, runId) VALUES (?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "INSERT INTO ask_messages (threadId, memberId, question, agentSlug, runId, createdAt) SELECT ?, memberId, question, agentSlug, runId, createdAt FROM ask_messages WHERE threadId = ? ORDER BY id"
+  "sql": "INSERT INTO ask_messages (threadId, memberId, question, agentSlug, runId, createdAt) SELECT CAST(? AS INTEGER), memberId, question, agentSlug, runId, createdAt FROM ask_messages WHERE threadId = ? ORDER BY id"
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "INSERT INTO ask_threads (memberId, title, agentSlug, forkedFrom) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO ask_threads (memberId, title, agentSlug, forkedFrom) VALUES (?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/agents/askThreads.js",
@@ -81,7 +81,7 @@
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "UPDATE ask_threads SET archivedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE ask_threads SET archivedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/askThreads.js",
@@ -93,15 +93,15 @@
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "UPDATE ask_threads SET updatedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE ask_threads SET updatedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/askThreads.js",
-  "sql": "UPDATE ask_threads SET visibility = ?, sharedAt = CASE WHEN ? THEN COALESCE(sharedAt, datetime('now')) ELSE sharedAt END, updatedAt = updatedAt WHERE id = ?"
+  "sql": "UPDATE ask_threads SET visibility = 'team', sharedAt = COALESCE(sharedAt, ?), updatedAt = updatedAt WHERE id = ?"
  },
  {
   "file": "lib/agents/budget.js",
-  "sql": "INSERT INTO agent_runs (workflow, status, provider, model, inputTokens, outputTokens, costUsd, finishedAt)\n    VALUES (?, 'done', 'openai', ?, ?, ?, ?, datetime('now'))"
+  "sql": "INSERT INTO agent_runs (workflow, status, provider, model, inputTokens, outputTokens, costUsd, finishedAt)\n    VALUES (?, 'done', 'openai', ?, ?, ?, ?, ?)"
  },
  {
   "file": "lib/agents/budget.js",
@@ -221,7 +221,7 @@
  },
  {
   "file": "lib/agents/handoffs.js",
-  "sql": "INSERT INTO agent_messages (fromAgentId, fromRunId, toAgentId, topic, kind, symbol, payload, status) VALUES (?, ?, ?, 'question', 'request', ?, ?, 'claimed')"
+  "sql": "INSERT INTO agent_messages (fromAgentId, fromRunId, toAgentId, topic, kind, symbol, payload, status) VALUES (?, ?, ?, 'question', 'request', ?, ?, 'claimed') RETURNING id"
  },
  {
   "file": "lib/agents/handoffs.js",
@@ -253,7 +253,7 @@
  },
  {
   "file": "lib/agents/handoffs.js",
-  "sql": "SELECT COUNT(*) AS c FROM agent_runs WHERE workflow = 'blackboard_answer' AND createdAt >= date('now')"
+  "sql": "SELECT COUNT(*) AS c FROM agent_runs WHERE workflow = 'blackboard_answer' AND createdAt >= ?"
  },
  {
   "file": "lib/agents/handoffs.js",
@@ -277,7 +277,7 @@
  },
  {
   "file": "lib/agents/handoffs.js",
-  "sql": "UPDATE agent_messages SET answer = ?, answeredAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_messages SET answer = ?, answeredAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/handoffs.js",
@@ -297,7 +297,7 @@
  },
  {
   "file": "lib/agents/health.js",
-  "sql": "INSERT OR IGNORE INTO agent_health_alerts (key, kind, subject, detail) VALUES (?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_health_alerts (key, kind, subject, detail) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING"
  },
  {
   "file": "lib/agents/health.js",
@@ -313,7 +313,7 @@
  },
  {
   "file": "lib/agents/index.js",
-  "sql": "INSERT OR IGNORE INTO agent_events (dedupeKey, symbol, type, items, title, sourceUrl, asOf, payload)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_events (dedupeKey, symbol, type, items, title, sourceUrl, asOf, payload)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dedupeKey) DO NOTHING RETURNING id"
  },
  {
   "file": "lib/agents/index.js",
@@ -345,7 +345,7 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "INSERT INTO agent_memory (scope, scopeKey, kind, text, sourceRunId, sourceUrl, asOf, confidence, status, supersedesId, createdByAgent, createdByMember, expiresAt)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_memory (scope, scopeKey, kind, text, sourceRunId, sourceUrl, asOf, confidence, status, supersedesId, createdByAgent, createdByMember, expiresAt)\n    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/agents/memory.js",
@@ -353,55 +353,55 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE scope = 'symbol' AND scopeKey = ? AND kind IN ('fact', 'decision') AND status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND id != ?"
+  "sql": "SELECT * FROM agent_memory WHERE scope = 'symbol' AND scopeKey = ? AND kind IN ('fact', 'decision') AND status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND id != ?"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE scope = 'symbol' AND scopeKey = ? AND status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) ORDER BY pinned DESC, COALESCE(asOf, createdAt) DESC, id DESC LIMIT 200"
+  "sql": "SELECT * FROM agent_memory WHERE scope = 'symbol' AND scopeKey = ? AND status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) ORDER BY pinned DESC, COALESCE(asOf, createdAt) DESC, id DESC LIMIT 200"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND ((scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND ((scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND ((scope = 'symbol' AND scopeKey IN (?))) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND ((scope = 'symbol' AND scopeKey IN (?))) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?) OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?) OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?)) AND kind IN (?) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?)) AND kind IN (?) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'agent' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?)) OR (scope = 'member' AND scopeKey = ?)) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) AND kind IN (?) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) AND kind IN (?) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) AND kind IN (?,?,?,?,?) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) AND kind IN (?,?,?,?,?) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund' OR (scope = 'symbol' AND scopeKey IN (?))) ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > datetime('now')) AND (scope = 'fund') ORDER BY id DESC LIMIT 1500"
+  "sql": "SELECT * FROM agent_memory WHERE status = 'active' AND (expiresAt IS NULL OR expiresAt > ?) AND (scope = 'fund') ORDER BY id DESC LIMIT 1500"
  },
  {
   "file": "lib/agents/memory.js",
@@ -437,7 +437,7 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "SELECT id, kind, text, status FROM agent_memory WHERE scope = ? AND COALESCE(scopeKey, '') = ? AND status IN ('active', 'proposed') ORDER BY id DESC LIMIT 400"
+  "sql": "SELECT id, kind, text, status, confidence FROM agent_memory WHERE scope = ? AND COALESCE(scopeKey, '') = ? AND status IN ('active', 'proposed') ORDER BY id DESC LIMIT 400"
  },
  {
   "file": "lib/agents/memory.js",
@@ -461,7 +461,7 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "UPDATE agent_memory SET asOf = COALESCE(?, asOf), sourceUrl = COALESCE(?, sourceUrl), confidence = MAX(COALESCE(confidence, 0), COALESCE(?, 0)) WHERE id = ?"
+  "sql": "UPDATE agent_memory SET asOf = COALESCE(?, asOf), sourceUrl = COALESCE(?, sourceUrl), confidence = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/memory.js",
@@ -469,11 +469,11 @@
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "UPDATE agent_memory SET retractedBy = ?, retractedAt = datetime('now'), retractReason = ? WHERE id = ?"
+  "sql": "UPDATE agent_memory SET retractedBy = ?, retractedAt = ?, retractReason = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/memory.js",
-  "sql": "UPDATE agent_memory SET seenCount = COALESCE(seenCount, 1) + 1, lastSeenAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_memory SET seenCount = COALESCE(seenCount, 1) + 1, lastSeenAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/memory.js",
@@ -589,7 +589,7 @@
  },
  {
   "file": "lib/agents/proposals.js",
-  "sql": "INSERT INTO agent_proposals (runId, kind, symbol, title, payload) VALUES (?, ?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_proposals (runId, kind, symbol, title, payload) VALUES (?, ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/agents/proposals.js",
@@ -601,11 +601,11 @@
  },
  {
   "file": "lib/agents/proposals.js",
-  "sql": "UPDATE agent_proposals SET status = ?, decidedBy = ?, decidedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_proposals SET status = ?, decidedBy = ?, decidedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "INSERT INTO agent_runs (workflow, eventId, memberId, symbol, provider, agentId, parentRunId, trigger, triggeredBy)\n    VALUES (?, ?, ?, ?, 'openai', ?, ?, ?, ?)"
+  "sql": "INSERT INTO agent_runs (workflow, eventId, memberId, symbol, provider, agentId, parentRunId, trigger, triggeredBy)\n    VALUES (?, ?, ?, ?, 'openai', ?, ?, ?, ?) RETURNING id"
  },
  {
   "file": "lib/agents/runs.js",
@@ -625,19 +625,19 @@
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "UPDATE agent_runs SET status = 'done', output = ?, finishedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_runs SET status = 'done', output = ?, finishedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "UPDATE agent_runs SET status = 'failed', error = 'Interrupted by a server restart.', finishedAt = datetime('now') WHERE status = 'running'"
+  "sql": "UPDATE agent_runs SET status = 'failed', error = 'Interrupted by a server restart.', finishedAt = ? WHERE status = 'running'"
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "UPDATE agent_runs SET status = 'refused', error = ?, finishedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_runs SET status = 'refused', error = ?, finishedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "UPDATE agent_runs SET status = ?, error = ?, finishedAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agent_runs SET status = ?, error = ?, finishedAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/runs.js",
@@ -649,7 +649,7 @@
  },
  {
   "file": "lib/agents/runs.js",
-  "sql": "UPDATE agents SET lastRunAt = datetime('now') WHERE id = ?"
+  "sql": "UPDATE agents SET lastRunAt = ? WHERE id = ?"
  },
  {
   "file": "lib/agents/teams.js",
@@ -773,10 +773,6 @@
  },
  {
   "file": "lib/agents/workflows/scheduled.js",
-  "sql": "SELECT symbol FROM positions ORDER BY marketValue DESC"
- },
- {
-  "file": "lib/agents/workflows/scheduled.js",
   "sql": "SELECT thesis, thesisStatus FROM research_notes WHERE symbol = ?"
  },
  {
@@ -790,10 +786,6 @@
  {
   "file": "lib/agents/workflows/teamCommon.js",
   "sql": "SELECT * FROM pitches WHERE id = ?"
- },
- {
-  "file": "lib/agents/workflows/teamCommon.js",
-  "sql": "SELECT id FROM agents WHERE workflow = ? AND kind = 'builtin'"
  },
  {
   "file": "lib/altEvents/index.js",
@@ -2013,10 +2005,6 @@
  },
  {
   "file": "routes/agents.js",
-  "sql": "SELECT * FROM agent_runs WHERE id = ?"
- },
- {
-  "file": "routes/agents.js",
   "sql": "SELECT * FROM agent_runs WHERE memberId IS NULL OR memberId = ? ORDER BY id DESC LIMIT 50"
  },
  {
@@ -2929,10 +2917,6 @@
  },
  {
   "file": "test/agentObservability.test.js",
-  "sql": "SELECT id FROM agents WHERE workflow = ? AND kind = 'builtin'"
- },
- {
-  "file": "test/agentObservability.test.js",
   "sql": "SELECT type, title, link FROM notifications WHERE memberId = ?"
  },
  {
@@ -3281,10 +3265,6 @@
  },
  {
   "file": "test/agents.test.js",
-  "sql": "SELECT output FROM agent_runs WHERE id = ?"
- },
- {
-  "file": "test/agents.test.js",
   "sql": "SELECT output FROM agent_runs WHERE workflow = 'red_team'"
  },
  {
@@ -3566,10 +3546,6 @@
  {
   "file": "test/memory.test.js",
   "sql": "SELECT * FROM agent_events WHERE dedupeKey = ?"
- },
- {
-  "file": "test/memory.test.js",
-  "sql": "SELECT * FROM agent_memory WHERE id = ?"
  },
  {
   "file": "test/memory.test.js",

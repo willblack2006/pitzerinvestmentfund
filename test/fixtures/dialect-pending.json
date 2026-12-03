@@ -1,13 +1,5 @@
 [
  "?",
- "lib/agents/askThreads.js",
- "lib/agents/budget.js",
- "lib/agents/handoffs.js",
- "lib/agents/health.js",
- "lib/agents/index.js",
- "lib/agents/memory.js",
- "lib/agents/proposals.js",
- "lib/agents/runs.js",
  "lib/altEvents/index.js",
  "lib/cache.js",
  "lib/feed/agents.js",
