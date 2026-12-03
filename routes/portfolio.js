@@ -60,7 +60,7 @@ router.post("/transactions", requireTrader, async (req, res) => {
   if (type === "dividend" && (!t.symbol || !(t.amount > 0))) return res.status(400).json({ error: "Dividends need a ticker and an amount." });
   if (["deposit", "withdrawal", "fee"].includes(type) && !(t.amount > 0)) return res.status(400).json({ error: "Enter a positive amount." });
   try {
-    const saved = portfolio.recordTransaction(t);
+    const saved = await portfolio.recordTransaction(t);
     fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
     portfolio.snapshot().catch(() => {}); // keep today's valuation current
     res.status(201).json(saved);
@@ -71,7 +71,7 @@ router.post("/transactions", requireTrader, async (req, res) => {
 
 router.delete("/transactions/:id", requireTrader, async (req, res) => {
   try {
-    const t = portfolio.deleteTransaction(Number(req.params.id));
+    const t = await portfolio.deleteTransaction(Number(req.params.id));
     if (!t) return res.status(404).json({ error: "Transaction not found." });
     fundChanged(req, "transaction.delete", { id: t.id, type: t.type, symbol: t.symbol, shares: t.shares, amount: t.amount });
     res.status(204).end();
@@ -269,8 +269,8 @@ router.get("/meeting-brief", async (req, res) => {
 
 // Compact per-symbol signal badges for the Holdings table (reuses the background-computed
 // signals cache, so this is cheap even for 30+ positions).
-router.get("/signals", (req, res) => {
-  const stored = storedSignals();
+router.get("/signals", async (req, res) => {
+  const stored = await storedSignals();
   const bySymbol = {};
   for (const s of stored) {
     bySymbol[s.symbol] = {
@@ -331,7 +331,7 @@ router.get("/alerts", async (req, res) => {
   // Heavy per-holding signals (insider, short pressure, red flags, revisions, 10-K rewrites,
   // crowding, activist filings) are computed in the background by lib/signals.js; read the
   // stored results so this endpoint stays fast and never blocks other requests.
-  const stored = storedSignals();
+  const stored = await storedSignals();
   for (const s of stored) alerts.push(...s.alerts);
   const signalsAsOf = stored.length ? `${stored.map((s) => s.computedAt).sort()[0]}Z` : null;
 
