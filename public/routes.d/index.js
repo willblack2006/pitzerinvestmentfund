@@ -20,4 +20,5 @@ export const ROUTE_FILES = [
   "dataHealth.js", // public-data rebuild 1.1
   "nameMatches.js", // public-data rebuild 1.3
   "screen.js", // Phase 2 screener
+  "market.js", // Phase 2 market overview
 ];
