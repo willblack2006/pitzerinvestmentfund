@@ -32,6 +32,11 @@ router.get("/data/market-scan", requireSignedIn, async (req, res) => {
   res.json(await require("../lib/data/marketScan").scan());
 });
 
+// The daily fund briefing (code only, stored data): moves, new events on held names, what is waiting.
+router.get("/fund/briefing", requireSignedIn, async (req, res) => {
+  res.json(await require("../lib/fundBriefing").build());
+});
+
 // One symbol from the universe (what the screener last saw), for the ticker page.
 router.get("/data/ticker/:symbol", requireSignedIn, async (req, res) => {
   const sym = String(req.params.symbol || "").toUpperCase();
