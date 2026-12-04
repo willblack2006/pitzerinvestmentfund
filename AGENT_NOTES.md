@@ -405,3 +405,8 @@ Format:
 - `lib/llm/`: `providers.js` (openai wraps `respond`; anthropic uses the Messages API with a forced tool call for JSON), `routes.js` (`resolve(feature, tier)`, `evalRoute({feature, provider, model, cases, run, score})`, `demote`), `index.js` (`complete`). Table `llm_routes` (migration 0010). `GET /api/admin/llm-routes`, `POST .../:feature/demote`.
 - A non-default model becomes a feature's route only if every eval case ran, pass rate >= 90%, and the model has a known price (`LLM_PRICES_JSON`, since spend caps must count it). I did not know Anthropic's prices, so none are built in: set `ANTHROPIC_API_KEY` and `LLM_PRICES_JSON` to use it.
 - NOT wired yet: `lib/agents/runs.js` still calls OpenAI directly (tool loops use the Responses API). New call sites should use `llm.complete`; moving `ctx.ai` over is the next step, and needs cost accounting into `agent_runs`.
+
+## 2026-12-04 — Phase 5a: run guard rails and traces (lane A)
+- Plan for the rest of the build: `docs/build/phase5-plan.md` (5a to 5e, then go-live).
+- `lib/agents/runs.js`: per-run spend cap (setting `aiRunCapUsd`, default $1, 0 = off) checked before every model call (`RunCapError`, code `run_cap`); answers that parse but break the schema get one repair (`lib/agents/schemaCheck.js`, a small JSON Schema subset validator), unparseable text still throws "malformed" so Ask PIF keeps escalating tiers; runs record `agentVersion`, `promptHash`, `schemaHash` (migration 0011, `lib/schema/runTraces.js`).
+- Not yet shown in the run trace UI (5d).
