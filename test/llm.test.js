@@ -49,3 +49,25 @@ test("anthropic provider: structured output via forced tool call, cost from the 
   assert.strictEqual(sent.tool_choice.type, "tool");
   assert.ok(Math.abs(out.costUsd - (1000 * 1 + 200 * 5) / 1e6) < 1e-12);
 });
+
+test("agent runs use the feature's promoted OpenAI route, an eval override wins, other providers are ignored", async () => {
+  const { RunContext } = require("../lib/agents/runs");
+  process.env.OPENAI_API_KEY ||= "test-key";
+  const ctx = new RunContext(1, { workflow: "route_probe" });
+  assert.strictEqual(await ctx.modelFor("cheap"), "gpt-6-luna");
+  await llm.routes.record({ feature: "route_probe", tier: "cheap", provider: "openai", model: "gpt-6.1-terra", status: "promoted", passRate: 1, cases: 5 });
+  assert.strictEqual(await ctx.modelFor("cheap"), "gpt-6.1-terra");
+  ctx.modelOverride = "gpt-6-astra";
+  assert.strictEqual(await ctx.modelFor("cheap"), "gpt-6-astra");
+  ctx.modelOverride = null;
+  await llm.routes.record({ feature: "route_probe", tier: "cheap", provider: "anthropic", model: "claude-haiku-5-5", status: "promoted", passRate: 1, cases: 5 });
+  assert.strictEqual(await ctx.modelFor("cheap"), "gpt-6-luna");   // the loop can't speak to Anthropic, so the tier default stays
+});
+
+test("every golden case file has at least 5 cases and is ready to run offline", () => {
+  const evals = require("../lib/agents/evalAgents");
+  for (const f of evals.loadCaseFiles()) {
+    assert.ok(f.cases.length >= 5, `${f.agent} has ${f.cases.length} cases`);
+    assert.ok(f.cases.every((c) => c.fakeModel), `${f.agent} has a live-only case`);
+  }
+});

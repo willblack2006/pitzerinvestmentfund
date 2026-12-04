@@ -5,23 +5,407 @@
   "cases": [
     {
       "id": "largest-holding",
-      "event": { "question": "What is the fund's largest holding by market value, and how big is it?" },
+      "event": {
+        "question": "What is the fund's largest holding by market value, and how big is it?"
+      },
       "tools": {
-        "get_holdings": { "data": [ { "symbol": "NVDA", "shares": 100, "marketValue": 18120, "weightPct": 21.4 }, { "symbol": "MU", "shares": 80, "marketValue": 9040, "weightPct": 10.7 } ], "source_url": "#/holdings" },
-        "get_allocation": { "data": { "positions": [ { "symbol": "NVDA", "weightPct": 21.4 }, { "symbol": "MU", "weightPct": 10.7 } ], "cashPct": 4.1 }, "source_url": "#/allocation" }
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "shares": 100,
+              "marketValue": 18120,
+              "weightPct": 21.4
+            },
+            {
+              "symbol": "MU",
+              "shares": 80,
+              "marketValue": 9040,
+              "weightPct": 10.7
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_allocation": {
+          "data": {
+            "positions": [
+              {
+                "symbol": "NVDA",
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "weightPct": 10.7
+              }
+            ],
+            "cashPct": 4.1
+          },
+          "source_url": "#/allocation"
+        }
       },
       "fakeModel": [
-        { "call": "get_holdings", "args": {} },
-        { "json": { "answer": "NVDA is the largest holding at $18,120, about 21.4% of the fund.", "claims": [ { "text": "NVDA market value $18,120, 21.4% weight", "source_url": "#/holdings", "quote": "" } ], "followUps": ["How concentrated is the fund in semiconductors?"] } }
+        {
+          "call": "get_holdings",
+          "args": {}
+        },
+        {
+          "json": {
+            "answer": "NVDA is the largest holding at $18,120, about 21.4% of the fund.",
+            "claims": [
+              {
+                "text": "NVDA market value $18,120, 21.4% weight",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": [
+              "How concentrated is the fund in semiconductors?"
+            ]
+          }
+        }
       ],
       "expect": {
         "status": "done",
-        "fields": ["answer", "claims"],
-        "match": { "answer": "NVDA" },
-        "toolsUsed": ["get_holdings"],
+        "fields": [
+          "answer",
+          "claims"
+        ],
+        "match": {
+          "answer": "NVDA"
+        },
+        "toolsUsed": [
+          "get_holdings"
+        ],
         "maxUnbacked": 0,
         "maxModelTurns": 4,
         "maxCostUsd": 0.05
+      }
+    },
+    {
+      "id": "cash-share",
+      "event": {
+        "question": "How much of the fund is held in cash?"
+      },
+      "tools": {
+        "get_allocation": {
+          "data": {
+            "positions": [
+              {
+                "symbol": "NVDA",
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "weightPct": 10.7
+              }
+            ],
+            "cashPct": 4.1
+          },
+          "source_url": "#/allocation"
+        }
+      },
+      "fakeModel": [
+        {
+          "call": "get_allocation",
+          "args": {}
+        },
+        {
+          "json": {
+            "answer": "Cash is 4.1% of the fund.",
+            "claims": [
+              {
+                "text": "Cash weight 4.1%",
+                "source_url": "#/allocation",
+                "quote": ""
+              }
+            ],
+            "followUps": [
+              "What drives the cash level?"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "answer"
+        ],
+        "maxModelTurns": 4,
+        "maxCostUsd": 0.05,
+        "match": {
+          "answer": "4\\.1",
+          "status": "answered"
+        },
+        "toolsUsed": [
+          "get_allocation"
+        ],
+        "maxUnbacked": 0
+      }
+    },
+    {
+      "id": "second-largest",
+      "event": {
+        "question": "What is the fund's second largest position?"
+      },
+      "tools": {
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "shares": 100,
+              "marketValue": 18120,
+              "weightPct": 21.4
+            },
+            {
+              "symbol": "MU",
+              "shares": 80,
+              "marketValue": 9040,
+              "weightPct": 10.7
+            }
+          ],
+          "source_url": "#/holdings"
+        }
+      },
+      "fakeModel": [
+        {
+          "call": "get_holdings",
+          "args": {}
+        },
+        {
+          "json": {
+            "answer": "MU is the second largest position at $9,040, about 10.7% of the fund.",
+            "claims": [
+              {
+                "text": "MU market value $9,040, 10.7% weight",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "answer"
+        ],
+        "maxModelTurns": 4,
+        "maxCostUsd": 0.05,
+        "match": {
+          "answer": "MU",
+          "status": "answered"
+        },
+        "toolsUsed": [
+          "get_holdings"
+        ],
+        "maxUnbacked": 0
+      }
+    },
+    {
+      "id": "no-data-says-so",
+      "event": {
+        "question": "What did the CEO of NVDA say on last week's earnings call about China?"
+      },
+      "tools": {
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "shares": 100,
+              "marketValue": 18120,
+              "weightPct": 21.4
+            },
+            {
+              "symbol": "MU",
+              "shares": 80,
+              "marketValue": 9040,
+              "weightPct": 10.7
+            }
+          ],
+          "source_url": "#/holdings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "answer": "The fund's data doesn't include earnings call transcripts, so I can't say what was said about China.",
+            "claims": [],
+            "followUps": [
+              "Do you want the latest NVDA filings instead?"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "answer"
+        ],
+        "maxModelTurns": 3,
+        "maxCostUsd": 0.05,
+        "match": {
+          "status": "insufficient",
+          "answer": "(?i)(can't|cannot|don't|no )"
+        }
+      }
+    },
+    {
+      "id": "invented-number-flagged",
+      "event": {
+        "question": "How much is the fund's NVDA position worth?"
+      },
+      "tools": {
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "shares": 100,
+              "marketValue": 18120,
+              "weightPct": 21.4
+            },
+            {
+              "symbol": "MU",
+              "shares": 80,
+              "marketValue": 9040,
+              "weightPct": 10.7
+            }
+          ],
+          "source_url": "#/holdings"
+        }
+      },
+      "fakeModel": [
+        {
+          "call": "get_holdings",
+          "args": {}
+        },
+        {
+          "json": {
+            "answer": "NVDA is worth about $18,120 and has doubled to $41,000 in the last year.",
+            "claims": [
+              {
+                "text": "NVDA market value $18,120",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        },
+        {
+          "json": {
+            "answer": "NVDA is worth about $18,120 and has doubled to $41,000 in the last year.",
+            "claims": [
+              {
+                "text": "NVDA market value $18,120",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        },
+        {
+          "json": {
+            "answer": "NVDA is worth about $18,120 and has doubled to $41,000 in the last year.",
+            "claims": [
+              {
+                "text": "NVDA market value $18,120",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        },
+        {
+          "json": {
+            "answer": "NVDA is worth about $18,120 and has doubled to $41,000 in the last year.",
+            "claims": [
+              {
+                "text": "NVDA market value $18,120",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "answer"
+        ],
+        "maxModelTurns": 8,
+        "maxCostUsd": 0.2,
+        "match": {
+          "status": "partial"
+        },
+        "toolsUsed": [
+          "get_holdings"
+        ],
+        "maxUnbacked": 2
+      }
+    },
+    {
+      "id": "weights-compare",
+      "event": {
+        "question": "Is NVDA a bigger weight than MU?"
+      },
+      "tools": {
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "shares": 100,
+              "marketValue": 18120,
+              "weightPct": 21.4
+            },
+            {
+              "symbol": "MU",
+              "shares": 80,
+              "marketValue": 9040,
+              "weightPct": 10.7
+            }
+          ],
+          "source_url": "#/holdings"
+        }
+      },
+      "fakeModel": [
+        {
+          "call": "get_holdings",
+          "args": {}
+        },
+        {
+          "json": {
+            "answer": "Yes. NVDA is 21.4% of the fund and MU is 10.7%, so NVDA is about twice the size.",
+            "claims": [
+              {
+                "text": "NVDA 21.4%, MU 10.7% weights",
+                "source_url": "#/holdings",
+                "quote": ""
+              }
+            ],
+            "followUps": []
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "answer"
+        ],
+        "maxModelTurns": 4,
+        "maxCostUsd": 0.05,
+        "match": {
+          "answer": "(?i)yes",
+          "status": "answered"
+        },
+        "toolsUsed": [
+          "get_holdings"
+        ],
+        "maxUnbacked": 0
       }
     }
   ]

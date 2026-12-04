@@ -71,7 +71,16 @@ function render(container, s) {
         <tbody>${s.collectors.map(collectorRow).join("")}</tbody></table></div>
       <p class="muted small">"Nothing new" is normal: most sources publish once a day, and a run in between finds nothing to save. "Behind schedule" means no successful run for longer than the source's usual gap.</p>
     </section>
+    <section class="panel"><h3>Finviz universe</h3>
+      <p class="muted small">Pulled once a weekday after the US close. If the first pull fails, the error shows here.</p>
+      <button type="button" class="btn btn-sm" data-pull>Pull Finviz now</button></section>
     <section class="panel"><h3>Recent runs</h3>${runsList(s.runs, labels)}</section>`;
+  container.querySelector("[data-pull]")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Pulling";
+    try { const r = await api("/api/admin/universe/pull", { method: "POST" }); toast(`Pulled ${num(r.rows)} stocks for ${r.day}.`, { type: "success" }); }
+    catch (err) { toast(`Pull failed: ${err.message}`, { type: "error" }); }
+    load(container);
+  });
   container.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true; b.textContent = "Running";
     try {
