@@ -416,3 +416,12 @@ Format:
 - Finviz core: `lib/data/universe.js` (job `universe:pull`: weekday after 21:00 UTC with a key set, once a day) stores the whole universe in `screen_snapshot` and one row per stock in `screen_history` (migration 0012, kept 400 days; refuses a response under 500 rows). Fixed: an unfiltered screener pull used to store only the first 100 to 500 rows. `/api/data/ticker/:symbol` now returns 90 days of history; ticker pages show a "Market data" strip (`public/views/research/universeCard.js`).
 - `lib/data/dbSize.js`: database size against `DB_CAP_GB` (default 5), tile on Data health with the biggest tables, nightly check warns at 70%.
 - Growth estimates per source are in `docs/build/phase5-plan.md`.
+
+## 2026-12-04 — 5c, 5d, 5e, saved views, movers over time (lane A)
+- Market view: movers over 1w/1m/3m (`moversOver` in `lib/data/market.js`, `/api/data/market?range=`), range toggle and sector heat shading in `public/views/market.js`.
+- 5c: `eval/agents/` has 5+ scripted cases each for ask_pif, filing_flash and market_scan (a test requires >= 5 and offline-ready). `scripts/eval-route.js <feature> openai:<model>` replays them on a candidate and writes `llm_routes` (cases run on a throwaway SQLite copy; the verdict is saved to the real DB by a child process, so it works on Postgres). `RunContext.modelFor(tier)` uses a promoted OpenAI route, else the tier default; other providers are ignored because the tool loop speaks the OpenAI Responses format. `LLM_PRICES_JSON` prices count toward run cost.
+- NOT done in 5c: golden cases for data QA and weekly memo (data_qa is code-only; weekly_memo needs fixtures), a scheduled live eval job (the existing nightly `AGENT_EVALS_NIGHTLY=1` runs offline cases only).
+- 5d: run trace shows cost against the run cap and agent/prompt/schema version ids; the AI spend page has a Model routes panel with a Demote button.
+- 5e: `market_scan` (scheduled weekdays after 22:00 UTC; reads `/api/data/market-scan` via the `get_market_scan` tool: holdings and watchlist moves, breadth, failing nightly checks; output goes to the digest, no other writes). It quotes moves from a `move` text field because the number check compares unsigned prose with signed data.
+- Saved screener views: `screen_views` table (migration 0013, `lib/schema/screenViews.js`), `routes/screenViews.js`, UI on the screener.
+- Data health has a "Pull Finviz now" button (`POST /api/admin/universe/pull`) that shows the real error if the first live pull fails. The live Finviz export format is still unverified until that runs with the key.
