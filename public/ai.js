@@ -40,10 +40,12 @@ export function bindFeedback(container) {
 
 // ---- The answer card (Ask PIF) ----
 
-function answerBody(text) {
+// [1], [2] in the text become links to the numbered source under the answer (only when that source exists).
+function answerBody(text, claimCount = 0) {
+  const cite = (t) => t.replace(/\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= claimCount ? `<button type="button" class="agent-cite" data-cite="${n}" aria-label="Source ${n}">${n}</button>` : m));
   return String(text || "").split(/\n{2,}/).map((para) => /^\s*- /m.test(para)
-    ? `<ul>${para.split(/\n/).filter(Boolean).map((l) => `<li>${esc(l.replace(/^\s*- /, ""))}</li>`).join("")}</ul>`
-    : `<p>${esc(para)}</p>`).join("");
+    ? `<ul>${para.split(/\n/).filter(Boolean).map((l) => `<li>${cite(esc(l.replace(/^\s*- /, "")))}</li>`).join("")}</ul>`
+    : `<p>${cite(esc(para))}</p>`).join("");
 }
 
 export function answerCard(o, runId, { feedback, compact = false, fresh = false } = {}) {
@@ -60,14 +62,15 @@ export function answerCard(o, runId, { feedback, compact = false, fresh = false 
     nums.length ? `<span class="badge badge-warn">${nums.length} number${nums.length === 1 ? "" : "s"} to check</span>` : "",
     o.selfChecked && !nums.length ? `<span class="badge" title="The agent re-checked its numbers against the data once before answering.">Numbers re-checked</span>` : "",
   ].join("");
-  const claimLi = (c, i) => `<li><span class="agent-src-n" aria-hidden="true">${i + 1}</span><div>
+  const claimLi = (c, i) => `<li data-src="${i + 1}"><span class="agent-src-n" aria-hidden="true">${i + 1}</span><div>
       <p>${esc(c.text)} ${sourceLink(c.source_url)}${c.sourced ? "" : ` <span class="badge badge-warn" title="The agent named this source but never opened it in this run.">not read</span>`}</p>
       ${c.quote ? `<blockquote>“${esc(c.quote)}” ${c.verified ? `<span class="badge badge-owned" title="Found word for word in the source">Verified quote</span>${c.repaired ? ` <span class="badge" title="The agent paraphrased; this is the exact filing sentence it matched.">Matched to filing text</span>` : ""}` : `<span class="badge badge-warn" title="Not found in the source. Check it before relying on it.">Quote not found</span>`}</blockquote>` : ""}
     </div></li>`;
   const tools = (o.toolsUsed || []);
   return `<article class="panel agent-answer${compact ? " is-compact" : ""}${fresh ? " is-new" : ""}" data-run="${runId}">
     <p class="agent-q">${icon("chat", { size: 14 })}<span>${esc(o.question)}</span></p>
-    <div class="agent-answer-text">${answerBody(o.answer)}</div>
+    ${o.status === "insufficient" ? `<p class="notice small agent-insufficient"><strong>Not enough data.</strong> ${esc((o.missing || [])[0] || "Nothing the app holds backs this answer.")} Treat the text below as a gap report, not an answer.</p>` : ""}
+    <div class="agent-answer-text">${answerBody(o.answer, claims.length)}</div>
     <div class="agent-checks" aria-label="Checks on this answer">${checks}</div>
     ${claims.length ? `<div class="agent-sources"><p class="pf-sub">Where this comes from</p>
       <ol class="agent-src-list">${claims.slice(0, 4).map(claimLi).join("")}</ol>
@@ -79,6 +82,18 @@ export function answerCard(o, runId, { feedback, compact = false, fresh = false 
     <footer class="agent-brief-foot"><span class="muted small">AI-written research aid, not advice. <a href="#/agents/runs/${runId}">How it was made</a> · <button type="button" class="btn-link small" data-copy-answer>Copy</button></span>${feedbackButtons(runId, feedback)}</footer>
   </article>`;
 }
+
+// [n] marks in an answer jump to (and briefly highlight) the numbered source under it.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cite]");
+  if (!b) return;
+  const li = b.closest(".agent-answer")?.querySelector(`[data-src="${b.dataset.cite}"]`);
+  if (!li) return;
+  li.closest("details")?.setAttribute("open", "");
+  li.scrollIntoView({ block: "center", behavior: "smooth" });
+  li.classList.add("is-cited");
+  setTimeout(() => li.classList.remove("is-cited"), 1600);
+});
 
 // Copy an answer as plain text with its sources (for chat, notes or a pitch).
 document.addEventListener("click", async (e) => {
