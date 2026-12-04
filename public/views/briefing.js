@@ -23,6 +23,18 @@ function eventsPanel(b) {
     <strong>${esc(KIND[e.kind] || e.kind)}</strong> · ${esc(e.title)}${e.actor ? ` · ${esc(e.actor)}` : ""} <span class="muted small">filed ${esc(e.filedDate)}</span> ${link(e.link, "Source")}${e.internal ? ` <span class="badge badge-warn" title="Congress trades are weak evidence and for internal research only">internal</span>` : ""}</li>`).join("")}</ul>`;
 }
 
+function exposurePanel(b) {
+  const x = b.exposure;
+  if (!x) return `<p class="muted">No holdings are recorded yet.</p>`;
+  return `<div class="trace-tiles">
+    <div class="trace-tile"><span class="muted small">Largest position</span><strong>${esc(x.largest.symbol)} ${x.largest.weightPct.toFixed(1)}%</strong></div>
+    <div class="trace-tile"><span class="muted small">Top 5 positions</span><strong>${x.top5Pct.toFixed(0)}%</strong><span class="muted small">of invested value</span></div>
+    <div class="trace-tile"><span class="muted small">Like this many equal positions</span><strong>${x.effectivePositions.toFixed(1)}</strong><span class="muted small">of ${x.positions} held</span></div>
+  </div>
+  <p class="small">${x.sectors.map((s) => `${esc(s.sector)} ${s.weightPct.toFixed(0)}%`).join(" · ")}</p>
+  <p class="muted small">Sectors come from the stored Finviz data. Returns against the S&amp;P 500 are on <a href="#/performance">Performance</a>, drawdowns and scenarios on <a href="#/risk">Risk</a>, limits on <a href="#/allocation">Allocation</a>.</p>`;
+}
+
 function waitingPanel(b) {
   const w = b.waiting, parts = [];
   if (w.proposalCount) parts.push(`<p><strong>${w.proposalCount}</strong> agent proposal${w.proposalCount === 1 ? "" : "s"} waiting for approval. <a href="#/agents">Review them</a></p><ul class="small">${w.proposals.map((p) => `<li>${esc(p.kind)}: ${esc(p.title)}</li>`).join("")}</ul>`);
@@ -41,5 +53,6 @@ export async function mount(container) {
   body.innerHTML = `<p class="muted small">${note}${b.breadth ? ` ${b.breadth.up} stocks up and ${b.breadth.down} down across the market.` : ""} For PIF members only.</p>
     <h2>Movers in our names</h2>${moversPanel(b)}
     <h2>New on our names</h2>${eventsPanel(b)}
+    <h2>How the fund is built</h2>${exposurePanel(b)}
     <h2>Waiting on you</h2>${waitingPanel(b)}`;
 }

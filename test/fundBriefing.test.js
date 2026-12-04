@@ -30,6 +30,7 @@ test("the daily briefing lists moves and new events on tracked names only, and w
   assert.strictEqual(b.events.find((e) => e.kind === "congress").internal, true);
   assert.ok(b.events.every((e) => e.owned && e.link));
   assert.strictEqual(b.waiting.proposalCount, 1);
+  assert.deepStrictEqual([b.exposure.positions, b.exposure.largest.symbol, Math.round(b.exposure.top5Pct), b.exposure.sectors[0].weightPct], [1, "AAA", 100, 100]);
 });
 
 test("ticker page latest: recent events and agent brief headlines for one stock, newest first", async () => {
