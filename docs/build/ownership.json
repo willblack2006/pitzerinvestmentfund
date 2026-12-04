@@ -29,6 +29,7 @@
       "test/agentAnswerStatus.test.js",
       "test/dataUniverse.test.js",
       "public/views/research/universeCard.js",
+      "public/views/market.js",
       "lib/agents/schemaCheck.js",
       "test/agentRunGuard.test.js",
       "routes/llmRoutes.js",
