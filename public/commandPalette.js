@@ -15,6 +15,7 @@ const PAGES = [
   ["Ideas: Discovery", "#/screener", "screener"],
   ["Screener: all stocks", "#/screen", "screen"],
   ["Market overview: sectors and movers", "#/market", "market"],
+  ["Daily briefing: fund movers, new events, what is waiting", "#/briefing", "briefing daily today movers"],
   ["Ideas: Watchlist", "#/watchlist", "lists"],
   ["Ideas: Pitches", "#/pitches", "votes"],
   ["Ideas: Track record", "#/track-record", ""],
