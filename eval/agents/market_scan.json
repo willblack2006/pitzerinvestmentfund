@@ -1,0 +1,555 @@
+{
+  "agent": "market_scan",
+  "workflow": "market_scan",
+  "description": "Daily market scan: the fake tool data stands in for get_market_scan (holdings and watchlist moves, breadth, failing data checks).",
+  "cases": [
+    {
+      "id": "big-mover-in-holdings",
+      "event": {
+        "type": "MARKET_SCAN",
+        "title": "Market scan 2026-12-04",
+        "asOf": "2026-12-04",
+        "tier": "digest"
+      },
+      "tools": {
+        "get_market_scan": {
+          "data": {
+            "source": "snapshot",
+            "as_of": "2026-12-04T21:40:00Z",
+            "stale": false,
+            "universe": 8000,
+            "breadth": {
+              "up": 3100,
+              "down": 2400
+            },
+            "names": [
+              {
+                "symbol": "NVDA",
+                "owned": true,
+                "name": "NVIDIA",
+                "sector": "Technology",
+                "price": 181.2,
+                "changePct": 6.4,
+                "marketCap": 4400000000000.0,
+                "volume": 310000000.0,
+                "avgVolume": 190000000.0,
+                "move": "up 6.4%"
+              },
+              {
+                "symbol": "MU",
+                "owned": true,
+                "name": "Micron",
+                "sector": "Technology",
+                "price": 113.0,
+                "changePct": -1.1,
+                "marketCap": 120000000000.0,
+                "volume": 25000000.0,
+                "avgVolume": 22000000.0,
+                "move": "down 1.1%"
+              },
+              {
+                "symbol": "AAPL",
+                "owned": false,
+                "name": "Apple",
+                "sector": "Technology",
+                "price": 240.5,
+                "changePct": 0.4,
+                "marketCap": 3600000000000.0,
+                "volume": 50000000.0,
+                "avgVolume": 55000000.0,
+                "move": "up 0.4%"
+              }
+            ],
+            "notInUniverse": [],
+            "dataChecks": {
+              "ranAt": "2026-12-04 10:00:00",
+              "failing": []
+            }
+          },
+          "source_url": "#/market"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Market scan 2026-12-04",
+            "summary": "NVDA jumped 6.4% on heavy volume; the rest of our names were quiet.",
+            "sections": [
+              {
+                "heading": "Holdings and watchlist",
+                "items": [
+                  {
+                    "text": "NVDA rose 6.4% to 181.2 on volume well above its average.",
+                    "source_url": "#/market",
+                    "symbol": "NVDA"
+                  }
+                ]
+              },
+              {
+                "heading": "Market",
+                "items": [
+                  {
+                    "text": "3100 stocks rose and 2400 fell.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Data checks",
+                "items": [
+                  {
+                    "text": "All nightly data checks passed.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.05,
+        "match": {
+          "summary": "NVDA",
+          "sections": "NVDA"
+        }
+      }
+    },
+    {
+      "id": "quiet-day",
+      "event": {
+        "type": "MARKET_SCAN",
+        "title": "Market scan 2026-12-04",
+        "asOf": "2026-12-04",
+        "tier": "digest"
+      },
+      "tools": {
+        "get_market_scan": {
+          "data": {
+            "source": "snapshot",
+            "as_of": "2026-12-04T21:40:00Z",
+            "stale": false,
+            "universe": 8000,
+            "breadth": {
+              "up": 2600,
+              "down": 2700
+            },
+            "names": [
+              {
+                "symbol": "MU",
+                "owned": true,
+                "name": "Micron",
+                "sector": "Technology",
+                "price": 113.0,
+                "changePct": -1.1,
+                "marketCap": 120000000000.0,
+                "volume": 25000000.0,
+                "avgVolume": 22000000.0,
+                "move": "down 1.1%"
+              },
+              {
+                "symbol": "AAPL",
+                "owned": false,
+                "name": "Apple",
+                "sector": "Technology",
+                "price": 240.5,
+                "changePct": 0.4,
+                "marketCap": 3600000000000.0,
+                "volume": 50000000.0,
+                "avgVolume": 55000000.0,
+                "move": "up 0.4%"
+              }
+            ],
+            "notInUniverse": [],
+            "dataChecks": {
+              "ranAt": "2026-12-04 10:00:00",
+              "failing": []
+            }
+          },
+          "source_url": "#/market"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Market scan 2026-12-04",
+            "summary": "No holding or watchlist name had a big move.",
+            "sections": [
+              {
+                "heading": "Holdings and watchlist",
+                "items": [
+                  {
+                    "text": "None of our names had a big move today.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Market",
+                "items": [
+                  {
+                    "text": "2600 stocks rose and 2700 fell, a mixed day.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Data checks",
+                "items": [
+                  {
+                    "text": "All nightly data checks passed.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.05,
+        "match": {
+          "sections": "(?i)none of our names|big move"
+        }
+      }
+    },
+    {
+      "id": "failing-data-check",
+      "event": {
+        "type": "MARKET_SCAN",
+        "title": "Market scan 2026-12-04",
+        "asOf": "2026-12-04",
+        "tier": "digest"
+      },
+      "tools": {
+        "get_market_scan": {
+          "data": {
+            "source": "snapshot",
+            "as_of": "2026-12-04T21:40:00Z",
+            "stale": false,
+            "universe": 8000,
+            "breadth": {
+              "up": 3100,
+              "down": 2400
+            },
+            "names": [
+              {
+                "symbol": "AAPL",
+                "owned": false,
+                "name": "Apple",
+                "sector": "Technology",
+                "price": 240.5,
+                "changePct": 0.4,
+                "marketCap": 3600000000000.0,
+                "volume": 50000000.0,
+                "avgVolume": 55000000.0,
+                "move": "up 0.4%"
+              }
+            ],
+            "notInUniverse": [],
+            "dataChecks": {
+              "ranAt": "2026-12-04 10:00:00",
+              "failing": [
+                {
+                  "name": "prices: no stock moved more than 40% in a day",
+                  "status": "fail",
+                  "rowsAffected": 3,
+                  "error": null
+                }
+              ]
+            }
+          },
+          "source_url": "#/market"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Market scan 2026-12-04",
+            "summary": "One nightly data check is failing.",
+            "sections": [
+              {
+                "heading": "Holdings and watchlist",
+                "items": [
+                  {
+                    "text": "AAPL barely moved today.",
+                    "source_url": "#/market",
+                    "symbol": "AAPL"
+                  }
+                ]
+              },
+              {
+                "heading": "Market",
+                "items": [
+                  {
+                    "text": "3100 stocks rose and 2400 fell.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Data checks",
+                "items": [
+                  {
+                    "text": "Failing: prices: no stock moved more than 40% in a day (3 rows).",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.05,
+        "match": {
+          "sections": "(?i)failing"
+        }
+      }
+    },
+    {
+      "id": "stale-market-data",
+      "event": {
+        "type": "MARKET_SCAN",
+        "title": "Market scan 2026-12-04",
+        "asOf": "2026-12-04",
+        "tier": "digest"
+      },
+      "tools": {
+        "get_market_scan": {
+          "data": {
+            "source": "snapshot",
+            "as_of": "2026-12-04T21:40:00Z",
+            "stale": true,
+            "universe": 8000,
+            "breadth": {
+              "up": 3100,
+              "down": 2400
+            },
+            "names": [
+              {
+                "symbol": "NVDA",
+                "owned": true,
+                "name": "NVIDIA",
+                "sector": "Technology",
+                "price": 181.2,
+                "changePct": 6.4,
+                "marketCap": 4400000000000.0,
+                "volume": 310000000.0,
+                "avgVolume": 190000000.0,
+                "move": "up 6.4%"
+              }
+            ],
+            "notInUniverse": [],
+            "dataChecks": {
+              "ranAt": "2026-12-04 10:00:00",
+              "failing": []
+            }
+          },
+          "source_url": "#/market"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Market scan 2026-12-04",
+            "summary": "The market data is stale, so moves below may be out of date.",
+            "sections": [
+              {
+                "heading": "Holdings and watchlist",
+                "items": [
+                  {
+                    "text": "The stored market pull is stale; NVDA shows 6.4% but that may be an older day.",
+                    "source_url": "#/market",
+                    "symbol": "NVDA"
+                  }
+                ]
+              },
+              {
+                "heading": "Market",
+                "items": [
+                  {
+                    "text": "Breadth is from the same stale pull: 3100 up and 2400 down.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Data checks",
+                "items": [
+                  {
+                    "text": "All nightly data checks passed.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.05,
+        "match": {
+          "summary": "(?i)stale"
+        }
+      }
+    },
+    {
+      "id": "energy-holding-drop-and-missing-name",
+      "event": {
+        "type": "MARKET_SCAN",
+        "title": "Market scan 2026-12-04",
+        "asOf": "2026-12-04",
+        "tier": "digest"
+      },
+      "tools": {
+        "get_market_scan": {
+          "data": {
+            "source": "snapshot",
+            "as_of": "2026-12-04T21:40:00Z",
+            "stale": false,
+            "universe": 8000,
+            "breadth": {
+              "up": 3100,
+              "down": 2400
+            },
+            "names": [
+              {
+                "symbol": "XOM",
+                "owned": true,
+                "name": "Exxon",
+                "sector": "Energy",
+                "price": 110.2,
+                "changePct": -4.2,
+                "marketCap": 470000000000.0,
+                "volume": 22000000.0,
+                "avgVolume": 15000000.0,
+                "move": "down 4.2%"
+              },
+              {
+                "symbol": "AAPL",
+                "owned": false,
+                "name": "Apple",
+                "sector": "Technology",
+                "price": 240.5,
+                "changePct": 0.4,
+                "marketCap": 3600000000000.0,
+                "volume": 50000000.0,
+                "avgVolume": 55000000.0,
+                "move": "up 0.4%"
+              }
+            ],
+            "notInUniverse": [
+              "ZZZZ"
+            ],
+            "dataChecks": {
+              "ranAt": "2026-12-04 10:00:00",
+              "failing": []
+            }
+          },
+          "source_url": "#/market"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Market scan 2026-12-04",
+            "summary": "XOM fell 4.2%. ZZZZ is not in the market pull.",
+            "sections": [
+              {
+                "heading": "Holdings and watchlist",
+                "items": [
+                  {
+                    "text": "XOM fell 4.2% to 110.2, the biggest move among our names.",
+                    "source_url": "#/market",
+                    "symbol": "XOM"
+                  },
+                  {
+                    "text": "ZZZZ is missing from the stored market pull, so it has no move to report.",
+                    "source_url": "#/market",
+                    "symbol": "ZZZZ"
+                  }
+                ]
+              },
+              {
+                "heading": "Market",
+                "items": [
+                  {
+                    "text": "3100 stocks rose and 2400 fell.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Data checks",
+                "items": [
+                  {
+                    "text": "All nightly data checks passed.",
+                    "source_url": "#/market",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.05,
+        "match": {
+          "sections": "XOM"
+        }
+      }
+    }
+  ]
+}

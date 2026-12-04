@@ -27,6 +27,11 @@ router.get("/data/market", requireSignedIn, async (req, res) => {
   res.json(out);
 });
 
+// What the daily market scan agent reads: holdings and watchlist moves, breadth, failing data checks.
+router.get("/data/market-scan", requireSignedIn, async (req, res) => {
+  res.json(await require("../lib/data/marketScan").scan());
+});
+
 // One symbol from the universe (what the screener last saw), for the ticker page.
 router.get("/data/ticker/:symbol", requireSignedIn, async (req, res) => {
   const sym = String(req.params.symbol || "").toUpperCase();

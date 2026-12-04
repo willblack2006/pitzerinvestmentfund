@@ -31,6 +31,18 @@ function banner(s) {
   return "";
 }
 
+function routesPanel(r) {
+  const rows = r.routes;
+  return `<section class="panel"><h3>Model routes</h3>
+    <p class="muted small">Which model serves each feature. A different model only takes over after replaying the feature's golden cases (pass bar ${Math.round(r.passBar * 100)}%, set with <code>scripts/eval-route.js</code>). Features not listed use their tier's default.</p>
+    ${rows.length ? `<div class="table-scroll"><table class="mini-table"><caption class="sr-only">Model routes</caption>
+      <thead><tr><th scope="col" class="left">Feature</th><th scope="col" class="left">Model</th><th scope="col" class="left">Status</th><th scope="col" class="num">Pass rate</th><th scope="col" class="left">Last eval</th><th scope="col"></th></tr></thead>
+      <tbody>${rows.map((x) => `<tr><th scope="row" class="left">${esc(x.feature)}</th><td class="left">${esc(x.provider)}:${esc(x.model)}</td><td class="left">${esc(x.status)}${x.note ? ` <span class="muted small">(${esc(x.note)})</span>` : ""}</td>
+        <td class="num">${x.pass_rate == null ? "—" : `${Math.round(x.pass_rate * 100)}% of ${x.cases}`}</td><td class="left small">${esc(String(x.eval_at || "").slice(0, 16))}</td>
+        <td>${x.status === "promoted" ? `<button type="button" class="btn btn-sm" data-demote="${esc(x.feature)}">Demote</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted small">No routes yet: every feature is on its tier default.</p>`}
+  </section>`;
+}
+
 export async function mount(container) {
   ensureCss("/css/trace.css");
   if (!can("ai") || !currentMember()?.isAdmin) {
@@ -73,5 +85,16 @@ export async function mount(container) {
       <section class="panel"><h3>By model tier</h3>${shareTable("Tier", s.byTier, (r) => TIER[r.key] || r.key)}</section>
       <section class="panel"><h3>Most expensive runs</h3>${s.top.length ? `<ol class="spend-top">${s.top.map((r) => `<li><a href="#/agents/runs/${r.id}">${esc(wl(r.workflow))}${r.symbol ? ` · ${esc(r.symbol)}` : ""}</a> <strong>${money(r.costUsd)}</strong><span class="muted small">${esc(localTime(r.createdAt))}${r.member ? ` · ${esc(r.member)}` : ""} · ${esc(r.model || "")}</span></li>`).join("")}</ol>` : `<p class="muted small">No runs yet this month.</p>`}</section>
     </div>
+    <div id="routesBox"></div>
   </div>`;
+  const box = container.querySelector("#routesBox");
+  const loadRoutes = async () => {
+    try { box.innerHTML = routesPanel(await api("/api/admin/llm-routes")); } catch { box.innerHTML = ""; }
+    box.querySelectorAll("[data-demote]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await api(`/api/admin/llm-routes/${encodeURIComponent(b.dataset.demote)}/demote`, { method: "POST" }); } catch { /* the reload shows the real state */ }
+      loadRoutes();
+    }));
+  };
+  loadRoutes();
 }

@@ -1,6 +1,6 @@
 // Stock screener over the whole market (Finviz Elite when the key is set; otherwise the last saved pull).
 // Route #/screen. Server: routes/dataScreen.js. Rows link to the research page.
-import { esc, api, pageHead, skeleton, errorState } from "../shared.js";
+import { esc, api, pageHead, skeleton, errorState, toast } from "../shared.js";
 
 export const title = "Screener";
 
@@ -17,7 +17,8 @@ function form(f) {
     <label>P/E under <input name="peMax" type="number" min="1" max="100" step="1" value="${esc(f.peMax ?? "")}" placeholder="any"></label>
     <label>Dividend yield over (%) <input name="dividendYieldMin" type="number" min="0" max="15" step="0.5" value="${esc(f.dividendYieldMin ?? "")}" placeholder="any"></label>
     <button class="btn btn-sm" type="submit">Screen</button>
-  </form>`;
+  </form>
+  <div class="toolbar screen-views" id="screen-views"></div>`;
 }
 
 function table(out) {
@@ -48,6 +49,36 @@ async function run(container, filters) {
   body.innerHTML = `${note ? `<p class="muted small">${note} Data is for PIF members only.</p>` : ""}${table(out)}`;
 }
 
+const query = (filters) => new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== "" && v != null)).toString();
+
+// Saved views: pick one to apply it, save the current filters under a name, delete your own.
+async function views(container) {
+  const box = container.querySelector("#screen-views");
+  let list = [];
+  try { list = (await api("/api/data/screen-views")).views; } catch { box.innerHTML = ""; return; }
+  box.innerHTML = `<label>Saved views <select id="view-pick"><option value="">Choose a view</option>${list.map((v) => `<option value="${v.id}">${esc(v.name)}${v.author ? ` (${esc(v.author)})` : ""}</option>`).join("")}</select></label>
+    <button class="btn btn-sm btn-ghost" type="button" id="view-del" hidden>Delete view</button>
+    <input id="view-name" type="text" maxlength="60" placeholder="Name for a new view" aria-label="Name for a new view">
+    <button class="btn btn-sm btn-ghost" type="button" id="view-save">Save current filters</button>`;
+  const pick = box.querySelector("#view-pick"), del = box.querySelector("#view-del");
+  pick.addEventListener("change", () => {
+    const v = list.find((x) => String(x.id) === pick.value);
+    del.hidden = !v?.mine;
+    if (v) location.hash = `#/screen?${query(v.filters)}`;
+  });
+  del.addEventListener("click", async () => {
+    try { await api(`/api/data/screen-views/${encodeURIComponent(pick.value)}`, { method: "DELETE" }); toast("View deleted.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+    views(container);
+  });
+  box.querySelector("#view-save").addEventListener("click", async () => {
+    const filters = Object.fromEntries(new FormData(container.querySelector("#screen-form")));
+    const name = box.querySelector("#view-name").value.trim();
+    if (!name) { toast("Type a name for the view first.", { type: "error" }); return; }
+    try { await api("/api/data/screen-views", { method: "POST", body: JSON.stringify({ name, filters }) }); toast("View saved.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+    views(container);
+  });
+}
+
 export async function mount(container) {
   const params = Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] || ""));
   container.innerHTML = pageHead("Screener", "Every listed stock, filtered. Click a ticker to open its research page.")
@@ -56,5 +87,6 @@ export async function mount(container) {
     e.preventDefault();
     run(container, Object.fromEntries(new FormData(e.target)));
   });
+  views(container);
   await run(container, params);
 }

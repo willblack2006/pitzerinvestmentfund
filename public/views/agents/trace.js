@@ -114,15 +114,15 @@ function verificationPanel(v) {
   return `<section class="panel trace-verify"><h3>Checks</h3><ul class="small">${items.join("")}</ul></section>`;
 }
 
-function statTiles(t, run) {
+function statTiles(t, run, capUsd = null) {
   const tile = (label, value, sub = "") => `<div class="trace-tile"><span class="muted small">${label}</span><strong>${value}</strong>${sub ? `<span class="muted small">${sub}</span>` : ""}</div>`;
   return `<div class="trace-tiles">
-    ${tile("Cost", money(t.costUsd), run.model ? esc(run.model) : "")}
+    ${tile("Cost", money(t.costUsd), `${run.model ? `${esc(run.model)} · ` : ""}${capUsd ? `${Math.round((t.costUsd / capUsd) * 100)}% of the ${money(capUsd)} run cap` : "no run cap"}`)}
     ${tile("Time", dur(t.durationMs), `${dur(t.modelMs)} thinking · ${dur(t.toolMs)} in tools`)}
     ${tile("Tokens", num(t.tokens.input + t.tokens.output), `${num(t.tokens.input)} in · ${num(t.tokens.output)} out`)}
     ${tile("Cache hit", `${Math.round((t.cacheHit || 0) * 100)}%`, "of input tokens, billed at a tenth")}
     ${tile("Steps", `${t.modelTurns} model · ${t.toolCalls} tool`, t.toolErrors ? `${t.toolErrors} tool error${t.toolErrors === 1 ? "" : "s"}` : "no tool errors")}
-  </div>`;
+  </div>${run.promptHash ? `<p class="muted small">Version: ${run.agentVersion != null ? `agent v${esc(run.agentVersion)} · ` : ""}prompt ${esc(String(run.promptHash).slice(0, 8))}${run.schemaHash ? ` · schema ${esc(String(run.schemaHash).slice(0, 8))}` : ""}. The same ids on two runs mean the same instructions produced them.</p>` : ""}`;
 }
 
 async function workflowTitle(w) {
@@ -150,7 +150,7 @@ export async function mount(container, params = {}) {
     `Run #${esc(r.id)}, ${esc(localTime(r.createdAt))}. <span class="badge ${STATUS[r.status] || ""}">${esc(r.status)}</span> ${who}`,
     `<a class="btn btn-ghost btn-sm" href="#/agents/activity">All runs</a>`) + `<div class="page-pad trace-page">
     ${r.error ? `<p class="notice small">${esc(r.error)}</p>` : ""}
-    ${statTiles(d.totals, r)}
+    ${statTiles(d.totals, r, d.runCapUsd)}
     <section class="panel"><h3>What it did</h3>${waterfall(d.spans, d.totals.durationMs, d.children)}</section>
     ${verificationPanel(d.verification)}
     <section class="panel trace-output"><h3>Result</h3><div id="traceOut"><p class="muted small">Loading the result…</p></div>

@@ -41,6 +41,7 @@ router.get("/agents/runs/:id/trace", requireAi, async (req, res) => {
   const { steps, ...run } = r;
   res.json({
     run: { ...run, stepCount: steps.length },
+    runCapUsd: Number((await require("../lib/settings").getSettings()).aiRunCapUsd) || null,
     event, parent, feedback,
     member: r.memberId ? await adb.one("SELECT id, name FROM members WHERE id = ?", [r.memberId]) || null : null,
     ...(await metrics.trace(r)),

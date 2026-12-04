@@ -331,10 +331,10 @@ test("schedule: weekly reports, the nightly data check and earnings previews are
   const fri = new Date("2026-11-20T22:00:00Z"); // Friday after 21:00 UTC: every weekly report is due
   const earnings = [{ symbol: "NVDA", date: "2026-11-24", owned: true }, { symbol: "AAPL", date: "2026-11-25", owned: false }, { symbol: "MU", date: "2026-12-20", owned: true }];
   const n = await s.scheduledEvents(agents, { now: fri, earnings });
-  assert.equal(n, 6, "4 weekly + data check + 1 preview");
+  assert.equal(n, 7, "4 weekly + data check + market scan + 1 preview");
   assert.equal(await s.scheduledEvents(agents, { now: fri, earnings }), 0, "deduped");
   const types = (await adb.many("SELECT type FROM agent_events ORDER BY type")).map((r) => r.type);
-  assert.deepEqual(types, ["DATA_QA", "EARNINGS_PREVIEW", "MACRO_BRIEF", "OWNERSHIP_WATCH", "POLICY_WATCH", "WEEKLY_MEMO"]);
+  assert.deepEqual(types, ["DATA_QA", "EARNINGS_PREVIEW", "MACRO_BRIEF", "MARKET_SCAN", "OWNERSHIP_WATCH", "POLICY_WATCH", "WEEKLY_MEMO"]);
   const mon = new Date("2026-11-23T08:00:00Z");
   await adb.exec("DELETE FROM agent_events");
   await s.scheduledEvents(agents, { now: mon, earnings: [] });

@@ -10,7 +10,7 @@ export const title = "Agents";
 const TABS = [["briefs", "#/agents", "Briefs &amp; reports"], ["ask", "#/agents/ask", "Ask PIF"], ["desk", "#/agents/desk", "Research desk"], ["approvals", "#/agents/approvals", "Approvals"], ["activity", "#/agents/activity", "Activity"], ["events", "#/agents/events", "Events"]];
 const WORKFLOW_LABEL = {
   filing_flash: "Filing flash", earnings_flash: "Earnings flash", ask_pif: "Ask PIF", red_team: "Red team", pitch_primer: "Pitch primer",
-  earnings_preview: "Earnings preview", thesis_check: "Thesis check", weekly_memo: "Weekly memo", data_qa: "Data check", macro_brief: "Macro brief",
+  earnings_preview: "Earnings preview", thesis_check: "Thesis check", weekly_memo: "Weekly memo", data_qa: "Data check", macro_brief: "Macro brief", market_scan: "Market scan",
   ownership_watch: "Ownership watch", policy_watch: "Policy watch", filing_brief: "Filing brief (Research)", filing_change_brief: "Change brief (Research)",
   compare: "Compare", what_if: "What-if", meeting_prep: "Meeting prep", ideas: "Idea hunt", news_triage: "News triage", today_recap: "Today recap", app: "Other AI",
 };
