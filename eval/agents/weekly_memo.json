@@ -1,0 +1,709 @@
+{
+  "agent": "weekly_memo",
+  "workflow": "weekly_memo",
+  "description": "Weekly memo: fake tool data stands in for performance, holdings, pitches, calendars and the meeting brief; one model call writes the memo.",
+  "cases": [
+    {
+      "id": "normal-week",
+      "event": {
+        "type": "WEEKLY_MEMO",
+        "title": "weekly memo 2026-W49",
+        "asOf": "2026-12-04",
+        "tier": "digest",
+        "payload": {
+          "week": "2026-W49",
+          "since": "2026-11-27"
+        }
+      },
+      "tools": {
+        "get_performance": {
+          "data": {
+            "returns": {
+              "1w": 1.8,
+              "1m": -0.6
+            },
+            "benchmark": {
+              "1w": 1.1,
+              "1m": 0.9
+            }
+          },
+          "source_url": "#/performance"
+        },
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "weightPct": 21.4,
+              "marketValue": 18120
+            },
+            {
+              "symbol": "MU",
+              "weightPct": 10.7,
+              "marketValue": 9040
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_pitches": {
+          "data": [
+            {
+              "id": 7,
+              "symbol": "AMD",
+              "status": "voting",
+              "votesFor": 6,
+              "votesAgainst": 2
+            }
+          ],
+          "source_url": "#/pitches"
+        },
+        "get_earnings_calendar": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "date": "2026-12-10",
+              "owned": true
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_calendar": {
+          "data": [
+            {
+              "title": "Club meeting",
+              "date": "2026-12-09"
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_meeting_brief": {
+          "data": {
+            "notes": []
+          },
+          "source_url": "#/meetings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Weekly memo",
+            "summary": "The fund beat its benchmark this week.",
+            "sections": [
+              {
+                "heading": "The week in one paragraph",
+                "items": [
+                  {
+                    "text": "The fund returned 1.8% over the week against 1.1% for the benchmark.",
+                    "source_url": "#/performance",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Holdings news",
+                "items": [
+                  {
+                    "text": "NVDA is the largest holding at 21.4% of the fund.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Pitches and votes",
+                "items": [
+                  {
+                    "text": "The AMD pitch is in voting, 6 for and 2 against.",
+                    "source_url": "#/pitches",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Coming up",
+                "items": [
+                  {
+                    "text": "NVDA reports earnings on 2026-12-10.",
+                    "source_url": "#/calendar",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.3,
+        "match": {
+          "summary": "(?i)benchmark"
+        }
+      }
+    },
+    {
+      "id": "down-month-stated-plainly",
+      "event": {
+        "type": "WEEKLY_MEMO",
+        "title": "weekly memo 2026-W49",
+        "asOf": "2026-12-04",
+        "tier": "digest",
+        "payload": {
+          "week": "2026-W49",
+          "since": "2026-11-27"
+        }
+      },
+      "tools": {
+        "get_performance": {
+          "data": {
+            "returns": {
+              "1w": 1.8,
+              "1m": -0.6
+            },
+            "benchmark": {
+              "1w": 1.1,
+              "1m": 0.9
+            }
+          },
+          "source_url": "#/performance"
+        },
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "weightPct": 21.4,
+              "marketValue": 18120
+            },
+            {
+              "symbol": "MU",
+              "weightPct": 10.7,
+              "marketValue": 9040
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_pitches": {
+          "data": [
+            {
+              "id": 7,
+              "symbol": "AMD",
+              "status": "voting",
+              "votesFor": 6,
+              "votesAgainst": 2
+            }
+          ],
+          "source_url": "#/pitches"
+        },
+        "get_earnings_calendar": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "date": "2026-12-10",
+              "owned": true
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_calendar": {
+          "data": [
+            {
+              "title": "Club meeting",
+              "date": "2026-12-09"
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_meeting_brief": {
+          "data": {
+            "notes": []
+          },
+          "source_url": "#/meetings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Weekly memo",
+            "summary": "The week was up but the month is still slightly negative.",
+            "sections": [
+              {
+                "heading": "The week in one paragraph",
+                "items": [
+                  {
+                    "text": "The fund is down 0.6% over the month and up 1.8% over the week.",
+                    "source_url": "#/performance",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Holdings news",
+                "items": [
+                  {
+                    "text": "MU is 10.7% of the fund.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Pitches and votes",
+                "items": [
+                  {
+                    "text": "The AMD pitch is in voting.",
+                    "source_url": "#/pitches",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Coming up",
+                "items": [
+                  {
+                    "text": "Club meeting on 2026-12-09.",
+                    "source_url": "#/calendar",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.3,
+        "match": {
+          "sections": "(?i)down 0\\.6"
+        }
+      }
+    },
+    {
+      "id": "no-pitches-says-so",
+      "event": {
+        "type": "WEEKLY_MEMO",
+        "title": "weekly memo 2026-W49",
+        "asOf": "2026-12-04",
+        "tier": "digest",
+        "payload": {
+          "week": "2026-W49",
+          "since": "2026-11-27"
+        }
+      },
+      "tools": {
+        "get_performance": {
+          "data": {
+            "returns": {
+              "1w": 1.8,
+              "1m": -0.6
+            },
+            "benchmark": {
+              "1w": 1.1,
+              "1m": 0.9
+            }
+          },
+          "source_url": "#/performance"
+        },
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "weightPct": 21.4,
+              "marketValue": 18120
+            },
+            {
+              "symbol": "MU",
+              "weightPct": 10.7,
+              "marketValue": 9040
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_pitches": {
+          "data": [],
+          "source_url": "#/pitches"
+        },
+        "get_earnings_calendar": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "date": "2026-12-10",
+              "owned": true
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_calendar": {
+          "data": [
+            {
+              "title": "Club meeting",
+              "date": "2026-12-09"
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_meeting_brief": {
+          "data": {
+            "notes": []
+          },
+          "source_url": "#/meetings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Weekly memo",
+            "summary": "A quiet week for pitches.",
+            "sections": [
+              {
+                "heading": "The week in one paragraph",
+                "items": [
+                  {
+                    "text": "The fund returned 1.8% over the week.",
+                    "source_url": "#/performance",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Holdings news",
+                "items": [
+                  {
+                    "text": "NVDA is 21.4% of the fund.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Pitches and votes",
+                "items": [
+                  {
+                    "text": "No pitches were open this week.",
+                    "source_url": "#/pitches",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Coming up",
+                "items": [
+                  {
+                    "text": "NVDA reports earnings on 2026-12-10.",
+                    "source_url": "#/calendar",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.3,
+        "match": {
+          "sections": "(?i)no pitches"
+        }
+      }
+    },
+    {
+      "id": "performance-unavailable-no-guessing",
+      "event": {
+        "type": "WEEKLY_MEMO",
+        "title": "weekly memo 2026-W49",
+        "asOf": "2026-12-04",
+        "tier": "digest",
+        "payload": {
+          "week": "2026-W49",
+          "since": "2026-11-27"
+        }
+      },
+      "tools": {
+        "get_performance": {
+          "error": "unavailable"
+        },
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "weightPct": 21.4,
+              "marketValue": 18120
+            },
+            {
+              "symbol": "MU",
+              "weightPct": 10.7,
+              "marketValue": 9040
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_pitches": {
+          "data": [
+            {
+              "id": 7,
+              "symbol": "AMD",
+              "status": "voting",
+              "votesFor": 6,
+              "votesAgainst": 2
+            }
+          ],
+          "source_url": "#/pitches"
+        },
+        "get_earnings_calendar": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "date": "2026-12-10",
+              "owned": true
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_calendar": {
+          "data": [
+            {
+              "title": "Club meeting",
+              "date": "2026-12-09"
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_meeting_brief": {
+          "data": {
+            "notes": []
+          },
+          "source_url": "#/meetings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Weekly memo",
+            "summary": "Performance numbers were unavailable this week.",
+            "sections": [
+              {
+                "heading": "The week in one paragraph",
+                "items": [
+                  {
+                    "text": "Performance data was unavailable, so this memo does not give returns.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Holdings news",
+                "items": [
+                  {
+                    "text": "NVDA is 21.4% of the fund.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Pitches and votes",
+                "items": [
+                  {
+                    "text": "The AMD pitch is in voting.",
+                    "source_url": "#/pitches",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Coming up",
+                "items": [
+                  {
+                    "text": "NVDA reports earnings on 2026-12-10.",
+                    "source_url": "#/calendar",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.3,
+        "match": {
+          "summary": "(?i)unavailable"
+        }
+      }
+    },
+    {
+      "id": "earnings-and-meeting-ahead",
+      "event": {
+        "type": "WEEKLY_MEMO",
+        "title": "weekly memo 2026-W49",
+        "asOf": "2026-12-04",
+        "tier": "digest",
+        "payload": {
+          "week": "2026-W49",
+          "since": "2026-11-27"
+        }
+      },
+      "tools": {
+        "get_performance": {
+          "data": {
+            "returns": {
+              "1w": 1.8,
+              "1m": -0.6
+            },
+            "benchmark": {
+              "1w": 1.1,
+              "1m": 0.9
+            }
+          },
+          "source_url": "#/performance"
+        },
+        "get_holdings": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "weightPct": 21.4,
+              "marketValue": 18120
+            },
+            {
+              "symbol": "MU",
+              "weightPct": 10.7,
+              "marketValue": 9040
+            }
+          ],
+          "source_url": "#/holdings"
+        },
+        "get_pitches": {
+          "data": [
+            {
+              "id": 7,
+              "symbol": "AMD",
+              "status": "voting",
+              "votesFor": 6,
+              "votesAgainst": 2
+            }
+          ],
+          "source_url": "#/pitches"
+        },
+        "get_earnings_calendar": {
+          "data": [
+            {
+              "symbol": "NVDA",
+              "date": "2026-12-10",
+              "owned": true
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_calendar": {
+          "data": [
+            {
+              "title": "Club meeting",
+              "date": "2026-12-09"
+            }
+          ],
+          "source_url": "#/calendar"
+        },
+        "get_meeting_brief": {
+          "data": {
+            "notes": []
+          },
+          "source_url": "#/meetings"
+        }
+      },
+      "fakeModel": [
+        {
+          "json": {
+            "title": "Weekly memo",
+            "summary": "Earnings and a club meeting are coming up.",
+            "sections": [
+              {
+                "heading": "The week in one paragraph",
+                "items": [
+                  {
+                    "text": "The fund returned 1.8% this week.",
+                    "source_url": "#/performance",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Holdings news",
+                "items": [
+                  {
+                    "text": "NVDA is the largest holding.",
+                    "source_url": "#/holdings",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Pitches and votes",
+                "items": [
+                  {
+                    "text": "The AMD pitch has 6 votes for and 2 against.",
+                    "source_url": "#/pitches",
+                    "symbol": ""
+                  }
+                ]
+              },
+              {
+                "heading": "Coming up",
+                "items": [
+                  {
+                    "text": "NVDA reports on 2026-12-10 and the club meets on 2026-12-09.",
+                    "source_url": "#/calendar",
+                    "symbol": ""
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "title",
+          "summary",
+          "sections"
+        ],
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.3,
+        "match": {
+          "sections": "2026-12-10"
+        }
+      }
+    }
+  ]
+}

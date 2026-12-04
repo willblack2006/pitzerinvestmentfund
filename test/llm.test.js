@@ -71,3 +71,14 @@ test("every golden case file has at least 5 cases and is ready to run offline", 
     assert.ok(f.cases.every((c) => c.fakeModel), `${f.agent} has a live-only case`);
   }
 });
+
+test("an eval run stops starting new cases once its spend cap is reached", async () => {
+  const evals = require("../lib/agents/evalAgents");
+  require("../lib/agents/workflows");
+  await require("../lib/settings").setSettings({ aiMonthlyCapUsd: 100, aiMemberDailyUsd: 100 });
+  const notes = [];
+  const results = await evals.runAll({ mode: "fake", only: ["filing_flash"], maxUsd: 0.0001, onResult: (r) => r.skipped && notes.push(r.notes[0]) });
+  assert.strictEqual(results.length, 1);
+  assert.strictEqual(notes.length, 4);
+  assert.match(notes[0], /spend cap/);
+});
