@@ -132,3 +132,14 @@ test("eval scoring: checks tools, text, sourcing, numbers and the tier", async (
   assert.equal(sum.passed, 1);
   assert.equal(sum.questions, 2);
 });
+
+test("Ask PIF: an answer no tool result backs is marked insufficient, one with a read source is answered", async () => {
+  replies.push(msg(answer("I could not find that.")));
+  const none = await runs.run({ workflow: "ask_pif" }, (ctx) => ask({ question: "What is our biggest holding?" }, ctx));
+  assert.equal(none.output.status, "insufficient");
+  assert.ok(none.output.missing.length);
+  mock(HOLD);
+  replies.push(call("get_holdings", {}, "gpt-6.1-sol", "a"), msg(answer("NVDA, [1]."), "gpt-6.1-sol"));
+  const some = await runs.run({ workflow: "ask_pif" }, (ctx) => ctx.agent({ tier: "mid", system: "s", user: "u", tools: ["get_holdings"], schema: require("../lib/agents/workflows/ask").SCHEMA }));
+  assert.ok(some.output.json.answer);
+});

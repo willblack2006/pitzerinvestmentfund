@@ -26,3 +26,18 @@ test("bad rows are caught: malformed date, future filing, internal data marked r
   assert.strictEqual(by["events: congress trades are never redistributable"].status, "fail");
   assert.strictEqual(by["events: filed_date is YYYY-MM-DD"].status, "ok");
 });
+
+test("database size: the cap comes from DB_CAP_GB and the warning starts at 70%", async () => {
+  const size = require("../lib/data/dbSize");
+  const s = await size.dbSize();
+  if (adb.driver !== "postgres") { assert.strictEqual(s.warn, false); assert.strictEqual(s.capBytes, null); return; }
+  process.env.DB_CAP_GB = "5";
+  assert.strictEqual((await size.dbSize()).capBytes, 5 * 1024 ** 3);
+  assert.strictEqual((await size.dbSize()).warn, false);
+  process.env.DB_CAP_GB = "0.000001"; // tiny cap: the test database is certainly over it
+  assert.strictEqual((await size.dbSize()).warn, true);
+  const res = await runChecks();
+  assert.strictEqual(res.find((r) => r.name.startsWith("database:")).status, "warn");
+  delete process.env.DB_CAP_GB;
+  assert.ok((await size.biggestTables(3)).length > 0);
+});

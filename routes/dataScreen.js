@@ -21,7 +21,10 @@ router.get("/data/screen", requireSignedIn, async (req, res) => {
 });
 
 router.get("/data/market", requireSignedIn, async (req, res) => {
-  res.json(await marketOverview());
+  const out = await marketOverview();
+  // ?range=1w|1m|3m adds the biggest movers over that window (needs a few days of stored history).
+  if (req.query.range) out.movers = await require("../lib/data/market").moversOver(String(req.query.range));
+  res.json(out);
 });
 
 // One symbol from the universe (what the screener last saw), for the ticker page.
@@ -30,7 +33,7 @@ router.get("/data/ticker/:symbol", requireSignedIn, async (req, res) => {
   if (!/^[A-Z0-9.\-]{1,12}$/.test(sym)) return res.status(400).json({ error: "Bad symbol." });
   const out = await screen({}, { limit: 5000 });
   const row = out.rows.find((r) => r.symbol === sym && canExpose(r, "members")) || null;
-  res.json({ row, source: out.source, as_of: out.as_of, configured: out.configured, stale: out.stale });
+  res.json({ row, source: out.source, as_of: out.as_of, configured: out.configured, stale: out.stale, history: row ? await require("../lib/data/universe").history(sym, 90) : [] });
 });
 
 module.exports = router;

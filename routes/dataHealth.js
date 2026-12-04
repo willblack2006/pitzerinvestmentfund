@@ -15,8 +15,9 @@ router.get("/admin/data-health", requireAdmin, async (req, res) => {
   // Which database the app is on, and (Postgres) how many migrations are applied and how big the database is.
   const database = { driver: adb.driver };
   if (adb.driver === "postgres") {
+    const size = require("../lib/data/dbSize");
     database.migrations = Number((await adb.one("SELECT COUNT(*) AS n FROM public.schema_migrations")).n);
-    database.bytes = Number((await adb.one("SELECT pg_database_size(current_database()) AS b")).b);
+    Object.assign(database, await size.dbSize(), { tables: await size.biggestTables() });
   }
   res.json({ ...out, database, checks: await require("../lib/data/validate").latest() });
 });

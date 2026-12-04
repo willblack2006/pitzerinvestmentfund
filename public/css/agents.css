@@ -422,3 +422,9 @@ a.agent-id:hover .agent-chip-name { color: var(--accent); }
 .inbox-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 0 var(--sp-2); }
 .inbox-group-head button { margin-left: auto; }
 .inbox-group > .inbox-list { padding-left: var(--sp-3); border-left: 2px solid var(--border); }
+
+/* Inline citation marks in an answer, and the "not enough data" state (Phase 5b). */
+.agent-cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; vertical-align: super; font-size: 0.7em; line-height: 1; font-weight: 600; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2, var(--panel-2)); color: var(--text-2); cursor: pointer; }
+.agent-cite:hover, .agent-cite:focus-visible { border-color: var(--accent, currentColor); color: var(--text); }
+.agent-src-list li.is-cited { background: var(--surface-2, var(--panel-2)); outline: 2px solid var(--accent, currentColor); outline-offset: 2px; border-radius: 6px; }
+.agent-insufficient { margin-bottom: var(--space-2, 8px); }
