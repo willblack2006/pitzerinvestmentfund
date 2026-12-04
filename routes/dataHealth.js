@@ -22,6 +22,12 @@ router.get("/admin/data-health", requireAdmin, async (req, res) => {
   res.json({ ...out, database, checks: await require("../lib/data/validate").latest() });
 });
 
+// Pull the Finviz universe now (instead of waiting for the after-close job); reports the real error if the pull fails.
+router.post("/admin/universe/pull", requireAdmin, async (req, res) => {
+  try { res.json({ ok: true, ...(await require("../lib/data/universe").pullUniverse()) }); }
+  catch (err) { res.status(502).json({ ok: false, error: String(err.message || err).slice(0, 300) }); }
+});
+
 router.post("/admin/data-checks/run", requireAdmin, async (req, res) => {
   res.json(await require("../lib/data/validate").validate());
 });
