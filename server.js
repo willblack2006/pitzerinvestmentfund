@@ -46,6 +46,7 @@ const app = express();
 app.get("/healthz", (req, res) => {
   require("./lib/db").one("SELECT 1 AS ok").then(() => res.json({ ok: true }), () => res.status(503).json({ ok: false }));
 });
+app.use(require("./lib/errorWatch").middleware);
 app.set("trust proxy", 1); // Render/most hosts sit behind one proxy; needed for per-IP rate limits
 app.disable("x-powered-by");
 app.use((req, res, next) => {
