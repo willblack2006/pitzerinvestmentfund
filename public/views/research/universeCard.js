@@ -1,7 +1,7 @@
 // "Market data" strip on a ticker page: the Finviz fields stored for the stock (valuation, growth, ownership,
 // street view), straight from the daily universe pull. Loads on its own so the page never waits on it.
 // Server: routes/dataScreen.js (/api/data/ticker/:symbol).
-import { esc, api, fmtCompact } from "../../shared.js";
+import { esc, api, fmtCompact, safeUrl } from "../../shared.js";
 
 const num = (n, d = 2) => (n == null ? "—" : Number(n).toFixed(d));
 const pct = (n) => (n == null ? "—" : `${Number(n).toFixed(2)}%`);
@@ -16,17 +16,30 @@ const FIELDS = [
   ["Next earnings", (r) => esc(r.earningsDate || "—")],
 ];
 
+const KIND = { insider: "Insider trade", congress: "Congress trade", material: "Material filing", stake: "5%+ holder filing", deal: "Tender offer", offering: "Offering", report: "Report", earnings: "Earnings" };
+const src = (u, label) => (!u ? "" : String(u).startsWith("#") ? `<a href="${esc(u)}">${esc(label)}</a>` : `<a href="${safeUrl(u)}" target="_blank" rel="noopener">${esc(label)}<span class="sr-only"> (opens in a new tab)</span></a>`);
+
+// Recent events and the agents' own briefs for this stock, each linked to its source or run.
+function latestHtml(latest) {
+  const ev = latest?.events || [], br = latest?.briefs || [];
+  if (!ev.length && !br.length) return "";
+  return `<p class="pf-sub">Latest on this stock</p><ul class="small">
+    ${br.map((b) => `<li><strong>Agent brief</strong> · ${esc(b.headline)} <span class="muted">${esc(String(b.createdAt || "").slice(0, 10))}</span> ${src(b.link, "Run")}</li>`).join("")}
+    ${ev.map((e) => `<li><strong>${esc(KIND[e.kind] || e.kind)}</strong> · ${esc(e.title)}${e.actor ? ` · ${esc(e.actor)}` : ""} <span class="muted">${esc(e.filedDate)}</span> ${src(e.url, "Source")}${e.internal ? ` <span class="badge badge-warn" title="Weak evidence, internal research only">internal</span>` : ""}</li>`).join("")}</ul>`;
+}
+
 export async function mountUniverseCard(target, symbol) {
   if (!target) return;
   let out;
   try { out = await api(`/api/data/ticker/${encodeURIComponent(symbol)}`); } catch { return; }
-  if (!out?.row) return; // not in the stored universe (or no key yet): show nothing rather than an empty box
-  const r = out.row;
-  const shown = FIELDS.filter(([, f]) => f(r) !== "—");
-  if (!shown.length) return;
-  target.innerHTML = `<section class="panel universe-card" aria-label="Market data for ${esc(symbol)}">
-    <p class="pf-sub">Market data</p>
+  const r = out?.row;
+  const shown = r ? FIELDS.filter(([, f]) => f(r) !== "—") : [];
+  const latest = latestHtml(out?.latest);
+  if (!shown.length && !latest) return; // nothing stored for this stock: show nothing rather than an empty box
+  target.innerHTML = `<section class="panel universe-card" aria-label="Stored data for ${esc(symbol)}">
+    ${shown.length ? `<p class="pf-sub">Market data</p>
     <dl class="universe-grid">${shown.map(([label, f]) => `<div><dt class="muted small">${esc(label)}</dt><dd>${f(r)}</dd></div>`).join("")}</dl>
-    <p class="muted small">From Finviz${out.as_of ? `, as of ${esc(String(out.as_of).slice(0, 10))}` : ""}${out.stale ? " (the last saved pull)" : ""}. For PIF members only.</p>
+    <p class="muted small">From Finviz${out.as_of ? `, as of ${esc(String(out.as_of).slice(0, 10))}` : ""}${out.stale ? " (the last saved pull)" : ""}. For PIF members only.</p>` : ""}
+    ${latest}
   </section>`;
 }

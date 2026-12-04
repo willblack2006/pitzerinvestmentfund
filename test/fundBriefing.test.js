@@ -31,3 +31,15 @@ test("the daily briefing lists moves and new events on tracked names only, and w
   assert.ok(b.events.every((e) => e.owned && e.link));
   assert.strictEqual(b.waiting.proposalCount, 1);
 });
+
+test("ticker page latest: recent events and agent brief headlines for one stock, newest first", async () => {
+  await require("../lib/db/bootstrap").bootstrap();
+  const as_of = new Date().toISOString(), today = as_of.slice(0, 10);
+  const table = adb.driver === "postgres" ? "events" : "alt_events";
+  await adb.run(`INSERT INTO ${table} (source, source_id, ticker, kind, title, filed_date, as_of, license) VALUES ('sec', 'lt1', 'LTLT', 'material', '8-K: leadership change', ?, ?, 'internal')`, [today, as_of]);
+  await adb.run("INSERT INTO agent_runs (workflow, status, symbol, output) VALUES ('filing_flash', 'done', 'LTLT', ?)", [JSON.stringify({ headline: "CFO resigns" })]);
+  await adb.run("INSERT INTO agent_runs (workflow, status, symbol, output) VALUES ('ask_pif', 'done', 'LTLT', ?)", [JSON.stringify({ headline: "private question" })]);
+  const l = await require("../lib/data/tickerLatest").tickerLatest("LTLT");
+  assert.deepStrictEqual(l.events.map((e) => e.title), ["8-K: leadership change"]);
+  assert.deepStrictEqual(l.briefs.map((b) => b.headline), ["CFO resigns"]);   // Ask PIF runs are private and never listed
+});
