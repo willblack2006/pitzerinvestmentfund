@@ -21,7 +21,10 @@ router.get("/data/screen", requireSignedIn, async (req, res) => {
 });
 
 router.get("/data/market", requireSignedIn, async (req, res) => {
-  res.json(await marketOverview());
+  const out = await marketOverview();
+  // ?range=1w|1m|3m adds the biggest movers over that window (needs a few days of stored history).
+  if (req.query.range) out.movers = await require("../lib/data/market").moversOver(String(req.query.range));
+  res.json(out);
 });
 
 // One symbol from the universe (what the screener last saw), for the ticker page.
