@@ -555,6 +555,7 @@ export async function mount(container, params) {
       </div>
     </div>
     ${partial.length && tab === "overview" ? `<p class="notice" role="note">Some data couldn't be loaded (${partial.map(esc).join(", ")}). The rest of the page is still accurate.</p>` : ""}
+    ${tab === "overview" && unlocked ? `<div id="universeCard"></div>` : ""}
     <div class="rdoc">
       <nav class="rdoc-outline" aria-label="${esc(symbol)} research sections">
         ${TABS.map(([k, label]) => `<a class="rdoc-link" data-sec="${k}" href="${k === "overview" ? base : `${base}/${k}`}"${k === tab ? ' aria-current="true"' : ""}>${label}</a>`).join("")}
@@ -562,6 +563,7 @@ export async function mount(container, params) {
       <div class="rdoc-body" id="tabBody"></div>
     </div>`;
 
+  if (tab === "overview" && unlocked) import("./research/universeCard.js").then((m) => m.mountUniverseCard(el("universeCard"), symbol)).catch(() => {});
   const body = el("tabBody");
   const tctx = { symbol, data, fund, price, unlocked, isFinancial: isFinancialSector(data) };
   // Options is a deep table, so it keeps a page of its own. Everything else is one document:

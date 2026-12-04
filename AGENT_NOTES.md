@@ -410,3 +410,9 @@ Format:
 - Plan for the rest of the build: `docs/build/phase5-plan.md` (5a to 5e, then go-live).
 - `lib/agents/runs.js`: per-run spend cap (setting `aiRunCapUsd`, default $1, 0 = off) checked before every model call (`RunCapError`, code `run_cap`); answers that parse but break the schema get one repair (`lib/agents/schemaCheck.js`, a small JSON Schema subset validator), unparseable text still throws "malformed" so Ask PIF keeps escalating tiers; runs record `agentVersion`, `promptHash`, `schemaHash` (migration 0011, `lib/schema/runTraces.js`).
 - Not yet shown in the run trace UI (5d).
+
+## 2026-12-04 — Phase 5b and Finviz core: universe pull, history, ticker strip, database size (lane A)
+- 5b: `lib/agents/answerStatus.js` marks an Ask PIF answer `answered | partial | insufficient` from the run's evidence (sourced claims, unbacked numbers) with `missing[]`; the answer card shows a "Not enough data" notice and `[n]` marks that jump to the numbered source. No schema change (strict-mode schemas would have broken every scripted model reply).
+- Finviz core: `lib/data/universe.js` (job `universe:pull`: weekday after 21:00 UTC with a key set, once a day) stores the whole universe in `screen_snapshot` and one row per stock in `screen_history` (migration 0012, kept 400 days; refuses a response under 500 rows). Fixed: an unfiltered screener pull used to store only the first 100 to 500 rows. `/api/data/ticker/:symbol` now returns 90 days of history; ticker pages show a "Market data" strip (`public/views/research/universeCard.js`).
+- `lib/data/dbSize.js`: database size against `DB_CAP_GB` (default 5), tile on Data health with the biggest tables, nightly check warns at 70%.
+- Growth estimates per source are in `docs/build/phase5-plan.md`.

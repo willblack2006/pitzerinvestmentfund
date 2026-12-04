@@ -15,6 +15,29 @@ Most of the agent platform already exists (`lib/agents/`: run log, tiers, `verif
 | Cost against budget | monthly bar on the agents page | no per-run cost against the run cap; no route and eval page | 5d |
 | Human approval for side effects | proposals queue | audit that every new agent writes only through it | 5e |
 
+## The point of the build, and the revised order (2026-12-04)
+Every stock researchable from one Postgres, with Finviz Elite as the market-data backbone (screener, ticker pages, market views), validated data, and cheap AI on top. The agent work (5a to 5e) serves that; it is not the goal. So the Finviz core comes before 5c to 5e:
+
+- **2b-1 (built):** daily universe pull after the US close (`lib/data/universe.js`, job `universe:pull`), whole universe stored as the snapshot (earlier, only the first 100 to 500 rows were saved: fixed), one compact row per stock per trading day in `screen_history` (kept 400 days).
+- **2b-2 (built):** a "Market data" strip on every ticker page from the stored Finviz fields, with 90 days of history available from `/api/data/ticker/:symbol`.
+- **2b-3 (needs the key to verify):** Finviz's insider-trade, news and quote exports. Built against the documented format and checked on the first real pull.
+- **2b-4:** sector heat map and "movers over time" from `screen_history`; saved screener views.
+- Database size: tile and a nightly check on Data health, warning at 70% of the plan's storage (`DB_CAP_GB`, default 5).
+
+### Rough growth per data source (estimates, to be replaced by the real numbers on Data health after two weeks)
+| Source | Rows | Size | Notes |
+|---|---|---|---|
+| Screener snapshot (`cache.screen_snapshot`) | about 8,000 | 10 to 12 MB, flat | overwritten each pull |
+| Daily history (`cache.screen_history`) | about 8,000 a day | about 0.8 MB a day, 200 to 220 MB steady | pruned at 400 days |
+| SEC events (`facts.events`) | holdings and watchlist only | under 5 MB a year | all companies: about 250 MB a year |
+| 13F positions (`facts.thirteenf_*`) | tracked funds only | about 5 MB a year | 1,000 funds would be about 500 MB a year, not planned |
+| Series (`facts.alt_series`: macro, FINRA short volume) | macro small; all symbols daily | macro under 5 MB; short volume about 140 MB a year | short volume for all symbols only if we turn it on |
+| Agent runs and traces (`app.agent_runs`) | 20 to 50 runs a day | 0.1 to 0.4 GB a year | biggest app-side grower; plan: shrink step logs after 90 days |
+| API and news cache | expiring | 50 to 100 MB steady | capped by expiry |
+| Members, positions, notes, feed | small | under 20 MB | |
+
+Expected: about 0.5 GB after year one, worst case 1.5 GB a year. At 5 GB the 70% warning (3.5 GB) is more than two years away unless short volume and all-company SEC events are both turned on.
+
 ## PRs, in order
 
 1. **5a Run guard rails and traces.** `RunCap` (steps, output tokens, USD per run, defaults from settings, per-agent override) checked in `turn()`; a local validator for the schema subset we use, retry once with the error, then fail the run; `agent_runs` gains `agentVersion`, `promptHash`, `schemaHash`, `model` (migration 0011 plus `lib/schema/`), shown in the run trace. Needs Will: nothing.
