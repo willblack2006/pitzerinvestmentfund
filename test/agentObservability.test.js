@@ -206,7 +206,7 @@ test("evals: golden cases lint clean and pass offline with scripted replies", as
       [r.agent, r.id, r.pass ? 1 : 0, JSON.stringify({ checks: r.checks, notes: r.notes }), r.costUsd || 0, r.runId || null, r.error || null, sql(new Date())]);
   } else evals.save(db, results, "fake");
   const ff = await metrics.agentStats(await keyFor("filing_flash"), { days: 2 });
-  assert.equal(ff.lastEval.cases, 2); assert.equal(ff.lastEval.passed, 2);
+  assert.equal(ff.lastEval.cases, 5); assert.equal(ff.lastEval.passed, 5);
 });
 
 test("evals: a made-up quote and a wrong headline fail their checks", async () => {

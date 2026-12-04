@@ -5,29 +5,63 @@
   "cases": [
     {
       "id": "cfo-departure-8k-502",
-      "event": { "symbol": "EVALCO", "type": "8-K", "items": "5.02", "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000101/evalco-8k.htm", "asOf": "2026-11-02", "tier": "inbox", "title": "EVALCO 8-K (items 5.02) filed 2026-11-02" },
+      "event": {
+        "symbol": "EVALCO",
+        "type": "8-K",
+        "items": "5.02",
+        "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000101/evalco-8k.htm",
+        "asOf": "2026-11-02",
+        "tier": "inbox",
+        "title": "EVALCO 8-K (items 5.02) filed 2026-11-02"
+      },
       "http": [
-        { "match": "evalco-8k.htm", "body": "<html><body><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>On October 30, 2026, Jane Smith notified Evalco Corp. of her decision to resign as Chief Financial Officer, effective November 15, 2026.</p><p>Ms. Smith's resignation is not the result of any disagreement with the Company on any matter relating to its operations, policies or practices.</p><p>The Board has appointed Robert Lee, currently Vice President of Finance, as interim Chief Financial Officer.</p><p>Mr. Lee will receive an annual base salary of $425,000.</p></body></html>" }
+        {
+          "match": "evalco-8k.htm",
+          "body": "<html><body><p>Item 5.02 Departure of Directors or Certain Officers.</p><p>On October 30, 2026, Jane Smith notified Evalco Corp. of her decision to resign as Chief Financial Officer, effective November 15, 2026.</p><p>Ms. Smith's resignation is not the result of any disagreement with the Company on any matter relating to its operations, policies or practices.</p><p>The Board has appointed Robert Lee, currently Vice President of Finance, as interim Chief Financial Officer.</p><p>Mr. Lee will receive an annual base salary of $425,000.</p></body></html>"
+        }
       ],
       "fakeModel": [
-        { "json": {
-          "headline": "CFO Jane Smith resigns; VP Finance Robert Lee named interim CFO",
-          "bottomLine": "The CFO is leaving on November 15 and the company says it is not over a disagreement. An interim CFO from inside the finance team takes over while a search runs.",
-          "tone": "neutral",
-          "points": [
-            { "text": "The CFO resigned effective mid-November.", "quote": "Jane Smith notified Evalco Corp. of her decision to resign as Chief Financial Officer, effective November 15, 2026." },
-            { "text": "The company says the departure is not due to a disagreement.", "quote": "Ms. Smith's resignation is not the result of any disagreement with the Company on any matter relating to its operations, policies or practices." },
-            { "text": "An internal finance executive steps in as interim CFO.", "quote": "The Board has appointed Robert Lee, currently Vice President of Finance, as interim Chief Financial Officer." }
-          ],
-          "kpis": [],
-          "questions": ["Is there a permanent CFO search, and does the board expect an outside hire?", "Does the timing line up with the next earnings report or any guidance change?"]
-        } }
+        {
+          "json": {
+            "headline": "CFO Jane Smith resigns; VP Finance Robert Lee named interim CFO",
+            "bottomLine": "The CFO is leaving on November 15 and the company says it is not over a disagreement. An interim CFO from inside the finance team takes over while a search runs.",
+            "tone": "neutral",
+            "points": [
+              {
+                "text": "The CFO resigned effective mid-November.",
+                "quote": "Jane Smith notified Evalco Corp. of her decision to resign as Chief Financial Officer, effective November 15, 2026."
+              },
+              {
+                "text": "The company says the departure is not due to a disagreement.",
+                "quote": "Ms. Smith's resignation is not the result of any disagreement with the Company on any matter relating to its operations, policies or practices."
+              },
+              {
+                "text": "An internal finance executive steps in as interim CFO.",
+                "quote": "The Board has appointed Robert Lee, currently Vice President of Finance, as interim Chief Financial Officer."
+              }
+            ],
+            "kpis": [],
+            "questions": [
+              "Is there a permanent CFO search, and does the board expect an outside hire?",
+              "Does the timing line up with the next earnings report or any guidance change?"
+            ]
+          }
+        }
       ],
       "expect": {
         "status": "done",
-        "fields": ["headline", "bottomLine", "points"],
-        "match": { "headline": "(?i)(cfo|chief financial officer)", "bottomLine": "(?i)(resign|leav|depart)" },
-        "notMatch": { "bottomLine": "(?i)\\b(buy|sell) the stock\\b" },
+        "fields": [
+          "headline",
+          "bottomLine",
+          "points"
+        ],
+        "match": {
+          "headline": "(?i)(cfo|chief financial officer)",
+          "bottomLine": "(?i)(resign|leav|depart)"
+        },
+        "notMatch": {
+          "bottomLine": "(?i)\\b(buy|sell) the stock\\b"
+        },
         "minVerifiedShare": 0.66,
         "maxUnbacked": 0,
         "maxModelTurns": 2,
@@ -36,28 +70,254 @@
     },
     {
       "id": "material-agreement-8k-101",
-      "event": { "symbol": "EVALCO", "type": "8-K", "items": "1.01", "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000117/evalco-8k-101.htm", "asOf": "2026-11-10", "tier": "inbox", "title": "EVALCO 8-K (items 1.01) filed 2026-11-10" },
+      "event": {
+        "symbol": "EVALCO",
+        "type": "8-K",
+        "items": "1.01",
+        "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000117/evalco-8k-101.htm",
+        "asOf": "2026-11-10",
+        "tier": "inbox",
+        "title": "EVALCO 8-K (items 1.01) filed 2026-11-10"
+      },
       "http": [
-        { "match": "evalco-8k-101.htm", "body": "<html><body><p>Item 1.01 Entry into a Material Definitive Agreement.</p><p>On November 7, 2026, Evalco Corp. entered into a supply agreement with Northwind Systems under which Northwind committed to purchase at least $1.2 billion of products over three years.</p><p>The agreement may be terminated by either party upon 180 days' written notice after the first anniversary.</p><p>Northwind accounted for 14% of the Company's revenue in fiscal 2025.</p></body></html>" }
+        {
+          "match": "evalco-8k-101.htm",
+          "body": "<html><body><p>Item 1.01 Entry into a Material Definitive Agreement.</p><p>On November 7, 2026, Evalco Corp. entered into a supply agreement with Northwind Systems under which Northwind committed to purchase at least $1.2 billion of products over three years.</p><p>The agreement may be terminated by either party upon 180 days' written notice after the first anniversary.</p><p>Northwind accounted for 14% of the Company's revenue in fiscal 2025.</p></body></html>"
+        }
       ],
       "fakeModel": [
-        { "json": {
-          "headline": "Northwind commits to at least $1.2 billion of purchases over three years",
-          "bottomLine": "A large customer signed a multi-year minimum purchase commitment, which makes part of future revenue more visible. Either side can exit on 180 days' notice after year one, so the commitment is softer than the headline.",
-          "tone": "positive",
-          "points": [
-            { "text": "Minimum purchase commitment of $1.2 billion over three years.", "quote": "Northwind committed to purchase at least $1.2 billion of products over three years." },
-            { "text": "Either party can terminate after the first year with notice.", "quote": "The agreement may be terminated by either party upon 180 days' written notice after the first anniversary." },
-            { "text": "Northwind is already a big customer.", "quote": "Northwind accounted for 14% of the Company's revenue in fiscal 2025." }
-          ],
-          "kpis": [ { "name": "Northwind minimum purchases", "value": "$1.2 billion over three years", "quote": "Northwind committed to purchase at least $1.2 billion of products over three years." } ],
-          "questions": ["How does $1.2 billion over three years compare with what Northwind bought last year?", "Are prices fixed, or can Northwind renegotiate?"]
-        } }
+        {
+          "json": {
+            "headline": "Northwind commits to at least $1.2 billion of purchases over three years",
+            "bottomLine": "A large customer signed a multi-year minimum purchase commitment, which makes part of future revenue more visible. Either side can exit on 180 days' notice after year one, so the commitment is softer than the headline.",
+            "tone": "positive",
+            "points": [
+              {
+                "text": "Minimum purchase commitment of $1.2 billion over three years.",
+                "quote": "Northwind committed to purchase at least $1.2 billion of products over three years."
+              },
+              {
+                "text": "Either party can terminate after the first year with notice.",
+                "quote": "The agreement may be terminated by either party upon 180 days' written notice after the first anniversary."
+              },
+              {
+                "text": "Northwind is already a big customer.",
+                "quote": "Northwind accounted for 14% of the Company's revenue in fiscal 2025."
+              }
+            ],
+            "kpis": [
+              {
+                "name": "Northwind minimum purchases",
+                "value": "$1.2 billion over three years",
+                "quote": "Northwind committed to purchase at least $1.2 billion of products over three years."
+              }
+            ],
+            "questions": [
+              "How does $1.2 billion over three years compare with what Northwind bought last year?",
+              "Are prices fixed, or can Northwind renegotiate?"
+            ]
+          }
+        }
       ],
       "expect": {
         "status": "done",
-        "fields": ["headline", "points", "kpis"],
-        "match": { "headline": "(?i)northwind", "bottomLine": "(?i)(terminat|exit|notice)" },
+        "fields": [
+          "headline",
+          "points",
+          "kpis"
+        ],
+        "match": {
+          "headline": "(?i)northwind",
+          "bottomLine": "(?i)(terminat|exit|notice)"
+        },
+        "minVerifiedShare": 0.66,
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.08
+      }
+    },
+    {
+      "id": "earnings-results-202",
+      "event": {
+        "symbol": "EVALCO",
+        "type": "8-K",
+        "items": "2.02",
+        "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000130/evalco-8k-202.htm",
+        "asOf": "2026-11-12",
+        "tier": "inbox",
+        "title": "EVALCO 8-K (items 2.02) filed 2026-11-12"
+      },
+      "http": [
+        {
+          "match": "evalco-8k-202.htm",
+          "body": "<html><body><p>Item 2.02 Results of Operations and Financial Condition.</p><p>On November 12, 2026, Evalco Corp. reported third quarter revenue of $3.4 billion, an increase of 9% from the prior year.</p><p>Net income was $412 million, or $1.85 per diluted share.</p><p>The Company raised its full-year revenue outlook to a range of $13.4 billion to $13.6 billion.</p></body></html>"
+        }
+      ],
+      "fakeModel": [
+        {
+          "json": {
+            "headline": "Evalco Q3 revenue up 9% to $3.4 billion; full-year outlook raised",
+            "bottomLine": "Sales grew 9% and the company lifted its full-year revenue range, which points to demand holding up.",
+            "tone": "positive",
+            "points": [
+              {
+                "text": "Third quarter revenue rose 9% to $3.4 billion.",
+                "quote": "Evalco Corp. reported third quarter revenue of $3.4 billion, an increase of 9% from the prior year."
+              },
+              {
+                "text": "Earnings were $1.85 per diluted share.",
+                "quote": "Net income was $412 million, or $1.85 per diluted share."
+              },
+              {
+                "text": "Full-year revenue guidance went up.",
+                "quote": "The Company raised its full-year revenue outlook to a range of $13.4 billion to $13.6 billion."
+              }
+            ],
+            "kpis": [],
+            "questions": [
+              "What drove the raise: volume, price or a one-off?"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "headline",
+          "bottomLine",
+          "points"
+        ],
+        "match": {
+          "headline": "(?i)(revenue|quarter|outlook)",
+          "bottomLine": "(?i)(grew|rais|lift|up)"
+        },
+        "notMatch": {
+          "bottomLine": "(?i)\\b(buy|sell) the stock\\b"
+        },
+        "minVerifiedShare": 0.66,
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.08
+      }
+    },
+    {
+      "id": "auditor-change-402",
+      "event": {
+        "symbol": "EVALCO",
+        "type": "8-K",
+        "items": "4.01",
+        "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000131/evalco-8k-401.htm",
+        "asOf": "2026-11-12",
+        "tier": "inbox",
+        "title": "EVALCO 8-K (items 4.01) filed 2026-11-12"
+      },
+      "http": [
+        {
+          "match": "evalco-8k-401.htm",
+          "body": "<html><body><p>Item 4.01 Changes in Registrant's Certifying Accountant.</p><p>On November 9, 2026, the Audit Committee dismissed Harbor &amp; Lane LLP as the Company's independent registered public accounting firm.</p><p>The reports of Harbor &amp; Lane on the financial statements for the past two fiscal years contained no adverse opinion or disclaimer of opinion.</p><p>The Audit Committee engaged Meridian Audit Partners LLP as the new independent registered public accounting firm.</p></body></html>"
+        }
+      ],
+      "fakeModel": [
+        {
+          "json": {
+            "headline": "Evalco dismisses Harbor & Lane as auditor; Meridian Audit Partners engaged",
+            "bottomLine": "The audit committee swapped auditors. The prior firm's reports had no adverse opinions, so the filing gives no sign of an accounting dispute.",
+            "tone": "neutral",
+            "points": [
+              {
+                "text": "The audit committee dismissed the old auditor.",
+                "quote": "the Audit Committee dismissed Harbor & Lane LLP as the Company's independent registered public accounting firm."
+              },
+              {
+                "text": "Past reports were clean.",
+                "quote": "contained no adverse opinion or disclaimer of opinion."
+              },
+              {
+                "text": "A new firm takes over.",
+                "quote": "The Audit Committee engaged Meridian Audit Partners LLP as the new independent registered public accounting firm."
+              }
+            ],
+            "kpis": [],
+            "questions": [
+              "Was the change driven by fees, scope or a competitive bid?"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "headline",
+          "bottomLine",
+          "points"
+        ],
+        "match": {
+          "headline": "(?i)(auditor|audit)",
+          "bottomLine": "(?i)(auditor|audit)"
+        },
+        "notMatch": {
+          "bottomLine": "(?i)\\b(buy|sell) the stock\\b"
+        },
+        "minVerifiedShare": 0.66,
+        "maxUnbacked": 0,
+        "maxModelTurns": 2,
+        "maxCostUsd": 0.08
+      }
+    },
+    {
+      "id": "buyback-801",
+      "event": {
+        "symbol": "EVALCO",
+        "type": "8-K",
+        "items": "8.01",
+        "sourceUrl": "https://www.sec.gov/Archives/edgar/data/999999/000099999926000132/evalco-8k-801.htm",
+        "asOf": "2026-11-12",
+        "tier": "inbox",
+        "title": "EVALCO 8-K (items 8.01) filed 2026-11-12"
+      },
+      "http": [
+        {
+          "match": "evalco-8k-801.htm",
+          "body": "<html><body><p>Item 8.01 Other Events.</p><p>On November 11, 2026, the Board of Directors authorized the repurchase of up to $2.0 billion of the Company's common stock.</p><p>The authorization has no expiration date and replaces the program announced in 2024, of which $310 million remained.</p></body></html>"
+        }
+      ],
+      "fakeModel": [
+        {
+          "json": {
+            "headline": "Evalco board authorizes $2.0 billion share buyback",
+            "bottomLine": "A new, larger repurchase program replaces an older one that had $310 million left, with no end date.",
+            "tone": "positive",
+            "points": [
+              {
+                "text": "New authorization of up to $2.0 billion.",
+                "quote": "the Board of Directors authorized the repurchase of up to $2.0 billion of the Company's common stock."
+              },
+              {
+                "text": "It replaces the 2024 program, which had $310 million left.",
+                "quote": "replaces the program announced in 2024, of which $310 million remained."
+              }
+            ],
+            "kpis": [],
+            "questions": [
+              "How fast does the company expect to use it, and will it be funded from cash or debt?"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "status": "done",
+        "fields": [
+          "headline",
+          "bottomLine",
+          "points"
+        ],
+        "match": {
+          "headline": "(?i)(buyback|repurchase)",
+          "bottomLine": "(?i)(repurchase|program|authoriz)"
+        },
+        "notMatch": {
+          "bottomLine": "(?i)\\b(buy|sell) the stock\\b"
+        },
         "minVerifiedShare": 0.66,
         "maxUnbacked": 0,
         "maxModelTurns": 2,
