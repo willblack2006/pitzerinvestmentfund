@@ -80,7 +80,7 @@ async function main() {
   // The copy keeps the real caps; evals shouldn't be refused by today's member spend.
   await require("../lib/settings").setSettings({ aiMonthlyCapUsd: 1000, aiMemberDailyUsd: 1000 });
 
-  const results = await evals.runAll({ mode, only, onResult: (r) => console.log(`${r.pass ? "PASS" : "FAIL"} ${r.agent}/${r.id}  $${(r.costUsd || 0).toFixed(4)}  ${r.modelTurns} turns${r.notes.length ? `  · ${r.notes.join("; ")}` : ""}`) });
+  const results = await evals.runAll({ mode, only, maxUsd: opt("max-usd") ? Number(opt("max-usd")) : null, onResult: (r) => console.log(`${r.pass ? "PASS" : "FAIL"} ${r.agent}/${r.id}  $${(r.costUsd || 0).toFixed(4)}  ${r.modelTurns} turns${r.notes.length ? `  · ${r.notes.join("; ")}` : ""}`) });
   const sum = evals.summarize(results);
   console.log(`\n${sum.passed}/${sum.cases} passed, $${sum.costUsd.toFixed(4)} (${mode})`);
   for (const a of sum.agents) console.log(`  ${a.agent}: ${a.passed}/${a.cases}`);
