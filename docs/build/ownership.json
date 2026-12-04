@@ -24,6 +24,8 @@
       "lib/db/**",
       "scripts/pg-*.js",
       "lib/llm/**",
+      "lib/agents/schemaCheck.js",
+      "test/agentRunGuard.test.js",
       "routes/llmRoutes.js",
       "test/llm.test.js",
       "lib/data/validate.js",
