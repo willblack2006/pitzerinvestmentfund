@@ -51,3 +51,17 @@ test("screen sends the token as a query parameter, retries a 429, and never leak
   delete process.env.FINVIZ_API_TOKEN;
   await assert.rejects(finviz.screen({}), /FINVIZ_API_TOKEN/);
 });
+
+test("token trims whitespace and quotes, accepts misnamings, and the missing-key message names the variable without the value", () => {
+  assert.strictEqual(finviz.token({ FINVIZ_API_TOKEN: '  "abc123"\n' }), "abc123");
+  assert.strictEqual(finviz.token({ FINVIZ_API_TOKEN: "'abc123'" }), "abc123");
+  assert.strictEqual(finviz.token({ FINVIZ_API_KEY: "k2" }), "k2");
+  assert.strictEqual(finviz.token({ FINVIZ_API_TOKEN: "  ", FINVIZ_TOKEN: "k3" }), "k3");
+  assert.strictEqual(finviz.keyProblem({ FINVIZ_API_TOKEN: "x" }), null);
+  assert.match(finviz.keyProblem({}), /FINVIZ_API_TOKEN is missing/);
+  assert.match(finviz.keyProblem({ FINVIZ_API_TOKEN: "" }), /set but empty \(zero characters\)/);
+  assert.match(finviz.keyProblem({ FINVIZ_API_TOKEN: ' "" ' }), /only whitespace or quotes/);
+  const m = finviz.keyProblem({ FINVIZ_URL: "https://secret-value" });
+  assert.match(m, /FINVIZ_URL/);
+  assert.ok(!m.includes("secret-value"));
+});

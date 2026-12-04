@@ -1,7 +1,7 @@
 const express = require("express");
 const { requireSignedIn } = require("../middleware/auth");
 const { screen } = require("../lib/data/screen");
-const { configured } = require("../lib/data/finviz");
+const { configured, keyProblem } = require("../lib/data/finviz");
 const { canExpose } = require("../lib/data/license");
 const { marketOverview } = require("../lib/data/market");
 
@@ -9,7 +9,7 @@ const router = express.Router();
 const FILTERS = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin", "exchange"];
 
 router.get("/data/status", requireSignedIn, (req, res) => {
-  res.json({ finviz: { configured: configured() } });
+  res.json({ finviz: { configured: configured(), problem: keyProblem() } });
 });
 
 router.get("/data/screen", requireSignedIn, async (req, res) => {
