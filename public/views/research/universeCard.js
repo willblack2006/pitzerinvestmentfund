@@ -21,10 +21,14 @@ const src = (u, label) => (!u ? "" : String(u).startsWith("#") ? `<a href="${esc
 
 // Recent events and the agents' own briefs for this stock, each linked to its source or run.
 function latestHtml(latest) {
-  const ev = latest?.events || [], br = latest?.briefs || [];
-  if (!ev.length && !br.length) return "";
+  const ev = latest?.events || [], br = latest?.briefs || [], hl = latest?.headlines || [];
+  // Finviz insider trades fill in only when the SEC collector has none for this stock.
+  const fi = ev.some((e) => e.kind === "insider") ? [] : (latest?.insiders || []);
+  if (!ev.length && !br.length && !hl.length && !fi.length) return "";
   return `<p class="pf-sub">Latest on this stock</p><ul class="small">
     ${br.map((b) => `<li><strong>Agent brief</strong> · ${esc(b.headline)} <span class="muted">${esc(String(b.createdAt || "").slice(0, 10))}</span> ${src(b.link, "Run")}</li>`).join("")}
+    ${hl.map((h) => `<li><strong>News</strong> · ${esc(h.title)}${h.source ? ` <span class="muted">${esc(h.source)}</span>` : ""} ${src(h.url, "Read")}</li>`).join("")}
+    ${fi.map((t) => `<li><strong>Insider trade</strong> · ${esc(t.owner)}${t.relationship ? ` (${esc(t.relationship)})` : ""} ${esc(t.transaction || "")}${t.shares ? ` ${Number(t.shares).toLocaleString()} shares` : ""}${t.valueUsd ? ` ($${fmtCompact(t.valueUsd)})` : ""} <span class="muted">${esc(t.day || "")}</span> ${src(t.url, "Form 4")}</li>`).join("")}
     ${ev.map((e) => `<li><strong>${esc(KIND[e.kind] || e.kind)}</strong> · ${esc(e.title)}${e.actor ? ` · ${esc(e.actor)}` : ""} <span class="muted">${esc(e.filedDate)}</span> ${src(e.url, "Source")}${e.internal ? ` <span class="badge badge-warn" title="Weak evidence, internal research only">internal</span>` : ""}</li>`).join("")}</ul>`;
 }
 

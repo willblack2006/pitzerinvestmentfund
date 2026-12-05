@@ -28,6 +28,12 @@ router.post("/admin/universe/pull", requireAdmin, async (req, res) => {
   catch (err) { res.status(502).json({ ok: false, error: String(err.message || err).slice(0, 300) }); }
 });
 
+// Calls the Finviz quote, news and insider exports once each and shows their headers, so the formats can be confirmed.
+router.post("/admin/finviz/probe", requireAdmin, async (req, res) => {
+  try { res.json({ ok: true, exports: await require("../lib/data/finviz").probe() }); }
+  catch (err) { res.status(502).json({ ok: false, error: String(err.message || err).slice(0, 300) }); }
+});
+
 router.post("/admin/data-checks/run", requireAdmin, async (req, res) => {
   res.json(await require("../lib/data/validate").validate());
 });
