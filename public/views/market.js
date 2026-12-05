@@ -1,6 +1,8 @@
 // Market overview: how each sector is doing and the biggest movers, from the screener universe.
 // Route #/market. Server: routes/dataScreen.js (/api/data/market).
-import { esc, api, pageHead, skeleton, errorState } from "../shared.js";
+import { esc, api, pageHead, skeleton, errorState, subTabs } from "../shared.js";
+import { MARKET_TABS } from "./insiders.js";
+import { noDataYet, bindPullNow } from "./screen.js";
 
 export const title = "Market overview";
 
@@ -43,13 +45,14 @@ function movers(heading, list, windowed) {
 }
 
 export async function mount(container) {
-  container.innerHTML = pageHead("Market overview", "Sector breadth and the biggest movers across the whole market.") + `<div class="page-pad">${skeleton("rows", { rows: 6 })}</div>`;
+  container.innerHTML = subTabs(MARKET_TABS, "#/market") + pageHead("Market overview", "Sector breadth and the biggest movers across the whole market.") + `<div class="page-pad">${skeleton("rows", { rows: 6 })}</div>`;
   const body = container.querySelector(".page-pad");
   let out;
   try { out = await api("/api/data/market"); }
   catch (err) { body.innerHTML = errorState({ title: "Couldn't load the market overview.", detail: err.message }); return; }
   if (!out.breadth.total) {
-    body.innerHTML = `<p class="muted">${out.configured ? "No market data yet." : "The market overview needs the Finviz key (FINVIZ_API_TOKEN) on the server, and none has been pulled yet."}</p>`;
+    body.innerHTML = noDataYet(out.configured);
+    bindPullNow(body, () => mount(container));
     return;
   }
   const note = out.source === "snapshot" ? `Showing the last saved pull${out.as_of ? ` (${esc(out.as_of.slice(0, 16).replace("T", " "))} UTC)` : ""}${out.error ? ", because the live pull failed" : ""}.` : "Live from Finviz.";
