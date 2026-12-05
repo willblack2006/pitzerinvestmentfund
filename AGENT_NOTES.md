@@ -425,3 +425,9 @@ Format:
 - 5e: `market_scan` (scheduled weekdays after 22:00 UTC; reads `/api/data/market-scan` via the `get_market_scan` tool: holdings and watchlist moves, breadth, failing nightly checks; output goes to the digest, no other writes). It quotes moves from a `move` text field because the number check compares unsigned prose with signed data.
 - Saved screener views: `screen_views` table (migration 0013, `lib/schema/screenViews.js`), `routes/screenViews.js`, UI on the screener.
 - Data health has a "Pull Finviz now" button (`POST /api/admin/universe/pull`) that shows the real error if the first live pull fails. The live Finviz export format is still unverified until that runs with the key.
+
+## 2026-12-05 — Finviz quote/news/insider exports, briefing, alerts, backups
+- Built: daily briefing (`lib/fundBriefing.js`), fund alerts (hourly, `fund:alerts`), ticker "Latest" panel, Postgres export + restore check (`lib/backupPg.js`, `backup:pg`), error alert (`lib/errorWatch.js`), eval schedule env vars.
+- Finviz exports (`quoteHistory`, `news`, `insiders` in `lib/data/finviz.js`) are parsed by header name from REMEMBERED formats, not verified. Data health has a "Test news, insider and price exports" button (`POST /api/admin/finviz/probe`) that shows real headers. If one fails, fix the column names or set `FINVIZ_QUOTE_URL`, `FINVIZ_NEWS_URL`, `FINVIZ_INSIDER_URL`.
+- `universe.backfillTracked` fills 120 days of closes for held/watchlist names with under 30 history rows.
+- Still open: SEC golden numbers, `ctx.ai` not routed via `lib/llm`, `ai_summaries`, `facts.securities.license`, P1-16 (drop SQLite) ~2 weeks after cutover.
