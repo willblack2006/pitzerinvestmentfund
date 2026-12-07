@@ -40,6 +40,17 @@ const COLSETS = [
   ["analysts", "Analysts", ["price", "targetPrice", "upside", "analystRecom", "earningsDate"]],
 ];
 
+// ---- Starting screens (built on the house definitions in lib/data/fields.js) ----
+const TEMPLATES = [
+  ["Value", ["pePctile:max:30", "profitMargin:min:0", "marketCap:min:2000000000"], "pePctile"],
+  ["Quality compounders", ["roe:min:15", "debtToEquity:max:1", "profitMargin:min:10", "epsGrowthNextYear:min:8"], "-roe"],
+  ["Dividend income", ["dividendYield:min:3", "payoutRatio:max:75", "marketCap:min:2000000000"], "-dividendYield"],
+  ["Momentum", ["perfYear:min:20", "sma200:min:0", "high52w:min:-10"], "-perfYear"],
+  ["Small-cap growth", ["marketCap:between:300000000,2000000000", "epsGrowthNextYear:min:15", "salesGrowthQoq:min:10"], "-epsGrowthNextYear"],
+  ["Beaten down, still profitable", ["high52w:max:-30", "profitMargin:min:5", "marketCap:min:1000000000"], "high52w"],
+  ["Short squeeze watch", ["shortFloat:min:15", "shortRatio:min:5", "avgVolume:min:500000"], "-shortFloat"],
+];
+
 // ---- URL <-> state ----
 const toParam = (f) => `${f.field}:${f.op}:${f.op === "in" || f.op === "notIn" ? f.value.join("|") : f.op === "between" ? f.value.map((x) => (x == null ? "" : x)).join(",") : f.value}`;
 function queryOf(st, { forUrl = false } = {}) {
@@ -173,10 +184,12 @@ function results(st, meta, out) {
   }
   const cols = columnsFor(st, meta);
   const sortState = { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 };
-  const head = `<tr>${sortHeader("symbol", "Ticker", sortState, { align: "left" })}${cols.map((f) => sortHeader(f.key, esc(f.label), sortState, { align: f.type === "number" ? "num" : "left" })).join("")}</tr>`;
+  const ai = can("ai");
+  const head = `<tr>${sortHeader("symbol", "Ticker", sortState, { align: "left" })}${cols.map((f) => sortHeader(f.key, esc(f.label), sortState, { align: f.type === "number" ? "num" : "left" })).join("")}${ai ? `<th scope="col" class="left"><span class="sr-only">Investigate</span></th>` : ""}</tr>`;
   const body = out.rows.map((r) => `<tr>
     <th scope="row" class="left"><a href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${r.held ? ` <span class="badge badge-owned">Held</span>` : r.watching ? ` <span class="badge badge-watch">Watching</span>` : ""}</th>
     ${cols.map((f) => `<td class="${f.type === "number" ? "num" : "left"}" data-label="${esc(f.label)}">${cellHtml(f, r[f.key])}</td>`).join("")}
+    ${ai ? `<td class="left"><a class="small nowrap" href="#/why-cheap/${encodeURIComponent(r.symbol)}" title="Is ${esc(r.symbol)} a real discount or a value trap?">Why cheap?</a></td>` : ""}
   </tr>`).join("");
   const more = out.matched > out.rows.length && st.limit < 500 ? `<p><button class="btn btn-sm btn-ghost" type="button" data-more>Show ${Math.min(100, out.matched - out.rows.length)} more</button></p>` : "";
   return `<div class="table-wrap"><table class="data-table screen-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>${more}`;
@@ -266,6 +279,7 @@ export async function mount(container) {
   };
   container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Stock screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
     + `<div class="page-pad">${nlBox()}<div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
+    <div class="screen-templates" id="screen-templates"></div>
     <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>
     <div class="toolbar screen-views" id="screen-views"></div></div>
     <div id="screen-out">${skeleton("rows", { rows: 6 })}</div></div>`;
@@ -276,7 +290,16 @@ export async function mount(container) {
   } catch (err) { container.querySelector("#screen-out").innerHTML = errorState({ title: "Couldn't load the screener.", detail: err.message }); return; }
 
   const chipsEl = container.querySelector("#screen-chips"), slot = container.querySelector("#screen-editor-slot"), outEl = container.querySelector("#screen-out");
+  const tplEl = container.querySelector("#screen-templates");
+  tplEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tpl]");
+    if (!b) return;
+    const [, f, sort] = TEMPLATES[Number(b.dataset.tpl)];
+    Object.assign(st, { filters: f.map(fromParam), legacy: null, sort, editing: null, limit: 100 });
+    run();
+  });
   const paintFilters = () => {
+    tplEl.innerHTML = st.filters.length ? "" : `<span class="muted small">Start from:</span> ${TEMPLATES.map(([name], i) => `<button type="button" class="btn-link small" data-tpl="${i}">${esc(name)}</button>`).join(" · ")}`;
     chipsEl.innerHTML = chips(st, meta, out);
     slot.innerHTML = editor(st, meta);
     const form = slot.querySelector("#screen-editor");

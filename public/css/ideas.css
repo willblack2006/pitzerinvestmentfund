@@ -63,3 +63,20 @@
 .screen-nl input { flex: 1; min-width: 0; min-height: 40px; }
 .screen-nl-note { max-width: 760px; margin: 6px 0 0; }
 .screen-nl-note p { margin: 4px 0; }
+
+/* Why is it cheap? (#/why-cheap/:symbol) */
+.wc-head { max-width: 760px; }
+.wc-headline { font-size: var(--fs-lg, 18px); font-weight: 600; margin: 8px 0; }
+.wc-val { max-width: 760px; margin-top: var(--sp-4, 16px); }
+.wc-checks { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.wc-check { border: 1px solid var(--border); border-radius: var(--r-lg, 12px); padding: 12px 14px; background: var(--surface-1); }
+.wc-check p { margin: 6px 0; }
+.wc-check-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.wc-lean { font-size: var(--fs-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--r-full, 999px); white-space: nowrap; }
+.lean-discount { color: var(--positive); background: var(--positive-soft); }
+.lean-trap { color: var(--negative); background: var(--negative-soft); }
+.lean-neutral { color: var(--text-2); background: var(--surface-2); }
+.lean-none { color: var(--text-2); border: 1px dashed var(--border); }
+.page-actions [hidden] { display: none; }
+.screen-templates { margin: 0 0 var(--sp-3, 12px); }
+.screen-templates:empty { display: none; }
