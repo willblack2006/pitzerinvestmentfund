@@ -32,7 +32,7 @@ const inputVal = (f, v) => (v == null ? "" : f.unit === "usd" ? money(v).replace
 // ---- Column sets ----
 const COLSETS = [
   ["overview", "Overview", ["name", "sector", "marketCap", "pe", "price", "changePct", "dividendYield"]],
-  ["valuation", "Valuation", ["marketCap", "pe", "forwardPe", "peg", "ps", "pb", "pFcf"]],
+  ["valuation", "Valuation", ["marketCap", "pe", "pePctile", "forwardPe", "peg", "ps", "pb", "pFcf"]],
   ["growth", "Growth", ["epsGrowthThisYear", "epsGrowthNextYear", "epsGrowthNext5y", "salesGrowth5y", "salesGrowthQoq"]],
   ["quality", "Quality", ["roe", "grossMargin", "operatingMargin", "profitMargin", "debtToEquity", "currentRatio"]],
   ["ownership", "Ownership", ["insiderOwn", "insiderTrans", "instOwn", "shortFloat", "shortRatio"]],
@@ -233,6 +233,25 @@ function fromParam(s) {
   return { field, op, value: Number(raw) };
 }
 
+// ---- Plain-English box (members with AI access) ----
+const EXAMPLES = ["Profitable small-cap banks yielding over 3%", "Cheap large-cap tech with expected EPS growth over 15%", "Beaten-down healthcare stocks with insider buying"];
+function nlBox() {
+  if (!can("ai")) return "";
+  return `<form class="screen-nl" id="screen-nl" role="search">
+    <label for="screen-nl-text" class="sr-only">Describe the stocks you want</label>
+    <input id="screen-nl-text" name="text" type="text" maxlength="300" autocomplete="off" placeholder="Describe a screen, like &quot;${esc(EXAMPLES[0].toLowerCase())}&quot;">
+    <button class="btn btn-sm" type="submit">Screen</button>
+  </form>
+  <div class="screen-nl-note" id="screen-nl-note" role="status"></div>`;
+}
+function nlNote(r) {
+  if (!r) return `<span class="muted small">Try: ${EXAMPLES.map((e) => `<button type="button" class="btn-link small" data-example="${esc(e)}">${esc(e)}</button>`).join(" · ")}</span>`;
+  if (!r.isScreen) return `<p class="small">That reads like a question rather than a screen. <a href="#/agents">Ask PIF</a> answers questions; here, describe the stocks you want to list.</p>`;
+  return `${r.assumptions.length ? `<p class="small"><strong>Read as:</strong> ${esc(r.assumptions.join("; "))}. Edit any chip to change it.</p>` : ""}
+    ${r.unmapped.length ? `<p class="small muted"><strong>Not used:</strong> ${esc(r.unmapped.join(" "))}</p>` : ""}
+    ${!r.filters.length && r.isScreen ? `<p class="small">No filters could be made from that. Try naming a measure, like P/E, dividend yield or market cap.</p>` : ""}`;
+}
+
 // ---- Page ----
 export async function mount(container) {
   const params = new URLSearchParams(location.hash.split("?")[1] || "");
@@ -246,7 +265,7 @@ export async function mount(container) {
     limit: 100, editing: null, draftField: null,
   };
   container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Stock screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
-    + `<div class="page-pad"><div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
+    + `<div class="page-pad">${nlBox()}<div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
     <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>
     <div class="toolbar screen-views" id="screen-views"></div></div>
     <div id="screen-out">${skeleton("rows", { rows: 6 })}</div></div>`;
@@ -263,8 +282,10 @@ export async function mount(container) {
     const form = slot.querySelector("#screen-editor");
     if (form) (form.querySelector("input[name=lo], .screen-enum-search, input[name=v]") || form.querySelector("select[name=field]"))?.focus();
   };
+  const sortState = { key: "", dir: -1 };
   const run = async () => {
     const my = ++seq;
+    Object.assign(sortState, { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 });
     const q = queryOf(st, { forUrl: true });
     history.replaceState(null, "", `#/screen${q ? `?${q}` : ""}`);   // shareable link to this exact screen
     outEl.setAttribute("aria-busy", "true");
@@ -316,7 +337,6 @@ export async function mount(container) {
     if (rm) { st.filters.splice(Number(rm.dataset.remove), 1); run(); }
     if (e.target.closest("[data-more]")) { st.limit = Math.min(500, st.limit + 100); run(); }
   });
-  const sortState = { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 };
   bindSort(outEl, sortState, () => { st.sort = `${sortState.dir === -1 ? "-" : ""}${sortState.key}`; run(); });
   container.querySelector(".screen-tools .seg").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cols]");
@@ -325,6 +345,26 @@ export async function mount(container) {
     container.querySelectorAll("[data-cols]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     run();
   });
+  const nlForm = container.querySelector("#screen-nl"), nlNoteEl = container.querySelector("#screen-nl-note");
+  if (nlForm) {
+    nlNoteEl.innerHTML = nlNote(null);
+    const ask = async (text) => {
+      const btn = nlForm.querySelector("button");
+      btn.disabled = true; nlNoteEl.innerHTML = `<span class="muted small">Reading your request…</span>`;
+      try {
+        const r = await api("/api/data/screen-nl", { method: "POST", body: JSON.stringify({ text, current: st.filters.map(toParam) }) });
+        nlNoteEl.innerHTML = nlNote(r);
+        if (r.isScreen && r.filters.length) {
+          Object.assign(st, { filters: r.filters, legacy: null, editing: null, limit: 100 });
+          if (r.sort) st.sort = r.sort;
+          await run();
+        }
+      } catch (err) { nlNoteEl.innerHTML = `<p class="small">${esc(err.message)}</p>`; }
+      btn.disabled = false;
+    };
+    nlForm.addEventListener("submit", (e) => { e.preventDefault(); const t = nlForm.text.value.trim(); if (t) ask(t); });
+    nlNoteEl.addEventListener("click", (e) => { const ex = e.target.closest("[data-example]"); if (ex) { nlForm.text.value = ex.dataset.example; ask(ex.dataset.example); } });
+  }
   views(container, st, run);
   await run();
 }
