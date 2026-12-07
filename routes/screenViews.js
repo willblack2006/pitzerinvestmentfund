@@ -7,8 +7,20 @@ const { requireSignedIn } = require("../middleware/auth");
 const adb = require("../lib/db");
 
 const router = express.Router();
-const FILTERS = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin", "exchange"];
-const clean = (f) => Object.fromEntries(FILTERS.filter((k) => f && f[k] != null && f[k] !== "").map((k) => [k, String(f[k]).slice(0, 40)]));
+const LEGACY = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin", "exchange"];
+// A view is the screener's query: { f: ["pe:max:20", ...], sort, cols }. Views saved before filter chips hold the
+// original keys ({ marketCap, sector, ... }); both are kept as sent, trimmed, and the screener reads either.
+const clean = (f) => {
+  if (!f || typeof f !== "object") return {};
+  const out = Object.fromEntries(LEGACY.filter((k) => f[k] != null && f[k] !== "").map((k) => [k, String(f[k]).slice(0, 40)]));
+  const list = [].concat(f.f || []).map((x) => String(x).slice(0, 400)).filter((x) => /^[a-zA-Z0-9]+:[a-zA-Z]+:/.test(x)).slice(0, 30);
+  if (list.length) out.f = list;
+  if (out.f || Object.keys(out).length) {
+    if (f.sort) out.sort = String(f.sort).slice(0, 40);
+    if (f.cols) out.cols = String(f.cols).slice(0, 20);
+  }
+  return out;
+};
 const bad = (res, msg) => res.status(400).json({ error: msg });
 
 router.get("/data/screen-views", requireSignedIn, async (req, res) => {

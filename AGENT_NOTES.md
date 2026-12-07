@@ -431,3 +431,11 @@ Format:
 - Finviz exports (`quoteHistory`, `news`, `insiders` in `lib/data/finviz.js`) are parsed by header name from REMEMBERED formats, not verified. Data health has a "Test news, insider and price exports" button (`POST /api/admin/finviz/probe`) that shows real headers. If one fails, fix the column names or set `FINVIZ_QUOTE_URL`, `FINVIZ_NEWS_URL`, `FINVIZ_INSIDER_URL`.
 - `universe.backfillTracked` fills 120 days of closes for held/watchlist names with under 30 history rows.
 - Still open: SEC golden numbers, `ctx.ai` not routed via `lib/llm`, `ai_summaries`, `facts.securities.license`, P1-16 (drop SQLite) ~2 weeks after cutover.
+
+## 2026-12-07 — Claude (screener on the nightly snapshot: field registry, filter chips)
+- Plan doc: https://claude.ai/artifact/3Bj8HsgiSCAJMF9UsK3rmw (Will approved: this PR, then the plain-English box, then a "why is it cheap?" agent).
+- `lib/data/fields.js`: the field registry (key, label, group, unit, help, derived `upside`). One list for the page, the validator, and next the NL screener and agent tool.
+- `lib/data/screen.js`: `runScreen` screens `screen_snapshot` locally with exact thresholds ({field, op: min|max|between|in|notIn, value}), sort by any field (blanks last), match count and per-filter funnel; `parseFilters` drops bad filters with a reason; URL form `f=pe:max:20`; `fromLegacy` keeps the old keys (marketCap, sector, peMax, ...) and old saved views working. The old `screen()` (live Finviz) is unchanged for market.js / marketScan / ticker.
+- `lib/data/finviz.js`: the pull asks for columns 1 to 70 and maps headers in long or short form (`headerKey`). Data health's probe now also tests the screener export and lists headers the screener doesn't read. **Column numbers and header names are still unverified against the live export**: after the next pull, check Data health → Test exports.
+- `/api/data/screen` accepts `f`, `sort`, `limit` (≤500) and returns `matched`, `total`, `funnel`, `errors`, Held/Watching flags. `/api/data/screen-fields` lists fields with `available` (has data in the stored pull) and sector/industry/country values.
+- Page `#/screen`: chips with per-filter counts, editor (number ranges, size presets, enum checkboxes with search), column sets, sortable headers, "Show more", empty state names the filter that emptied the list. Saved views store `{ f, sort, cols }`.
