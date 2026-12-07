@@ -2,7 +2,8 @@ import { sessionReady, getPref } from "./shared.js";
 import { ROUTE_FILES } from "./routes.d/index.js";
 
 function parseHash() {
-  const hash = location.hash.replace(/^#/, "") || "/";
+  // "#/screen?sector=Energy" routes as "#/screen": the query is for the page, not the route.
+  const hash = location.hash.replace(/^#/, "").split("?")[0] || "/";
   return hash.split("/").filter(Boolean);
 }
 
