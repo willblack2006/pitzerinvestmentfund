@@ -74,7 +74,7 @@ function render(container, s) {
     <section class="panel"><h3>Finviz universe</h3>
       <p class="muted small">Pulled once a weekday after the US close. If the first pull fails, the error shows here.</p>
       <button type="button" class="btn btn-sm" data-pull>Pull Finviz now</button>
-      <button type="button" class="btn btn-sm" data-probe>Test news, insider and price exports</button><div data-probe-out class="small"></div></section>
+      <button type="button" class="btn btn-sm" data-probe>Test screener, news, insider and price exports</button><div data-probe-out class="small"></div></section>
     <section class="panel"><h3>Recent runs</h3>${runsList(s.runs, labels)}</section>`;
   container.querySelector("[data-pull]")?.addEventListener("click", async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Pulling";
@@ -86,7 +86,7 @@ function render(container, s) {
     const b = e.currentTarget, out = container.querySelector("[data-probe-out]"); b.disabled = true;
     try {
       const r = await api("/api/admin/finviz/probe", { method: "POST" });
-      out.innerHTML = Object.entries(r.exports).map(([k, x]) => `<p><strong>${esc(k)}</strong>: ${x.ok ? `works, ${x.rows} rows` : `problem: ${esc(x.error)}`}<br><span class="muted">Columns: ${esc(x.headers.join(", ") || "none")}</span></p>`).join("");
+      out.innerHTML = Object.entries(r.exports).map(([k, x]) => `<p><strong>${esc(k)}</strong>: ${x.ok ? `works, ${x.rows} rows` : `problem: ${esc(x.error)}`}<br><span class="muted">Columns: ${esc(x.headers.join(", ") || "none")}</span>${x.unmapped?.length ? `<br><span class="muted">Not read by the screener: ${esc(x.unmapped.join(", "))}</span>` : ""}</p>`).join("");
     } catch (err) { out.textContent = `Test failed: ${err.message}`; }
     b.disabled = false;
   });

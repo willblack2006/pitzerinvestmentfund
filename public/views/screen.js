@@ -1,29 +1,133 @@
-// Stock screener over the whole market (Finviz Elite when the key is set; otherwise the last saved pull).
-// Route #/screen. Server: routes/dataScreen.js. Rows link to the research page.
-import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs } from "../shared.js";
+// Stock screener over the whole market, run on the nightly Finviz pull (server: routes/dataScreen.js, engine
+// lib/data/screen.js, fields lib/data/fields.js). Route #/screen. Filters are chips that open an editor; the URL
+// holds the screen (f=field:op:value, sort, cols) so a link or a saved view reopens it. Rows link to research.
+import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, sortHeader, bindSort } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 
 export const title = "Stock screener";
 
-const SECTORS = ["Technology", "Healthcare", "Financial", "Energy", "Utilities", "Industrials", "Consumer Cyclical", "Consumer Defensive", "Basic Materials", "Real Estate", "Communication Services"];
-const money = (n) => (n == null ? "—" : n >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(0)}M` : `$${n.toLocaleString()}`);
-const pct = (n) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
-const n1 = (n) => (n == null ? "—" : n.toFixed(1));
+// ---- Formatting by the field's unit ----
+const money = (n) => (n == null ? "—" : Math.abs(n) >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(0)}M` : `$${Math.round(n).toLocaleString()}`);
+const compact = (n) => (n == null ? "—" : Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : String(Math.round(n * 100) / 100));
+function fmt(f, v) {
+  if (v == null || v === "") return "—";
+  if (f.type !== "number") return esc(String(v));
+  if (f.unit === "usd") return money(v);
+  if (f.unit === "price") return `$${v.toFixed(2)}`;
+  if (f.unit === "pct") return `${v.toFixed(Math.abs(v) >= 100 ? 0 : 1)}%`;
+  if (f.unit === "score") return v.toFixed(2);
+  if (f.unit === "x") return v.toFixed(1);
+  return compact(v);
+}
+const SIGNED = new Set(["changePct", "perfWeek", "perfMonth", "perfQuarter", "perfHalf", "perfYtd", "perfYear", "upside", "epsGrowthThisYear", "epsGrowthNextYear", "epsGrowthNext5y", "epsGrowth5y", "salesGrowth5y", "epsGrowthQoq", "salesGrowthQoq", "insiderTrans", "instTrans"]);
+const cellHtml = (f, v) => (SIGNED.has(f.key) && v != null ? signed(v, fmt(f, v)) : fmt(f, v));
 
-function form(f) {
-  const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(label)}</option>`;
-  return `<form class="toolbar screen-form" id="screen-form">
-    <label>Size <select name="marketCap">${opt("", "Any", f.marketCap)}${["mega", "large", "mid", "small", "micro"].map((c) => opt(c, c[0].toUpperCase() + c.slice(1), f.marketCap)).join("")}</select></label>
-    <label>Sector <select name="sector">${opt("", "Any", f.sector)}${SECTORS.map((s) => opt(s, s, f.sector)).join("")}</select></label>
-    <label>P/E under <input name="peMax" type="number" min="1" max="100" step="1" value="${esc(f.peMax ?? "")}" placeholder="any"></label>
-    <label>Dividend yield over (%) <input name="dividendYieldMin" type="number" min="0" max="15" step="0.5" value="${esc(f.dividendYieldMin ?? "")}" placeholder="any"></label>
-    <button class="btn btn-sm" type="submit">Screen</button>
-  </form>
-  <div class="toolbar screen-views" id="screen-views"></div>`;
+// "2B" -> 2e9, "300m" -> 3e8, "12.5" -> 12.5, "" -> null
+function amount(s) {
+  const m = /^\s*(-?\d*\.?\d+)\s*([kmbt]?)\s*%?\s*$/i.exec(String(s ?? "").replace(/[$,]/g, ""));
+  return m ? Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[m[2].toLowerCase()] || 1) : null;
+}
+const inputVal = (f, v) => (v == null ? "" : f.unit === "usd" ? money(v).replace("$", "").replace(/\.0(?=\D*$)/, "") : String(v));
+
+// ---- Column sets ----
+const COLSETS = [
+  ["overview", "Overview", ["name", "sector", "marketCap", "pe", "price", "changePct", "dividendYield"]],
+  ["valuation", "Valuation", ["marketCap", "pe", "forwardPe", "peg", "ps", "pb", "pFcf"]],
+  ["growth", "Growth", ["epsGrowthThisYear", "epsGrowthNextYear", "epsGrowthNext5y", "salesGrowth5y", "salesGrowthQoq"]],
+  ["quality", "Quality", ["roe", "grossMargin", "operatingMargin", "profitMargin", "debtToEquity", "currentRatio"]],
+  ["ownership", "Ownership", ["insiderOwn", "insiderTrans", "instOwn", "shortFloat", "shortRatio"]],
+  ["performance", "Performance", ["perfWeek", "perfMonth", "perfYtd", "perfYear", "high52w", "rsi", "sma200"]],
+  ["analysts", "Analysts", ["price", "targetPrice", "upside", "analystRecom", "earningsDate"]],
+];
+
+// ---- URL <-> state ----
+const toParam = (f) => `${f.field}:${f.op}:${f.op === "in" || f.op === "notIn" ? f.value.join("|") : f.op === "between" ? f.value.map((x) => (x == null ? "" : x)).join(",") : f.value}`;
+function queryOf(st, { forUrl = false } = {}) {
+  const q = new URLSearchParams();
+  for (const f of st.filters) q.append("f", toParam(f));
+  if (st.sort && st.sort !== "-marketCap") q.set("sort", st.sort);
+  if (forUrl && st.cols !== "overview") q.set("cols", st.cols);
+  if (!forUrl && st.legacy) for (const [k, v] of Object.entries(st.legacy)) q.set(k, v);
+  if (!forUrl && st.limit !== 100) q.set("limit", st.limit);
+  return q.toString();
 }
 
-// Shown when no market data is stored yet (screener and market overview). Says when it fills in, and lets an
-// admin run the Finviz pull right away instead of waiting for the after-close job.
+// ---- Chips ----
+const OP_WORD = { min: "≥", max: "≤" };
+const short = (def, v) => fmt(def, v).replace(/\.0(?=\D*$)/, "");   // "17.0" -> "17", "15.0%" -> "15%" in chip labels
+function chipText(f, def) {
+  if (f.op === "in") return `${def.label}: ${f.value.join(", ")}`;
+  if (f.op === "notIn") return `${def.label} not ${f.value.join(", ")}`;
+  if (f.op === "between") {
+    const [lo, hi] = f.value;
+    return lo == null ? `${def.label} ≤ ${short(def, hi)}` : hi == null ? `${def.label} ≥ ${short(def, lo)}` : `${def.label} ${short(def, lo)} to ${short(def, hi)}`;
+  }
+  return `${def.label} ${OP_WORD[f.op]} ${short(def, f.value)}`;
+}
+
+function chips(st, meta, out) {
+  const counts = out?.funnel || [];
+  return st.filters.map((f, i) => {
+    const def = meta.byKey[f.field];
+    if (!def) return "";
+    const n = counts[i]?.count;
+    return `<span class="screen-chip${st.editing === i ? " is-editing" : ""}"><button type="button" class="filter-chip" data-edit="${i}" aria-expanded="${st.editing === i}">${esc(chipText(f, def))}${n != null ? `<span class="filter-chip-n" title="Stocks left after this filter">${n.toLocaleString()}</span>` : ""}</button><button type="button" class="screen-chip-x" data-remove="${i}" aria-label="Remove ${esc(def.label)} filter">×</button></span>`;
+  }).join("") + `<button type="button" class="filter-chip screen-add" data-edit="new" aria-expanded="${st.editing === "new"}">+ Add filter</button>${st.filters.length ? `<button type="button" class="btn-link small" data-clear>Clear all</button>` : ""}`;
+}
+
+// ---- Filter editor ----
+function editor(st, meta) {
+  const i = st.editing;
+  if (i == null) return "";
+  const cur = i === "new" ? null : st.filters[i];
+  const key = st.draftField || cur?.field || "";
+  const def = meta.byKey[key];
+  const groups = meta.groups.map((g) => {
+    const opts = meta.fields.filter((f) => f.group === g && f.available && f.type !== "text");
+    return opts.length ? `<optgroup label="${esc(g)}">${opts.map((f) => `<option value="${f.key}" ${f.key === key ? "selected" : ""}>${esc(f.label)}</option>`).join("")}</optgroup>` : "";
+  }).join("");
+  let body = "";
+  if (def?.type === "number") {
+    const op = cur?.field === key ? cur.op : "min";
+    const [lo, hi] = op === "between" ? cur.value : op === "min" ? [cur?.field === key ? cur.value : null, null] : [null, cur?.field === key ? cur.value : null];
+    const unit = def.unit === "pct" ? "%" : def.unit === "usd" ? "e.g. 2B or 300M" : def.unit === "price" ? "$" : "";
+    body = `<div class="screen-range">
+      <label>At least <input name="lo" inputmode="decimal" autocomplete="off" value="${esc(inputVal(def, lo))}" placeholder="${esc(unit || "any")}"></label>
+      <label>At most <input name="hi" inputmode="decimal" autocomplete="off" value="${esc(inputVal(def, hi))}" placeholder="${esc(unit || "any")}"></label>
+    </div>${key === "marketCap" ? `<div class="screen-sizes" role="group" aria-label="Size presets">${Object.entries(meta.sizes).map(([k, [a, b]]) => `<button type="button" class="btn btn-sm btn-ghost" data-size="${k}" data-lo="${a ?? ""}" data-hi="${b ?? ""}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>` : ""}`;
+  } else if (def?.type === "enum") {
+    const chosen = new Set(cur?.field === key ? cur.value : []);
+    const not = cur?.field === key && cur.op === "notIn";
+    const vals = meta.values[key] || [];
+    body = `<label>Match <select name="op"><option value="in">is one of</option><option value="notIn" ${not ? "selected" : ""}>is not</option></select></label>
+      ${vals.length > 12 ? `<input type="search" class="screen-enum-search" placeholder="Search ${esc(def.label.toLowerCase())}" aria-label="Search ${esc(def.label.toLowerCase())}">` : ""}
+      <div class="screen-enum">${vals.map((v) => `<label><input type="checkbox" name="v" value="${esc(v.value)}" ${chosen.has(v.value) ? "checked" : ""}> ${esc(v.value)} <span class="muted">${v.count.toLocaleString()}</span></label>`).join("")}</div>`;
+  }
+  return `<form class="screen-editor" id="screen-editor">
+    <label>Field <select name="field" required><option value="">Choose a field</option>${groups}</select></label>
+    ${def?.help ? `<p class="muted small">${esc(def.help)}</p>` : ""}
+    ${body}
+    <div class="screen-editor-actions">
+      ${def ? `<button class="btn btn-sm" type="submit">${cur ? "Update filter" : "Add filter"}</button>` : ""}
+      <button class="btn btn-sm btn-ghost" type="button" data-cancel>Cancel</button>
+    </div>
+  </form>`;
+}
+
+function readEditor(form, def) {
+  const fd = new FormData(form);
+  if (def.type === "enum") {
+    const vals = fd.getAll("v");
+    return vals.length ? { field: def.key, op: fd.get("op") || "in", value: vals } : { error: `Tick at least one ${def.label.toLowerCase()}.` };
+  }
+  const lo = amount(fd.get("lo")), hi = amount(fd.get("hi"));
+  if ((fd.get("lo") && lo == null) || (fd.get("hi") && hi == null)) return { error: "Type a number, like 15, 2.5 or 2B." };
+  if (lo == null && hi == null) return { error: "Type at least one number." };
+  if (lo != null && hi != null) return { field: def.key, op: "between", value: [Math.min(lo, hi), Math.max(lo, hi)] };
+  return lo != null ? { field: def.key, op: "min", value: lo } : { field: def.key, op: "max", value: hi };
+}
+
+// ---- Shown when no market data is stored yet (screener and market overview) ----
 export function noDataYet(configured) {
   const when = configured
     ? "No market data has been pulled yet. The daily pull runs on weekdays after the US market closes (about 5 PM Eastern) and fills this in."
@@ -53,75 +157,174 @@ export function bindPullNow(root, onDone) {
   });
 }
 
-function table(out) {
-  if (!out.rows.length) {
-    return out.filtered ? `<p class="muted">No stocks matched these filters.</p>` : noDataYet(out.configured);
+// ---- Results ----
+function columnsFor(st, meta) {
+  const set = (COLSETS.find((c) => c[0] === st.cols) || COLSETS[0])[2];
+  const extra = [...st.filters.map((f) => f.field), st.sort.replace(/^-/, "")].filter((k) => !set.includes(k) && meta.byKey[k]?.type === "number");
+  return [...new Set([...set, ...extra])].map((k) => meta.byKey[k]).filter((f) => f && f.available);
+}
+
+function results(st, meta, out) {
+  if (!out.total) return noDataYet(out.configured);
+  if (!out.matched) {
+    const killer = out.funnel.findIndex((s) => s.count === 0);
+    const def = meta.byKey[st.filters[killer]?.field];
+    return `<div class="empty-state"><p class="muted">No stocks match all of these filters.${def ? ` The list empties at <strong>${esc(chipText(st.filters[killer], def))}</strong>.` : ""}</p>${def ? `<button class="btn btn-sm btn-ghost" type="button" data-remove="${killer}">Remove that filter</button>` : ""}</div>`;
   }
-  return `<div class="table-wrap"><table class="data-table"><thead><tr>
-    <th class="left">Ticker</th><th class="left">Company</th><th class="left">Sector</th><th class="num">Market cap</th><th class="num">P/E</th><th class="num">Price</th><th class="num">Change</th><th class="num">Div yield</th>
-  </tr></thead><tbody>${out.rows.map((r) => `<tr>
-    <th scope="row" class="left"><a href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a></th>
-    <td class="left">${esc(r.name || "")}</td><td class="left">${esc(r.sector || "")}</td>
-    <td class="num" data-label="Market cap">${money(r.marketCap)}</td><td class="num" data-label="P/E">${n1(r.pe)}</td>
-    <td class="num" data-label="Price">${r.price == null ? "—" : `$${r.price.toFixed(2)}`}</td><td class="num" data-label="Change">${pct(r.changePct)}</td>
-    <td class="num" data-label="Div yield">${r.dividendYield == null ? "—" : `${r.dividendYield.toFixed(2)}%`}</td>
-  </tr>`).join("")}</tbody></table></div>`;
+  const cols = columnsFor(st, meta);
+  const sortState = { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 };
+  const head = `<tr>${sortHeader("symbol", "Ticker", sortState, { align: "left" })}${cols.map((f) => sortHeader(f.key, esc(f.label), sortState, { align: f.type === "number" ? "num" : "left" })).join("")}</tr>`;
+  const body = out.rows.map((r) => `<tr>
+    <th scope="row" class="left"><a href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${r.held ? ` <span class="badge badge-owned">Held</span>` : r.watching ? ` <span class="badge badge-watch">Watching</span>` : ""}</th>
+    ${cols.map((f) => `<td class="${f.type === "number" ? "num" : "left"}" data-label="${esc(f.label)}">${cellHtml(f, r[f.key])}</td>`).join("")}
+  </tr>`).join("");
+  const more = out.matched > out.rows.length && st.limit < 500 ? `<p><button class="btn btn-sm btn-ghost" type="button" data-more>Show ${Math.min(100, out.matched - out.rows.length)} more</button></p>` : "";
+  return `<div class="table-wrap"><table class="data-table screen-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>${more}`;
 }
 
-async function run(container, filters) {
-  const filtered = Object.values(filters).some((v) => v !== "" && v != null);
-  const body = container.querySelector(".page-pad");
-  body.innerHTML = skeleton("rows", { rows: 6 });
-  const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== "" && v != null)).toString();
-  let out;
-  try { out = await api(`/api/data/screen${qs ? `?${qs}` : ""}`); }
-  catch (err) { body.innerHTML = errorState({ title: "Couldn't run the screen.", detail: err.message }); return; }
-  const note = out.source === "snapshot" ? `Showing the last saved pull${out.as_of ? ` (${esc(out.as_of.slice(0, 16).replace("T", " "))} UTC)` : ""}${out.error ? ", because the live pull failed" : ""}.` : out.source === "finviz" ? "Live from Finviz." : "";
-  out.filtered = filtered;
-  body.innerHTML = `${note ? `<p class="muted small">${note} Data is for PIF members only.</p>` : ""}${table(out)}`;
-  bindPullNow(body, () => run(container, filters));
+function summary(st, out) {
+  if (!out.total) return "";
+  const when = out.as_of ? new Date(out.as_of).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+  const count = st.filters.length ? `<strong>${out.matched.toLocaleString()}</strong> of ${out.total.toLocaleString()} stocks match.` : `All ${out.total.toLocaleString()} stocks.`;
+  const shown = out.matched > out.rows.length ? ` Showing ${out.rows.length.toLocaleString()}.` : "";
+  return `<p class="screen-count" role="status">${count}${shown} <span class="muted small">${when ? `Prices and data as of ${esc(when)}${out.stale ? " (older than usual: the daily pull may have failed)" : ""}. ` : ""}For PIF members only.</span></p>
+    ${out.errors?.length ? `<p class="muted small">Skipped: ${esc(out.errors.join(" "))}</p>` : ""}`;
 }
 
-const query = (filters) => new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== "" && v != null)).toString();
-
-// Saved views: pick one to apply it, save the current filters under a name, delete your own.
-async function views(container) {
+// ---- Saved views ----
+async function views(container, st, rerun) {
   const box = container.querySelector("#screen-views");
   let list = [];
   try { list = (await api("/api/data/screen-views")).views; } catch { box.innerHTML = ""; return; }
-  box.innerHTML = `<label>Saved views <select id="view-pick"><option value="">Choose a view</option>${list.map((v) => `<option value="${v.id}">${esc(v.name)}${v.author ? ` (${esc(v.author)})` : ""}</option>`).join("")}</select></label>
-    <button class="btn btn-sm btn-ghost" type="button" id="view-del" hidden>Delete view</button>
-    <input id="view-name" type="text" maxlength="60" placeholder="Name for a new view" aria-label="Name for a new view">
-    <button class="btn btn-sm btn-ghost" type="button" id="view-save">Save current filters</button>`;
+  box.innerHTML = `<label>Saved screens <select id="view-pick"><option value="">Choose a screen</option>${list.map((v) => `<option value="${v.id}">${esc(v.name)}${v.author ? ` (${esc(v.author)})` : ""}</option>`).join("")}</select></label>
+    <button class="btn btn-sm btn-ghost" type="button" id="view-del" hidden>Delete</button>
+    <input id="view-name" type="text" maxlength="60" placeholder="Name this screen" aria-label="Name for a new saved screen">
+    <button class="btn btn-sm btn-ghost" type="button" id="view-save">Save screen</button>`;
   const pick = box.querySelector("#view-pick"), del = box.querySelector("#view-del");
   pick.addEventListener("change", () => {
     const v = list.find((x) => String(x.id) === pick.value);
     del.hidden = !v?.mine;
-    if (v) location.hash = `#/screen?${query(v.filters)}`;
+    if (!v) return;
+    const f = v.filters || {};
+    Object.assign(st, { filters: [], legacy: null, sort: f.sort || "-marketCap", cols: f.cols || "overview", limit: 100, editing: null });
+    if (f.f) st.filters = f.f.map(fromParam).filter(Boolean);
+    else st.legacy = Object.fromEntries(Object.entries(f).filter(([k]) => !["sort", "cols"].includes(k)));
+    rerun();
   });
   del.addEventListener("click", async () => {
-    try { await api(`/api/data/screen-views/${encodeURIComponent(pick.value)}`, { method: "DELETE" }); toast("View deleted.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
-    views(container);
+    try { await api(`/api/data/screen-views/${encodeURIComponent(pick.value)}`, { method: "DELETE" }); toast("Screen deleted.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+    views(container, st, rerun);
   });
   box.querySelector("#view-save").addEventListener("click", async () => {
-    const filters = Object.fromEntries(new FormData(container.querySelector("#screen-form")));
     const name = box.querySelector("#view-name").value.trim();
-    if (!name) { toast("Type a name for the view first.", { type: "error" }); return; }
-    try { await api("/api/data/screen-views", { method: "POST", body: JSON.stringify({ name, filters }) }); toast("View saved.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
-    views(container);
+    if (!name) { toast("Type a name for the screen first.", { type: "error" }); return; }
+    if (!st.filters.length) { toast("Add at least one filter before saving.", { type: "error" }); return; }
+    try { await api("/api/data/screen-views", { method: "POST", body: JSON.stringify({ name, filters: { f: st.filters.map(toParam), sort: st.sort, cols: st.cols } }) }); toast("Screen saved.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+    views(container, st, rerun);
   });
 }
 
+function fromParam(s) {
+  const str = String(s), a = str.indexOf(":"), b = str.indexOf(":", a + 1);
+  if (a < 0 || b < 0) return null;
+  const field = str.slice(0, a), op = str.slice(a + 1, b), raw = str.slice(b + 1);
+  if (op === "in" || op === "notIn") return { field, op, value: raw.split("|") };
+  if (op === "between") return { field, op, value: raw.split(",").map((v) => (v === "" ? null : Number(v))) };
+  return { field, op, value: Number(raw) };
+}
+
+// ---- Page ----
 export async function mount(container) {
-  const params = Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] || ""));
-  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Stock screener", "Every listed stock, filtered. Click a ticker to open its research page.")
-    + form(params) + `<div class="page-pad"></div>`;
-  container.querySelector("#screen-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const filters = Object.fromEntries(new FormData(e.target));
-    history.replaceState(null, "", `#/screen${query(filters) ? `?${query(filters)}` : ""}`);   // keeps the filters in a shareable link
-    run(container, filters);
+  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  const legacyKeys = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin"];
+  const legacy = Object.fromEntries(legacyKeys.filter((k) => params.get(k)).map((k) => [k, params.get(k)]));
+  const st = {
+    filters: params.getAll("f").map(fromParam).filter(Boolean),
+    legacy: Object.keys(legacy).length ? legacy : null,
+    sort: params.get("sort") || "-marketCap",
+    cols: COLSETS.some((c) => c[0] === params.get("cols")) ? params.get("cols") : "overview",
+    limit: 100, editing: null, draftField: null,
+  };
+  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Stock screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
+    + `<div class="page-pad"><div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
+    <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>
+    <div class="toolbar screen-views" id="screen-views"></div></div>
+    <div id="screen-out">${skeleton("rows", { rows: 6 })}</div></div>`;
+  let meta, out = null, seq = 0;
+  try {
+    const info = await api("/api/data/screen-fields");
+    meta = { ...info, groups: [...new Set(info.fields.map((f) => f.group))], byKey: Object.fromEntries(info.fields.map((f) => [f.key, f])) };
+  } catch (err) { container.querySelector("#screen-out").innerHTML = errorState({ title: "Couldn't load the screener.", detail: err.message }); return; }
+
+  const chipsEl = container.querySelector("#screen-chips"), slot = container.querySelector("#screen-editor-slot"), outEl = container.querySelector("#screen-out");
+  const paintFilters = () => {
+    chipsEl.innerHTML = chips(st, meta, out);
+    slot.innerHTML = editor(st, meta);
+    const form = slot.querySelector("#screen-editor");
+    if (form) (form.querySelector("input[name=lo], .screen-enum-search, input[name=v]") || form.querySelector("select[name=field]"))?.focus();
+  };
+  const run = async () => {
+    const my = ++seq;
+    const q = queryOf(st, { forUrl: true });
+    history.replaceState(null, "", `#/screen${q ? `?${q}` : ""}`);   // shareable link to this exact screen
+    outEl.setAttribute("aria-busy", "true");
+    try {
+      const res = await api(`/api/data/screen?${queryOf(st)}`);
+      if (my !== seq) return;
+      out = res;
+      if (st.legacy) { st.filters = res.filters; st.legacy = null; history.replaceState(null, "", `#/screen?${queryOf(st, { forUrl: true })}`); }
+      outEl.innerHTML = summary(st, out) + results(st, meta, out);
+      bindPullNow(outEl, run);
+    } catch (err) {
+      if (my === seq) outEl.innerHTML = errorState({ title: "Couldn't run the screen.", detail: err.message });
+    }
+    outEl.removeAttribute("aria-busy");
+    paintFilters();
+  };
+
+  chipsEl.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-remove]"), ed = e.target.closest("[data-edit]");
+    if (e.target.closest("[data-clear]")) { st.filters = []; st.editing = null; run(); return; }
+    if (rm) { st.filters.splice(Number(rm.dataset.remove), 1); st.editing = null; run(); return; }
+    if (ed) { const v = ed.dataset.edit === "new" ? "new" : Number(ed.dataset.edit); st.editing = st.editing === v ? null : v; st.draftField = null; paintFilters(); }
   });
-  views(container);
-  await run(container, params);
+  slot.addEventListener("change", (e) => {
+    if (e.target.name === "field") { st.draftField = e.target.value; paintFilters(); }
+  });
+  slot.addEventListener("input", (e) => {
+    if (!e.target.classList.contains("screen-enum-search")) return;
+    const q = e.target.value.trim().toLowerCase();
+    slot.querySelectorAll(".screen-enum label").forEach((l) => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); });
+  });
+  slot.addEventListener("click", (e) => {
+    if (e.target.closest("[data-cancel]")) { st.editing = null; st.draftField = null; paintFilters(); chipsEl.querySelector(".screen-add")?.focus(); return; }
+    const size = e.target.closest("[data-size]");
+    if (size) { const f = slot.querySelector("#screen-editor"); const mc = meta.byKey.marketCap; f.lo.value = size.dataset.lo ? inputVal(mc, Number(size.dataset.lo)) : ""; f.hi.value = size.dataset.hi ? inputVal(mc, Number(size.dataset.hi)) : ""; }
+  });
+  slot.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const def = meta.byKey[st.draftField || st.filters[st.editing]?.field];
+    if (!def) return;
+    const f = readEditor(e.target, def);
+    if (f.error) { toast(f.error, { type: "error" }); return; }
+    if (st.editing === "new") st.filters.push(f); else st.filters[st.editing] = f;
+    st.editing = null; st.draftField = null; st.limit = 100;
+    run();
+  });
+  outEl.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-remove]");
+    if (rm) { st.filters.splice(Number(rm.dataset.remove), 1); run(); }
+    if (e.target.closest("[data-more]")) { st.limit = Math.min(500, st.limit + 100); run(); }
+  });
+  const sortState = { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 };
+  bindSort(outEl, sortState, () => { st.sort = `${sortState.dir === -1 ? "-" : ""}${sortState.key}`; run(); });
+  container.querySelector(".screen-tools .seg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cols]");
+    if (!b) return;
+    st.cols = b.dataset.cols;
+    container.querySelectorAll("[data-cols]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    run();
+  });
+  views(container, st, run);
+  await run();
 }
