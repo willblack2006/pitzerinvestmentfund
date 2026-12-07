@@ -21,4 +21,5 @@ export const ROUTE_FILES = [
   "nameMatches.js", // public-data rebuild 1.3
   "screen.js", // Phase 2 screener
   "market.js", // Phase 2 market overview
+  "whyCheap.js", // screener plan: value-trap check
 ];

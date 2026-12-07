@@ -550,6 +550,7 @@ export async function mount(container, params) {
       </div>
       <div class="page-actions">
         ${can("ai") ? `<button type="button" class="btn btn-ghost ask-open" data-ask-open title="Ask PIF about ${esc(symbol)} (press A)"><span>Ask about ${esc(symbol)}</span></button>` : ""}
+        ${can("ai") ? `<a class="btn btn-ghost" href="#/why-cheap/${encodeURIComponent(symbol)}">Why is it cheap?</a>` : ""}
         <a class="btn btn-primary" href="#/pitches/new/${encodeURIComponent(symbol)}">Pitch it</a>
         <button id="moreBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-label="More actions">${icon("more-horizontal", { size: 18 })}<span class="more-label">More</span></button>
       </div>

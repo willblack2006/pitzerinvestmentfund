@@ -446,3 +446,10 @@ Format:
 - House definitions (`HOUSE_TERMS` in `lib/data/fields.js`): Will said the fund has none of its own, so cheap = P/E in the cheapest 30% of its sector, quality = ROE ≥ 15%, debt/equity ≤ 1, net margin ≥ 10%, and so on.
 - New derived fields `pePctile` / `psPctile` (rank 0 to 100 within the sector, computed when the universe is loaded).
 - Golden set: `test/fixtures/screen-nl-golden.json` (20 queries) runs against the real model with `LIVE=1` and `OPENAI_API_KEY`; passes at ≥ 90%. Not run yet (no key in the build sandbox).
+
+## 2026-12-07 — Claude ("Why is it cheap?" agent, starting screens, screen_stocks tool)
+- `lib/agents/workflows/whyCheap.js` (workflow `why_cheap`): gathers evidence in code (valuation vs industry and sector medians from the stored universe; tools `get_financials`, `get_estimate_revisions`, `get_red_flags`, `get_insider_signal`, `get_price_history`, `get_news`), then one mid-tier call returns a verdict (likely_real_discount | likely_value_trap | unclear), a summary and a finding per check in a fixed order. Numbers no evidence backs are listed (`unbacked`, via `lib/agents/verify.js`) and shown on the page. One run per stock per UTC day is reused.
+- `routes/whyCheap.js`: GET/POST `/api/research/:symbol/why-cheap` (POST needs AI access). Page `#/why-cheap/:symbol`; linked from the research page header and a "Why cheap?" column on the screener (AI members only).
+- New agent tools in `lib/agents/dataTools.js`: `get_red_flags`, `get_estimate_revisions` (per symbol), `screen_stocks` (same registry and validator as the plain-English screener; returns a `#/screen?...` link). Ask PIF picks these up automatically.
+- Screener "Start from" screens (Value, Quality compounders, Dividend income, Momentum, Small-cap growth, Beaten down, Short squeeze watch) in `public/views/screen.js`.
+- Not built (need a new table + migration, so a separate lane-A change): saved-screen alerts when names enter or leave a view, custom formula fields, point-in-time backtest.
