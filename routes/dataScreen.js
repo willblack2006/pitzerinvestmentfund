@@ -1,5 +1,5 @@
 const express = require("express");
-const { requireSignedIn } = require("../middleware/auth");
+const { requireSignedIn, requireAi } = require("../middleware/auth");
 const adb = require("../lib/db");
 const { screen, runScreen, parseFilters, fromParam, fromLegacy, fieldInfo } = require("../lib/data/screen");
 const { configured, keyProblem } = require("../lib/data/finviz");
@@ -38,6 +38,19 @@ router.get("/data/screen", requireSignedIn, async (req, res) => {
 // The filter picker: every field, whether the stored pull has it, and the values of sector, industry and country.
 router.get("/data/screen-fields", requireSignedIn, async (req, res) => {
   res.json(await fieldInfo());
+});
+
+// Plain-English screener: { text, current: ["pe:max:20", ...] } -> filters for the chips (lib/data/screenNl.js).
+// The page then runs the screen through GET /data/screen like any other.
+router.post("/data/screen-nl", requireAi, async (req, res) => {
+  try {
+    res.json(await require("../lib/data/screenNl").translate({ text: req.body?.text, current: req.body?.current || [], memberId: req.member.id }));
+  } catch (err) {
+    if (/OPENAI_API_KEY/.test(err.message)) return res.status(503).json({ error: "The plain-English screener needs the OpenAI key on the server. Filters still work." });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
+    console.error("[screen-nl]", err.message);
+    res.status(502).json({ error: "Couldn't read that request just now. Try again, or add filters by hand." });
+  }
 });
 
 router.get("/data/market", requireSignedIn, async (req, res) => {

@@ -1,0 +1,22 @@
+[
+  { "q": "profitable small-cap banks yielding over 3%", "fields": ["industry", "marketCap", "dividendYield", "profitMargin"] },
+  { "q": "cheap large-cap tech", "fields": ["sector", "marketCap", "pePctile"] },
+  { "q": "stocks with P/E under 15 and ROE over 20%", "fields": ["pe", "roe"] },
+  { "q": "mid caps with expected EPS growth above 20% next year", "fields": ["marketCap", "epsGrowthNextYear"] },
+  { "q": "heavily shorted small caps", "fields": ["shortFloat", "marketCap"] },
+  { "q": "healthcare stocks down more than 30% from their high", "fields": ["sector", "high52w"] },
+  { "q": "oversold energy names", "fields": ["sector", "rsi"] },
+  { "q": "dividend payers with payout ratio under 60%", "fields": ["dividendYield", "payoutRatio"] },
+  { "q": "quality compounders", "fields": ["roe", "debtToEquity", "profitMargin"] },
+  { "q": "semiconductor stocks with over 20% upside to analyst targets", "fields": ["industry", "upside"] },
+  { "q": "REITs yielding at least 5%", "fields": ["industry", "dividendYield"] },
+  { "q": "companies with net cash: debt to equity below 0.2", "fields": ["debtToEquity"] },
+  { "q": "stocks up over 50% this year", "fields": ["perfYtd"] },
+  { "q": "liquid stocks under $10 a share", "fields": ["avgVolume", "price"] },
+  { "q": "insiders own more than 20%", "fields": ["insiderOwn"] },
+  { "q": "growth stocks trading below 5 times sales", "fields": ["epsGrowthNextYear", "ps"] },
+  { "q": "non-US companies listed here with market cap over $50B", "fields": ["country", "marketCap"] },
+  { "q": "PEG under 1 and analysts rate it a buy", "fields": ["peg", "analystRecom"] },
+  { "q": "should we buy NVDA?", "fields": [], "isScreen": false },
+  { "q": "what is a P/E ratio?", "fields": [], "isScreen": false }
+]
