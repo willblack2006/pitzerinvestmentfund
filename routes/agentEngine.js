@@ -267,6 +267,7 @@ router.post("/platform/agents/:id/run", requireAi, wrap(async (req, res) => {
 
 router.post("/platform/agents/:id/dry-run", requireAi, wrap(async (req, res) => {
   const a = await load(req.params.id, req.member);
+  if (a.kind !== "custom") throw http(400, "Built-in agents don't have a spec; open their own page.");
   const { spec } = specLib.validate(a.spec);
   res.json(await dryRun(spec, { days: req.body?.days }));
 }));

@@ -1587,3 +1587,12 @@ body.ct-max-open { overflow: hidden; }
   .kit-table th:first-child, .kit-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
   .kit-table thead th:first-child { z-index: 3; background: var(--surface-2); }
 }
+
+/* Ask PIF: context pill, stop button, quick actions, answer meta (PR-15) */
+.ask-using { margin: 0 0 .25rem; }
+.ask-using-pill { display: inline-flex; align-items: center; gap: .25rem; }
+.ask-using-x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 .15rem; display: inline-flex; }
+.agent-stop { margin-top: .5rem; }
+.agent-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-top: .5rem; }
+.agent-quick-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.agent-meta { margin: .35rem 0 0; }

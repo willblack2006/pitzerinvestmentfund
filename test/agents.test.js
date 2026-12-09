@@ -232,7 +232,7 @@ test("flash: an earnings 8-K gets a brief from the press-release exhibit, with q
   assert.equal(brief.kpis[0].verified, true);
   assert.deepEqual(brief.unbackedNumbers, ["81%"], "a number the filing doesn't contain is flagged");
   assert.match(requests[0].input[1].content, /Revenue was \$57\.0 billion/, "the model read the exhibit, not just the cover page");
-  assert.equal(requests[0].model, "gpt-6.1-sol");
+  assert.equal(requests[0].model, "gpt-6-luna");
   const notes = await adb.many("SELECT memberId, type, link FROM notifications WHERE type = 'agentBrief'");
   assert.deepEqual(notes.map((n) => n.memberId), [Number(admin)], "only members with AI access are notified");
   assert.equal(notes[0].link, `#/agents/runs/${run.id}`);

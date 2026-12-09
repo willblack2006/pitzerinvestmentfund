@@ -2,9 +2,9 @@
 // anywhere), live progress while an agent works, and the shared answer card with its sources.
 // Members with AI access only; everything here is hidden for everyone else.
 import { el, esc, api, can, icon, toast, safeUrl, fmtUSD } from "./shared.js";
-import { toolLabel, sourceLabel, progressLines, suggestedQuestions, routeSymbol } from "./aiFormat.js";
+import { toolLabel, sourceLabel, progressLines, suggestedQuestions, routeSymbol, pageContext } from "./aiFormat.js";
 
-export { toolLabel, sourceLabel, progressLines };
+export { toolLabel, sourceLabel, progressLines, pageContext };
 
 export const sourceLink = (u, label = sourceLabel(u)) => !u ? ""
   : u.startsWith("#") ? `<a class="agent-src" href="${esc(u)}">${esc(label)}</a>`
@@ -48,7 +48,31 @@ function answerBody(text, claimCount = 0) {
     : `<p>${cite(esc(para))}</p>`).join("");
 }
 
-export function answerCard(o, runId, { feedback, compact = false, fresh = false } = {}) {
+// Tickers an answer is about: the ones its tools looked up or its sources point at, that also appear in the answer text.
+export function tickersOf(o) {
+  const found = new Set();
+  for (const t of o?.toolsUsed || []) {
+    const a = t.args || {};
+    for (const v of [a.symbol, a.ticker, ...(Array.isArray(a.symbols) ? a.symbols : [])]) if (typeof v === "string" && /^[A-Za-z][A-Za-z0-9.\-]{0,11}$/.test(v)) found.add(v.toUpperCase());
+  }
+  for (const c of o?.claims || []) { const m = /^#\/research\/([A-Za-z0-9.\-]{1,12})/.exec(c.source_url || ""); if (m) found.add(m[1].toUpperCase()); }
+  const text = `${o?.answer || ""}`;
+  return [...found].filter((sym) => new RegExp(`(^|[^A-Za-z0-9])${sym.replace(/[.\-]/g, "\\$&")}([^A-Za-z0-9]|$)`).test(text)).slice(0, 3);
+}
+
+// Quick actions for tickers an answer names: open research, start a pitch, and the row menu (add to list...).
+export function quickActionsHtml(o) {
+  if (!can("member")) return "";
+  const syms = tickersOf(o);
+  if (!syms.length) return "";
+  return `<div class="agent-quick" aria-label="Quick actions"><span class="small muted">Do something with</span>${syms.map((t) => `<span class="agent-quick-row"><strong>${esc(t)}</strong>
+    <a class="btn btn-ghost btn-sm" href="#/research/${encodeURIComponent(t)}">Open research</a>
+    <a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(t)}">Start a pitch</a>
+    <button type="button" class="btn btn-ghost btn-sm" data-quick-menu="${esc(t)}" aria-haspopup="menu">Add to list…</button></span>`).join("")}</div>`;
+}
+
+// approval: undefined = unknown (a fresh turn), null = nothing waiting, else { status, title }.
+export function answerCard(o, runId, { feedback, compact = false, fresh = false, costUsd = null, approval } = {}) {
   if (!o) return "";
   const claims = o.claims || [];
   const quotes = claims.filter((c) => c.quote);
@@ -79,7 +103,9 @@ export function answerCard(o, runId, { feedback, compact = false, fresh = false 
     ${tools.length ? `<details class="agent-looked"><summary class="small">Looked at ${tools.length} thing${tools.length === 1 ? "" : "s"}</summary>
       <ul class="chip-list">${tools.map((t) => `<li class="chip${t.ok === false ? " is-bad" : ""}">${t.source_url ? `<a href="${t.source_url.startsWith("#") ? esc(t.source_url) : safeUrl(t.source_url)}">${esc(toolLabel(t.name, t.args))}</a>` : esc(toolLabel(t.name, t.args))}${t.ok === false ? " (failed)" : ""}</li>`).join("")}</ul></details>` : ""}
     ${o.followUps?.length ? `<div class="agent-followups"><span class="small muted">Ask next</span>${o.followUps.map((q) => `<button type="button" class="btn btn-ghost btn-sm agent-chip" data-ask="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
-    <footer class="agent-brief-foot"><span class="muted small">AI-written research aid, not advice. <a href="#/agents/runs/${runId}">How it was made</a> · <button type="button" class="btn-link small" data-copy-answer>Copy</button></span>${feedbackButtons(runId, feedback)}</footer>
+    <footer class="agent-brief-foot"><span class="muted small">AI-written research aid, not advice. <a href="#/agents/runs/${runId}">How it was made</a> · <button type="button" class="btn-link small" data-copy-answer data-run-id="${Number(runId) || ""}">Copy with sources</button> · <a class="small" href="/api/agents/runs/${Number(runId)}/export.md?download=1" download>Export as Markdown</a>${o.question ? ` · <button type="button" class="btn-link small" data-ask="${esc(o.question)}">Re-run on fresh data</button>` : ""}</span>${feedbackButtons(runId, feedback)}</footer>
+    <p class="muted small agent-meta">${costUsd != null ? `Cost ${esc(fmtUSD(costUsd))}` : ""}${costUsd != null && approval !== undefined ? " · " : ""}${approval === undefined ? "" : approval ? `<a href="#/agents/approvals">${approval.status === "pending" ? "Waiting for approval" : approval.status === "approved" ? "Approved" : "Rejected"}${approval.title ? `: ${esc(approval.title)}` : ""}</a>` : "No approval needed"}</p>
+    ${quickActionsHtml(o)}
   </article>`;
 }
 
@@ -95,19 +121,42 @@ document.addEventListener("click", (e) => {
   setTimeout(() => li.classList.remove("is-cited"), 1600);
 });
 
-// Copy an answer as plain text with its sources (for chat, notes or a pitch).
+// Copy an answer as Markdown with its source links (for chat, notes or a pitch).
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy-answer]");
   if (!b) return;
   const card = b.closest(".agent-answer");
-  const text = [card.querySelector(".agent-q")?.innerText, card.querySelector(".agent-answer-text")?.innerText,
+  let text = "";
+  try {
+    const id = Number(b.dataset.runId);
+    if (id) text = await (await fetch(`/api/agents/runs/${id}/export.md`, { credentials: "same-origin" })).text();
+  } catch { /* fall back to the page text */ }
+  if (!text || text.startsWith("{")) text = [card.querySelector(".agent-q")?.innerText, card.querySelector(".agent-answer-text")?.innerText,
     ...[...card.querySelectorAll(".agent-src-list li")].map((li, i) => `[${i + 1}] ${li.innerText.replace(/^\d+\s*/, "").trim()}`)].filter(Boolean).join("\n\n");
-  try { await navigator.clipboard.writeText(text); toast("Answer copied.", { type: "success" }); } catch { toast("Couldn't copy here. Select the text instead.", { type: "error" }); }
+  try { await navigator.clipboard.writeText(text); toast("Answer copied with its sources.", { type: "success" }); } catch { toast("Couldn't copy here. Select the text instead.", { type: "error" }); }
 });
+
+// Ticker quick actions under an answer: the same row menu as tables.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-quick-menu]");
+  if (!b) return;
+  const { openRowMenu } = await import("./interact.js");
+  openRowMenu(b, b.dataset.quickMenu);
+});
+
+// Stop button on a working run (Ask progress box, run cards, run views).
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-stop-run]");
+  if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = "Stopping…";
+  try { await api(`/api/agents/runs/${Number(b.dataset.stopRun)}/cancel`, { method: "POST" }); }
+  catch (err) { toast(err.message || "Couldn't stop it.", { type: "error" }); b.disabled = false; b.textContent = "Stop"; }
+});
+export const stopButton = (runId) => (runId ? `<button type="button" class="btn btn-ghost btn-sm agent-stop" data-stop-run="${Number(runId)}">${icon("x", { size: 14 })} Stop</button>` : "");
 
 // ---- Live progress while an agent works ----
 
-export function progressHtml({ steps = [], intro = "Starting", elapsed = 0, expect = "" } = {}) {
+export function progressHtml({ steps = [], intro = "Starting", elapsed = 0, expect = "", runId = null } = {}) {
   const lines = progressLines(steps);
   const lastModel = [...steps].reverse().find((s) => s.kind === "model");
   const next = !steps.length ? intro
@@ -126,6 +175,7 @@ export function progressHtml({ steps = [], intro = "Starting", elapsed = 0, expe
     </ol>
     <div class="agent-shimmer" aria-hidden="true"></div>
     <p class="muted small agent-progress-meta">${time}${expect ? `${time ? " · " : ""}${esc(expect)}` : ""}</p>
+    ${stopButton(runId)}
   </div>`;
 }
 
@@ -133,8 +183,8 @@ export function progressHtml({ steps = [], intro = "Starting", elapsed = 0, expe
 // promise's result. `workflow` / `symbol` pick out which run_started event is this request's.
 export async function withProgress(box, promise, { workflow, symbol, intro = "Starting", expect = "" } = {}) {
   const started = Date.now();
-  let steps = [], stopped = false, es = null;
-  const paint = () => { if (!stopped && box?.isConnected) box.innerHTML = progressHtml({ steps, intro, expect, elapsed: Math.round((Date.now() - started) / 1000) }); };
+  let steps = [], stopped = false, es = null, runId = null;
+  const paint = () => { if (!stopped && box?.isConnected) box.innerHTML = progressHtml({ steps, intro, expect, runId, elapsed: Math.round((Date.now() - started) / 1000) }); };
   paint();
   // The server announces the run the moment it starts (run_started, sent only to this member);
   // from then on its steps arrive on the run's own stream. No polling.
@@ -143,6 +193,7 @@ export async function withProgress(box, promise, { workflow, symbol, intro = "St
     if (e.detail?.type !== "run_started" || es || stopped) return;
     const d = e.detail.data || {};
     if ((workflow && d.workflow !== workflow) || (sym && String(d.symbol || "").toUpperCase() !== sym)) return;
+    runId = Number(d.runId); paint();
     es = new EventSource(`/api/agents/runs/${Number(d.runId)}/stream`);
     es.addEventListener("run", (m) => {
       let ev; try { ev = JSON.parse(m.data); } catch { return; }
@@ -160,6 +211,8 @@ export async function withProgress(box, promise, { workflow, symbol, intro = "St
 export function aiErrorHtml(err) {
   const msg = esc(err?.message || "That didn't work. Please try again in a moment.");
   const run = err?.runId ? ` <a href="#/agents/runs/${err.runId}">What happened</a>` : "";
+  if (err?.code === "ai_off") return `<p class="notice small" role="alert">${msg}</p>`;
+  if (err?.code === "cancelled") return `<p class="notice small" role="status">Stopped.${err.costUsd ? ` ${esc(fmtUSD(err.costUsd))} was spent before it stopped.` : ""}</p>`;
   if (err?.code === "ai_member_cap" || err?.code === "ai_month_cap") return `<p class="notice small" role="alert">${msg} <a href="#/agents/activity">See AI spending</a></p>`;
   if (err?.code === "ai_required") return `<p class="notice small" role="alert">${msg}</p>`;
   return `<p class="error small" role="alert">${msg}${run}</p>`;

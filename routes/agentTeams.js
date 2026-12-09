@@ -3,6 +3,7 @@
 // fund's monthly AI budget and shared with every member who has AI access (they're fund
 // research, like briefs), so starting them is limited per member and per day (lib/agents/teams.js).
 const express = require("express");
+const aiOff = require("../lib/agents/aiOff");
 const { requireAi } = require("../middleware/auth");
 const openai = require("../lib/sources/openai");
 const teams = require("../lib/agents/teams");
@@ -13,7 +14,7 @@ const router = express.Router();
 const TICKER = /^[A-Z0-9.\-]{1,12}$/;
 
 router.get("/agents/teams", requireAi, async (req, res) => {
-  res.json({ teams: teams.describe(), usage: await teams.usage(req.member.id), runs: await teams.listRuns({ limit: 25 }), aiConfigured: openai.configured() });
+  res.json({ teams: teams.describe(), usage: await teams.usage(req.member.id), runs: await teams.listRuns({ limit: 25 }), aiConfigured: aiOff.aiOn() });
 });
 
 router.get("/agents/teams/runs", requireAi, async (req, res) => {
@@ -33,7 +34,7 @@ router.get("/agents/teams/runs/:id", requireAi, async (req, res) => {
 router.post("/agents/teams/:team/runs", requireAi, async (req, res) => {
   const team = String(req.params.team);
   if (!teams.TEAMS[team]) return res.status(404).json({ error: "No such team." });
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (aiOff.guard(res)) return;
   const b = req.body || {};
   const input = {};
   if (team === "committee") {
@@ -55,7 +56,7 @@ router.post("/agents/teams/:team/runs", requireAi, async (req, res) => {
 
 // The pitch page's committee panel: the newest committee run on this pitch (running first).
 router.get("/pitches/:id/committee", requireAi, async (req, res) => {
-  res.json({ run: await teams.latestForPitch(Number(req.params.id)), usage: await teams.usage(req.member.id), aiConfigured: openai.configured() });
+  res.json({ run: await teams.latestForPitch(Number(req.params.id)), usage: await teams.usage(req.member.id), aiConfigured: aiOff.aiOn() });
 });
 
 module.exports = router;

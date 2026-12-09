@@ -68,7 +68,7 @@ router.post("/feed/:id/pin", requireSignedIn, async (req, res) => {
 
 // A teammate's shared AI answer → continue it as your own run.
 router.post("/feed/:id/follow-up", requireAi, async (req, res) => {
-  if (!require("../lib/sources/openai").configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (require("../lib/agents/aiOff").guard(res)) return;
   try { res.json(await share.followUp(req.member, Number(req.params.id), req.body?.question)); }
   catch (err) { res.status(err.status || 502).json({ error: err.message, runId: err.runId || null, code: err.code }); }
 });

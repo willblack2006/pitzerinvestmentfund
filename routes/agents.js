@@ -1,6 +1,7 @@
 // Agents API: spending, the event feed, runs with their steps and cost, briefs, member feedback,
 // the approval queue, and on-demand runs. Members with AI access only (admins always have it).
 const express = require("express");
+const aiOff = require("../lib/agents/aiOff");
 const adb = require("../lib/db");
 const { sqlNow } = require("../lib/db/time");
 const { requireAi } = require("../middleware/auth");
@@ -43,7 +44,7 @@ router.get("/agents/overview", requireAi, async (req, res) => {
   const acceptance = await adb.many(`SELECT r.workflow, SUM(CASE WHEN f.verdict = 'useful' THEN 1 ELSE 0 END) AS useful, SUM(CASE WHEN f.verdict = 'wrong' THEN 1 ELSE 0 END) AS wrong, SUM(CASE WHEN f.verdict = 'not_useful' THEN 1 ELSE 0 END) AS notUseful
     FROM agent_feedback f JOIN agent_runs r ON r.id = f.runId GROUP BY r.workflow`);
   res.json({
-    aiConfigured: openai.configured(),
+    aiConfigured: aiOff.aiOn(),
     budget: await budget.status(req.member.id),
     workflows: await agents.registered(),
     monthByFeature: byFeature,
@@ -52,6 +53,25 @@ router.get("/agents/overview", requireAi, async (req, res) => {
     events,
     runs: recent.map(runSummary),
   });
+});
+
+// Stop a run that is working. The owner or an admin; the run ends as "cancelled" with the cost so far kept.
+router.post("/agents/runs/:id/cancel", requireAi, async (req, res) => {
+  const row = await adb.one("SELECT id, memberId, status FROM agent_runs WHERE id = ?", [Number(req.params.id)]);
+  if (!row || (row.memberId !== req.member.id && !req.member.isAdmin)) return res.status(404).json({ error: "No such run." });
+  if (row.status !== "running") return res.json({ runId: row.id, status: row.status });
+  const status = await runs.cancelRun(row.id);
+  res.json({ runId: row.id, status });
+});
+
+// The answer of a run as Markdown with its sources ("Export as Markdown"; ?download=1 sends it as a file).
+router.get("/agents/runs/:id/export.md", requireAi, async (req, res) => {
+  const r = await runs.getRun(Number(req.params.id));
+  if (!r || (r.memberId && r.memberId !== req.member.id && !req.member.isAdmin && !(await require("../lib/feed/share").isShared(r)))) return res.status(404).json({ error: "No such run." });
+  if (!r.output) return res.status(409).json({ error: "This run has no answer to export." });
+  res.type("text/markdown; charset=utf-8");
+  if (req.query.download) res.set("Content-Disposition", `attachment; filename="pif-${r.workflow}-${r.id}.md"`);
+  res.send(require("../lib/agents/exportMd").answerMarkdown(r.output, { runId: r.id, createdAt: r.createdAt, costUsd: r.costUsd }));
 });
 
 router.get("/agents/runs/:id", requireAi, async (req, res) => {
@@ -98,7 +118,7 @@ router.post("/agents/runs/:id/feedback", requireAi, async (req, res) => {
 
 // Brief one filing now (any ticker), on the member's own daily budget.
 router.post("/agents/brief", requireAi, async (req, res) => {
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (aiOff.guard(res)) return;
   const symbol = String(req.body?.symbol || "").toUpperCase().trim();
   const accession = String(req.body?.accession || "").trim();
   if (!/^[A-Z0-9.\-]{1,12}$/.test(symbol) || !accession) return res.status(400).json({ error: "symbol and accession are required." });
@@ -139,7 +159,7 @@ const { ask } = require("../lib/agents/workflows/ask");
 const { pitchPrimer, redTeam } = require("../lib/agents/workflows/pitch");
 
 async function memberRun(req, res, workflow, symbol, fn) {
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (aiOff.guard(res)) return;
   try {
     const out = await runs.run({ workflow, memberId: req.member.id, symbol }, fn);
     res.json({ runId: out.runId, output: out.output, costUsd: out.costUsd });
@@ -148,11 +168,18 @@ async function memberRun(req, res, workflow, symbol, fn) {
   }
 }
 
-router.post("/agents/ask", requireAi, (req, res) => memberRun(req, res, "ask_pif", null, (ctx) => ask({ question: req.body?.question }, ctx)));
+// DEPRECATED: the single-shot Ask. The UI uses conversations (POST /api/ask/threads) now and no longer links here;
+// the endpoint stays for old clients and scripts.
+router.post("/agents/ask", requireAi, (req, res) => (res.set("Deprecation", "true"), memberRun(req, res, "ask_pif", null, (ctx) => ask({ question: req.body?.question }, ctx))));
 
+// Past questions, newest first. ?limit= (max 100, default 30); ?before=<runId> for the next page (nextCursor).
 router.get("/agents/asks", requireAi, async (req, res) => {
-  const rows = await adb.many("SELECT id, status, output, error, costUsd, createdAt FROM agent_runs WHERE workflow = 'ask_pif' AND memberId = ? ORDER BY id DESC LIMIT 30", [req.member.id]);
-  res.json({ asks: rows.map((r) => ({ runId: r.id, status: r.status, error: r.error, costUsd: r.costUsd, createdAt: r.createdAt, output: r.output ? JSON.parse(r.output) : null })) });
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const before = Number(req.query.before) > 0 ? Number(req.query.before) : null;
+  const rows = await adb.many(`SELECT id, status, output, error, costUsd, createdAt FROM agent_runs WHERE workflow = 'ask_pif' AND memberId = ? ${before ? "AND id < ?" : ""} ORDER BY id DESC LIMIT ?`, [req.member.id, ...(before ? [before] : []), limit + 1]);
+  const more = rows.length > limit;
+  if (more) rows.pop();
+  res.json({ nextCursor: more ? rows[rows.length - 1].id : null, asks: rows.map((r) => ({ runId: r.id, status: r.status, error: r.error, costUsd: r.costUsd, createdAt: r.createdAt, output: r.output ? JSON.parse(r.output) : null })) });
 });
 
 router.post("/agents/primer", requireAi, (req, res) => {

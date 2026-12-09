@@ -27,10 +27,12 @@ export default {
     const threadsBox = el.querySelector("#askPageThreads");
     const shareBtn = el.querySelector("#askPageShare");
     const title = el.querySelector("#askPageTitle");
-    const paintThreads = async () => {
-      const list = await threadList(scope, { q, limit: 50 });
+    let shown = [], nextOffset = null;
+    const paintThreads = async ({ more = false } = {}) => {
+      const list = await threadList(scope, { q, limit: 30, offset: more ? shown.length : 0 });
+      if (list) { shown = more ? [...shown, ...list] : list; nextOffset = list.nextOffset ?? null; }
       threadsBox.innerHTML = list == null ? `<p class="error small">Couldn't load conversations.</p>`
-        : list.length ? threadListHtml(list, { activeId: convo.state.thread?.id })
+        : shown.length ? threadListHtml(shown, { activeId: convo.state.thread?.id }) + (nextOffset != null ? `<button type="button" class="btn btn-ghost btn-sm" data-more-threads>Show older conversations</button>` : "")
         : `<p class="muted small ask-threads-empty">${q ? "Nothing matches." : scope === "team" ? "Nobody has shared a conversation yet. Share one of yours and it shows up here and on the feed." : "Your conversations show up here. Ask something to start one."}</p>`;
     };
     let lastThreadId = null;
@@ -64,6 +66,7 @@ export default {
     let t0;
     el.querySelector("#askPageSearch").addEventListener("input", (e) => { clearTimeout(t0); t0 = setTimeout(() => { q = e.target.value.trim(); paintThreads(); }, 200); });
     threadsBox.addEventListener("click", (e) => {
+      if (e.target.closest("[data-more-threads]")) { paintThreads({ more: true }); return; }
       const b = e.target.closest("[data-thread]");
       if (!b) return;
       convo.load(Number(b.dataset.thread));

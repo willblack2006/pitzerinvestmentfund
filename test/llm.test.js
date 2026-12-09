@@ -15,7 +15,7 @@ test("a feature uses the tier default until a route is promoted", async () => {
 
 test("a candidate without a known price is rejected even when every case passes", async () => {
   delete process.env.LLM_PRICES_JSON;
-  const r = await evalRoute({ feature: "flash", provider: "anthropic", model: "claude-haiku-5-5", cases, run: ok, score: () => true });
+  const r = await evalRoute({ feature: "flash", provider: "anthropic", model: "claude-mystery-9", cases, run: ok, score: () => true });
   assert.strictEqual(r.status, "rejected");
   assert.match(r.note, /no known price/);
 });

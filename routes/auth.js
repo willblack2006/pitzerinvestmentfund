@@ -18,7 +18,7 @@ const adminCount = async () => (await adb.one("SELECT COUNT(*) AS c FROM members
 
 // Who am I? Also tells a fresh install that the first admin still needs creating.
 router.get("/auth/session", optionalMember, async (req, res) => {
-  res.json({ member: req.member, prefs: req.member ? await require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: (await adminCount()) === 0 });
+  res.json({ aiConfigured: require("../lib/agents/aiOff").aiOn(), member: req.member, prefs: req.member ? await require("../lib/prefs").getPrefs(req.member.id) : {}, setupNeeded: (await adminCount()) === 0 });
 });
 
 // One-time bootstrap: create the first admin, proven by the server's EDIT_PASSWORD. Refused

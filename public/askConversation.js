@@ -5,7 +5,7 @@
 // shared with the team, and a teammate can continue a shared one as their own.
 // @slug at the start of a question addresses a team agent.
 import { esc, api, icon, toast, fmtUSD } from "./shared.js";
-import { answerCard, aiErrorHtml, suggestionsFor, withProgress, bindFeedback } from "./ai.js";
+import { answerCard, aiErrorHtml, suggestionsFor, bindFeedback, pageContext, stopButton } from "./ai.js";
 import { liveSteps, nowLine, watchRun } from "./ui/runCard.js";
 import { agentAvatar } from "./ui/agentChip.js";
 
@@ -23,11 +23,12 @@ let seq = 0;
 // Returns { ask(q), load(threadId), reset(), state, focus() }.
 export function mountConversation(container, { compact = false, threadId = null, onChange = () => {}, placeholder = "Ask about the fund or a ticker. Type @ for a team agent." } = {}) {
   const uid = `cv${++seq}`;
-  const state = { thread: null, turns: [], busy: false, legacy: false };
+  const state = { thread: null, turns: [], busy: false };
   container.classList.add("ask-convo");
   container.innerHTML = `<div class="ask-list" id="${uid}-list" role="log" aria-live="polite" aria-relevant="additions"></div>
     <form class="ask-compose" id="${uid}-form">
       <div class="ask-addressed hidden" id="${uid}-to"></div>
+      <p class="ask-using hidden" id="${uid}-using"></p>
       <label for="${uid}-input" class="sr-only">Your question</label>
       <div class="ask-field"><textarea id="${uid}-input" rows="1" maxlength="1000" placeholder="${esc(placeholder)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${uid}-mention"></textarea>
       <button class="ask-send" id="${uid}-send" aria-label="Ask" disabled>${icon("arrow-up", { size: 16 })}</button></div>
@@ -41,8 +42,20 @@ export function mountConversation(container, { compact = false, threadId = null,
   const menu = container.querySelector(`#${uid}-mention`);
   bindFeedback(list);
 
+  // "Using: AAPL Valuation": the page the member is on, sent with the question. The x turns it off.
+  const using = container.querySelector(`#${uid}-using`);
+  let ctxOff = null; // label of the context the member removed
+  const currentContext = () => { const c = pageContext(location.hash); return c && c.label !== ctxOff ? c : null; };
+  function syncUsing() {
+    const c = currentContext();
+    using.classList.toggle("hidden", !c);
+    using.innerHTML = c ? `<span class="chip ask-using-pill">Using: ${esc(c.label)}<button type="button" class="ask-using-x" data-ask-ctx-off aria-label="Stop using ${esc(c.label)} as context">${icon("x", { size: 12 })}</button></span>` : "";
+  }
+  using.addEventListener("click", (e) => { if (e.target.closest("[data-ask-ctx-off]")) { ctxOff = pageContext(location.hash)?.label ?? null; syncUsing(); } });
+  window.addEventListener("hashchange", () => { if (!container.isConnected) return; if (ctxOff && pageContext(location.hash)?.label !== ctxOff) ctxOff = null; syncUsing(); if (!state.turns.length) render(); });
+
   const readOnly = () => state.thread && !state.thread.mine;
-  const changed = () => { onChange(state); syncSend(); };
+  const changed = () => { onChange(state); syncSend(); syncUsing(); };
 
   function syncSend() {
     input.style.height = "auto";
@@ -54,9 +67,9 @@ export function mountConversation(container, { compact = false, threadId = null,
   // ---- Rendering ----
   const turnHtml = (t, i) => {
     const q = `<p class="agent-q">${icon("chat", { size: 14 })}<span>${t.agentSlug ? `<span class="ask-to">@${esc(t.agentSlug)}</span> ` : ""}${esc(t.q)}</span></p>`;
-    if (t.output) return `<div data-turn="${i}">${answerCard(t.output, t.runId, { compact, fresh: t.fresh, feedback: t.feedback })}</div>`;
-    if (t.error) return `<div data-turn="${i}" class="panel agent-answer is-compact">${q}${aiErrorHtml(t.error)}${!readOnly() ? `<div><button type="button" class="btn btn-ghost btn-sm" data-ask-retry="${i}">Try again</button></div>` : ""}</div>`;
-    return `<div data-turn="${i}" class="panel agent-answer is-compact is-live">${q}<div class="ask-live">${liveHtml(t)}</div></div>`;
+    if (t.output) return `<div data-turn="${i}">${answerCard(t.output, t.runId, { compact, fresh: t.fresh, feedback: t.feedback, costUsd: t.costUsd, approval: t.approval })}</div>`;
+    if (t.error) return `<div data-turn="${i}" class="panel agent-answer is-compact">${q}${aiErrorHtml(t.error)}${!readOnly() && t.error?.code !== "ai_off" ? `<div><button type="button" class="btn btn-ghost btn-sm" data-ask-retry="${i}">Try again</button></div>` : ""}</div>`;
+    return `<div data-turn="${i}" class="panel agent-answer is-compact is-live">${q}<div class="ask-live">${liveHtml(t)}</div>${stopButton(t.runId)}</div>`;
   };
   const liveHtml = (t) => t.legacyBox ? "" : `${t.text ? "" : liveSteps(t.steps || [], { now: nowLine(t.steps || []) })}${t.text ? `<div class="agent-answer-text is-streaming">${textHtml(t.text)}</div><p class="muted small ask-live-meta">${esc(nowLine(t.steps || []).replace("Writing…", "Writing the answer…"))}</p>` : ""}`;
   const textHtml = (text) => String(text).split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join("");
@@ -102,6 +115,7 @@ export function mountConversation(container, { compact = false, threadId = null,
   async function follow(i, runId) {
     const t = state.turns[i];
     t.runId = runId;
+    paintTurn(i); // adds the Stop button now that the run exists
     let lastPaint = 0, pending = null;
     const throttled = () => {
       const now = performance.now();
@@ -113,8 +127,8 @@ export function mountConversation(container, { compact = false, threadId = null,
         onStep: (s, steps) => { t.steps = steps; throttled(); },
         onTurn: () => { t.text = ""; throttled(); },
         onText: (text) => { t.text = text; throttled(); },
-        onDone: (output) => { clearTimeout(pending); Object.assign(t, { output, fresh: true }); resolve(); },
-        onError: (msg, ev) => { clearTimeout(pending); t.error = { message: msg, runId, code: ev?.status === "refused" ? "ai_member_cap" : undefined }; resolve(); },
+        onDone: (output, ev) => { clearTimeout(pending); Object.assign(t, { output, fresh: true, costUsd: ev?.costUsd ?? null }); resolve(); },
+        onError: (msg, ev) => { clearTimeout(pending); t.error = { message: msg, runId, costUsd: ev?.costUsd, code: ev?.status === "cancelled" ? "cancelled" : ev?.status === "refused" ? (ev.code || "ai_member_cap") : undefined }; resolve(); },
       });
     });
   }
@@ -131,27 +145,18 @@ export function mountConversation(container, { compact = false, threadId = null,
     scrollToTurn(i);
     const t = state.turns[i];
     try {
-      if (state.legacy) throw Object.assign(new Error("legacy"), { legacy: true });
-      const body = JSON.stringify({ question: q, ...(slug ? { agentSlug: slug } : {}) });
+      const c = currentContext();
+      const context = c ? { symbol: c.symbol, page: c.page || c.label } : undefined;
+      const body = JSON.stringify({ question: q, ...(slug ? { agentSlug: slug } : {}), ...(context ? { context } : {}) });
       const r = state.thread && state.thread.mine
         ? await api(`/api/ask/threads/${state.thread.id}/messages`, { method: "POST", body })
-        : await api("/api/ask/threads", { method: "POST", body: JSON.stringify({ question: q, ...(slug ? { agentSlug: slug } : {}), ...(state.thread ? { forkOf: state.thread.id } : {}) }) });
+        : await api("/api/ask/threads", { method: "POST", body: JSON.stringify({ ...JSON.parse(body), ...(state.thread ? { forkOf: state.thread.id } : {}) }) });
       if (state.thread && !state.thread.mine) toast("Continued as your own conversation.", { type: "success" });
       state.thread = r.thread;
       changed();
       await follow(i, r.runId);
     } catch (err) {
-      // Before the conversation API existed (or if it's unreachable), ask the old one-shot way.
-      if (err.legacy || err.status === 404 && /endpoint/i.test(err.message)) {
-        state.legacy = true;
-        t.legacyBox = true;
-        paintTurn(i);
-        const box = list.querySelector(`[data-turn="${i}"] .ask-live`);
-        try {
-          const r = await withProgress(box, api("/api/agents/ask", { method: "POST", body: JSON.stringify({ question: q }) }), { workflow: "ask_pif", intro: "Reading your question", expect: "Usually 10 to 40 seconds" });
-          Object.assign(t, { output: r.output, runId: r.runId, fresh: true });
-        } catch (e2) { t.error = e2; }
-      } else t.error = err;
+      t.error = err;
     }
     state.busy = false;
     paintTurn(i);
@@ -169,7 +174,7 @@ export function mountConversation(container, { compact = false, threadId = null,
     try {
       const t = await api(`/api/ask/threads/${Number(id)}`);
       state.thread = t;
-      state.turns = t.messages.map((m) => ({ q: m.question, agentSlug: m.agentSlug, runId: m.runId, output: m.output, feedback: m.feedback, error: m.status === "done" ? null : m.status === "running" ? null : { message: m.error || "This question didn't get an answer.", runId: m.runId }, steps: [], text: "" }));
+      state.turns = t.messages.map((m) => ({ q: m.question, agentSlug: m.agentSlug, runId: m.runId, output: m.output, feedback: m.feedback, costUsd: m.costUsd, approval: m.approval, error: m.status === "done" ? null : m.status === "running" ? null : { message: m.error || "This question didn't get an answer.", runId: m.runId }, steps: [], text: "" }));
       render();
       // A turn still running (opened from another tab, or the page reloaded): follow it.
       state.turns.forEach((tt, i) => { if (!tt.output && !tt.error && tt.runId) { state.busy = true; follow(i, tt.runId).then(() => { state.busy = false; paintTurn(i); changed(); }); } });
@@ -228,6 +233,7 @@ export function mountConversation(container, { compact = false, threadId = null,
   });
   list.addEventListener("click", (e) => {
     const f = e.target.closest("[data-ask-fill]");
+    if (e.target.closest("[data-stop-run]")) return; // handled globally (ai.js)
     if (f) { input.value = f.dataset.askFill; syncSend(); input.focus(); return; }
     const ag = e.target.closest("[data-ask-agent]");
     if (ag) { input.value = `@${ag.dataset.askAgent} `; syncSend(); input.focus(); return; }
@@ -249,14 +255,18 @@ export async function refreshBudget(root) {
   if (!node) return;
   try {
     const o = await api("/api/agents/overview");
-    if (!o.aiConfigured) node.textContent = "AI is off on the server right now.";
+    if (!o.aiConfigured) node.textContent = "Ask PIF is switched off right now.";
     else if (o.budget?.memberRemainingUsd != null) node.textContent = `${fmtUSD(o.budget.memberRemainingUsd)} left today`;
   } catch { /* optional */ }
 }
 
 // Past conversations: mine or the team's shared ones.
-export async function threadList(scope = "mine", { q = "", limit = 30 } = {}) {
-  try { return (await api(`/api/ask/threads?scope=${scope}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`)).threads || []; } catch { return null; }
+// The array carries `nextOffset` (null when there are no older conversations).
+export async function threadList(scope = "mine", { q = "", limit = 30, offset = 0 } = {}) {
+  try {
+    const r = await api(`/api/ask/threads?scope=${scope}&limit=${limit}&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    return Object.assign(r.threads || [], { nextOffset: r.nextOffset ?? null });
+  } catch { return null; }
 }
 
 export function threadListHtml(threads, { activeId = null } = {}) {

@@ -553,7 +553,7 @@ db.exec(`
     eventId INTEGER REFERENCES agent_events(id) ON DELETE SET NULL,
     memberId INTEGER REFERENCES members(id) ON DELETE SET NULL,
     symbol TEXT,
-    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','done','failed','refused')),
+    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','done','failed','refused','cancelled')),
     provider TEXT,
     model TEXT,
     inputTokens INTEGER NOT NULL DEFAULT 0,

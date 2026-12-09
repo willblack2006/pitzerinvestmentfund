@@ -146,7 +146,7 @@ router.delete("/theses/catalysts/:id", requireSignedIn, async (req, res) => {
 
 async function runAi(req, res, workflow, symbol, fn) {
   const runs = require("../lib/agents/runs");
-  if (!require("../lib/sources/openai").configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (require("../lib/agents/aiOff").guard(res)) return;
   try {
     const out = await runs.run({ workflow, memberId: req.member.id, symbol }, fn);
     res.json({ runId: out.runId, costUsd: out.costUsd, ...out.output });
