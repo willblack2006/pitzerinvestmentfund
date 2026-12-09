@@ -568,7 +568,7 @@ export async function mountPriceTerminal(ctx) {
     if (!$("ctChart")) return;
     $("ctChart").closest(".ct-body")?.classList.toggle("no-lib", !LW);
     if (!LW) {
-      status.innerHTML = `The chart couldn't load. Check your connection. <button type="button" class="btn btn-ghost btn-sm" id="ctRetry">Retry</button>`;
+      status.innerHTML = `The chart couldn't be drawn (the chart library didn't load). <button type="button" class="btn btn-ghost btn-sm" id="ctRetry">Retry</button>`;
       $("ctRetry")?.addEventListener("click", draw);
       return;
     }

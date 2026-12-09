@@ -1,4 +1,4 @@
-import { el, esc, api, fmtUSD, fmtPct, signed, pageHead, subTabs, toast, currentMember, can, requestSignIn, confirmAction, skeleton, errorState, bindRetry } from "../shared.js";
+import { el, esc, api, fmtUSD, fmtPct, fmtSignedRatio, fmtRatio, fmtMoneyCompact, signed, pageHead, subTabs, toast, currentMember, can, requestSignIn, confirmAction, skeleton, errorState, bindRetry } from "../shared.js";
 import { lineChart } from "../charts.js";
 import { rulesExplainerHtml } from "../paperExplain.js";
 import { IDEAS_TABS } from "./screener.js";
@@ -7,9 +7,9 @@ import { rfLabel } from "../riskFree.js";
 export const title = "Paper trading";
 
 let seasonId = null;
-const pct = (v) => (Number.isFinite(v) ? signed(v * 100, fmtPct(v * 100)) : "—");
-const plainPct = (v, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : "—");
-const big = (n) => (n >= 1e9 ? `$${+(n / 1e9).toFixed(1)}B` : `$${Math.round(n / 1e6)}M`);
+const pct = (v) => (Number.isFinite(v) ? signed(v, fmtSignedRatio(v, 2)) : "—");
+const plainPct = (v, d = 1) => fmtRatio(v, d);
+const big = (n) => fmtMoneyCompact(n);
 const sharpeCell = (x) => { const v = x && typeof x === "object" ? x.value : x; return Number.isFinite(v) ? `<span title="${esc(rfLabel(x))}">${v.toFixed(2)}</span>` : `<span class="muted" title="Needs 20 trading days of history">—</span>`; };
 
 function rulesText(rules) {

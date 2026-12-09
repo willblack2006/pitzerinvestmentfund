@@ -19,11 +19,12 @@
 }
 
 /* ---- Page enter ---- */
+.view-root { display: contents; }
 @keyframes pif-view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-#view[aria-busy="false"] > * { animation: pif-view-in var(--dur-slow) var(--ease-out) both; }
-#view[aria-busy="false"] > *:nth-child(2) { animation-delay: 30ms; }
-#view[aria-busy="false"] > *:nth-child(3) { animation-delay: 60ms; }
-#view[aria-busy="false"] > *:nth-child(n+4) { animation-delay: 90ms; }
+#view[aria-busy="false"] > .view-root > * { animation: pif-view-in var(--dur-slow) var(--ease-out) both; }
+#view[aria-busy="false"] > .view-root > *:nth-child(2) { animation-delay: 30ms; }
+#view[aria-busy="false"] > .view-root > *:nth-child(3) { animation-delay: 60ms; }
+#view[aria-busy="false"] > .view-root > *:nth-child(n+4) { animation-delay: 90ms; }
 
 /* ---- Buttons: lift on hover, press on active ---- */
 .btn, .btn-link, .chip, .seg-btn, .account-btn, .sort-btn {

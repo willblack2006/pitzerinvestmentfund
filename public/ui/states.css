@@ -36,3 +36,8 @@
 .error-state { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--negative, var(--red)) 45%, transparent); border-radius: var(--r-md, 8px); background: color-mix(in srgb, var(--negative, var(--red)) 8%, transparent); }
 .error-state-title { margin: 0; font-weight: 600; color: var(--negative, var(--red)); }
 .error-state-detail { margin: 0; color: var(--text-2, var(--muted)); }
+
+.source-line { margin: 4px 0 10px; font-size: 0.85em; }
+.not-available { color: var(--text-2, var(--muted)); font-style: italic; }
+.stale-mark { color: var(--warn, #b7791f); cursor: help; }
+.stale-legend { margin: 6px 0; font-size: 0.85em; color: var(--text-2, var(--muted)); }

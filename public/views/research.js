@@ -7,6 +7,7 @@ import { mountTripwires } from "./research/tripwires.js";
 import { openPopover } from "../ui/popover.js";
 import { govContractsPanelHtml, loadGovContracts } from "./govContractsPanel.js";
 import { signalsGlanceHtml, loadSignalsGlance } from "./signalsGlance.js";
+import { outage, notFound } from "../ui/states.js";
 
 const TABS = [
   ["overview", "Overview"],
@@ -487,7 +488,7 @@ function rerender(force) {
 
 // ---- Page shell ----
 
-export async function mount(container, params) {
+export async function mount(container, params, opts = {}) {
   const symbol = (params.symbol || "").toUpperCase();
   const tab = TABS.some(([k]) => k === params.tab) ? params.tab : "overview";
   window.removeEventListener("beforeunload", onBeforeUnload);
@@ -500,19 +501,21 @@ export async function mount(container, params) {
     ctx = await loadData(symbol);
   } catch (err) {
     container.innerHTML = `<div class="page-head"><h2>${esc(symbol)}</h2></div>${errorState({ title: `Couldn't load research on ${symbol}.`, detail: err.message, retryId: "page" })}`;
-    bindRetry(container, "page", () => mount(container, params));
+    bindRetry(container, "page", () => mount(container, params, opts));
     return;
   }
   const { data, fund } = ctx;
 
   if (data.notFound) {
-    container.innerHTML = `
-      <div class="page-head"><h2>No results for “${esc(symbol)}”</h2></div>
-      <div class="page-pad">
-        <p>We couldn't find price or company data for that ticker. Check the spelling, or search by company name in the box at the top.</p>
-        <p class="muted">Not a stock? ETFs and funds have price data but no SEC fundamentals.</p>
-        <p><a href="#/research">← Back to Research</a></p>
+    // Every source failed -> outage (retry), not "unknown ticker". Only a clean empty answer means unknown.
+    const failed = data.errors?.chart && data.errors?.quoteSummary;
+    container.innerHTML = failed
+      ? `<div class="page-head"><h2>${esc(symbol)}</h2></div><div class="page-pad">${outage("The market-data source", { retryId: "page", detail: `Nothing could be loaded for ${symbol} because the data source is unreachable. This does not mean the ticker is wrong.` })}</div>`
+      : `<div class="page-head"><h2>No results for “${esc(symbol)}”</h2></div>
+      <div class="page-pad">${notFound(`We couldn't find price or company data for ${symbol}.`, { href: "#/research", label: "Back to Research" })}
+        <p class="muted">Search by company name in the box at the top. Share classes use a dash (BRK-B). ETFs and funds have price data but no SEC fundamentals.</p>
       </div>`;
+    if (failed) bindRetry(container, "page", () => { cache = null; mount(container, params, opts); });
     return;
   }
 
@@ -555,7 +558,7 @@ export async function mount(container, params) {
         <button id="moreBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-label="More actions">${icon("more-horizontal", { size: 18 })}<span class="more-label">More</span></button>
       </div>
     </div>
-    ${partial.length && tab === "overview" ? `<p class="notice" role="note">Some data couldn't be loaded (${partial.map(esc).join(", ")}). The rest of the page is still accurate.</p>` : ""}
+    ${partial.length ? `<p class="notice" role="note">Some data couldn't be loaded because the data source was unreachable (${partial.map(esc).join(", ")}). Fund data on this page is unaffected.</p>` : ""}
     ${tab === "overview" && unlocked ? `<div id="universeCard"></div>` : ""}
     <div class="rdoc">
       <nav class="rdoc-outline" aria-label="${esc(symbol)} research sections">

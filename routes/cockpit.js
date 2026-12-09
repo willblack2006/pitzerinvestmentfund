@@ -5,6 +5,7 @@
 // Read-only; reuses lib/portfolio, lib/prices and lib/benchmarks so numbers match the
 // Holdings, Performance and Allocation pages. Math lives in lib/attribution.js.
 const express = require("express");
+const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
 const { hasTable } = require("../lib/db/introspect");
 const portfolio = require("../lib/portfolio");
@@ -81,7 +82,7 @@ async function gather(benchmark) {
   return { s, positions, symbols, hist, live, prices, bench, alloc, cash: Number(s.cash) || 0 };
 }
 
-router.get("/cockpit", async (req, res) => {
+router.get("/cockpit", deadline(), async (req, res) => {
   const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const g = await gather(benchmark);
@@ -201,7 +202,7 @@ router.get("/cockpit/contribution", async (req, res) => {
 
 // Exposures: sector vs benchmark, market-cap buckets, factor tilts (lazy: quote summaries are
 // slower, so the cockpit loads this after the first paint).
-router.get("/cockpit/exposures", async (req, res) => {
+router.get("/cockpit/exposures", deadline(), async (req, res) => {
   const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const alloc = await portfolio.allocation(benchmark).catch(() => null);
@@ -229,7 +230,7 @@ router.get("/cockpit/exposures", async (req, res) => {
 
 // Rolling 3/6/12-month return, beta and Sharpe; drawdown; daily return distribution;
 // benchmark-relative cumulative return. On today's holdings over two years.
-router.get("/cockpit/performance", async (req, res) => {
+router.get("/cockpit/performance", deadline(), async (req, res) => {
   const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const s = await getSettings();
@@ -260,7 +261,7 @@ router.get("/cockpit/performance", async (req, res) => {
 
 // Brinson attribution by sector for a period: allocation vs selection. Benchmark sector
 // returns come from the SPDR sector ETFs (a proxy; the page says so).
-router.get("/cockpit/attribution", async (req, res) => {
+router.get("/cockpit/attribution", deadline(), async (req, res) => {
   const benchmark = await readBenchmark(req, res);
   if (!benchmark) return;
   const period = A.PERIOD_KEYS.includes(req.query.period) ? req.query.period : "3m";

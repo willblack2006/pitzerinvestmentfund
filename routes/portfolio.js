@@ -1,4 +1,5 @@
 const express = require("express");
+const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
 const { requireSignedIn, requireTrader } = require("../middleware/auth");
 const { fundChanged } = require("../lib/events");
@@ -85,7 +86,7 @@ router.delete("/transactions/:id", requireTrader, async (req, res) => {
 
 // ---- Allocation & investment policy ----
 
-router.get("/portfolio/allocation", async (req, res) => {
+router.get("/portfolio/allocation", deadline(), async (req, res) => {
   let benchmark;
   try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   res.json(await portfolio.allocation(benchmark));
@@ -93,7 +94,7 @@ router.get("/portfolio/allocation", async (req, res) => {
 
 // ---- Performance & risk ----
 
-router.get("/portfolio/performance", async (req, res) => {
+router.get("/portfolio/performance", deadline(), async (req, res) => {
   const s = await getSettings();
   // ?benchmark= lets a viewer compare against something else without changing the fund setting.
   let benchmark;
@@ -276,7 +277,7 @@ router.get("/signals", async (req, res) => {
   res.json({ bySymbol, computedAt: stored.length ? stored.map((s) => s.computedAt).sort().at(-1) : null });
 });
 
-router.get("/alerts", async (req, res) => {
+router.get("/alerts", deadline(), async (req, res) => {
   const alerts = [];
   const positions = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);

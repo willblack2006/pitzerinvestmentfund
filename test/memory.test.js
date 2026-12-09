@@ -187,7 +187,8 @@ test("Ask PIF: memory in the prompt, cited ids in the output, and remember/forge
 test("blackboard: a thesis handoff becomes a THESIS_CHECK event and the message is done", async () => {
   const brief = Number((await adb.run("INSERT INTO agent_runs (workflow, symbol, status) VALUES ('filing_flash', 'KO', 'done')")).lastInsertRowid);
   const id = await handoffs.post({ fromRunId: brief, topic: "thesis", kind: "handoff", symbol: "KO", payload: { briefRunId: brief, title: "KO thesis check after 8-K" } });
-  await new Promise((r) => setTimeout(r, 30));
+  // The handoff is processed by a platform job, which now takes a job lease first (a DB round trip).
+  for (let i = 0; i < 50 && (await handoffs.get(id)).status !== "done"; i++) await new Promise((r) => setTimeout(r, 20));
   const m = await handoffs.get(id);
   assert.equal(m.status, "done");
   assert.equal(m.fromAgentId, await agentId("filing_flash"), "sender resolved from the run");

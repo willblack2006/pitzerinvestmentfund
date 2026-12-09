@@ -37,6 +37,9 @@ router.get("/forced-sellers", async (req, res) => {
 
   res.json({
     taxLoss, spinoffs,
+    asOf: now.toISOString(),
+    checked: results.length,
+    failed: results.filter((r) => r.status !== "fulfilled").length,
     inSeason: [11, 12].includes(now.getUTCMonth() + 1),
     indexDeletions: { available: false, reason: "No free, reliable API for upcoming S&P/Russell index deletions in this stack." },
   });

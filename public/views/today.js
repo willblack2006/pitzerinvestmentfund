@@ -1,4 +1,5 @@
-import { el, esc, api, safeUrl, getPref, setPref, can, currentMember, skeleton, errorState, bindRetry, emptyState } from "../shared.js";
+import { el, esc, api, fmtUSD, safeUrl, getPref, setPref, can, currentMember, skeleton, errorState, bindRetry, emptyState } from "../shared.js";
+import { outage, sourceLine } from "../ui/states.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { openChat } from "../chat.js";
 import { term } from "../glossary.js";
@@ -8,6 +9,7 @@ export const title = "Today";
 
 // Selected edition; null date/slot = the latest captured edition.
 const state = { date: null, slot: null, showAll: false, movers: "gainers" };
+let liveFailed = false;
 let live = null;     // /api/today/live (not stored; refreshed per visit)
 let current = null;  // last /api/today/editions response
 let forYou = null;   // /api/today/foryou (signed in only)
@@ -47,7 +49,7 @@ const price = (row) => {
   const n = row.price.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return row.unit === "$" ? `$${n}` : row.unit === "%" ? `${row.price.toFixed(2)}%` : n;
 };
-const money = (v) => `${v >= 0 ? "+" : "−"}$${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
+const money = (v) => (Number.isFinite(v) ? `${v >= 0 ? "+" : ""}${fmtUSD(v, 0)}` : "—");
 
 // CNBC's image service resizes on request; ask for card-sized images instead of 1920px.
 function sized(url, w, h) {
@@ -163,10 +165,14 @@ function readSection(lines, ed) {
 }
 
 function tilesSection() {
+  if (!live && liveFailed) return `<section class="tiles-wrap" aria-labelledby="mk-h"><div class="panel-head"><h3 id="mk-h" class="sec-title">Markets</h3></div>${outage("The market-data source", { retryId: "mk", detail: "Index levels and day changes can't be shown right now." })}</section>`;
   if (!live) return `<section class="tiles-wrap">${skeleton("cards", { rows: 6, label: "Loading markets" })}</section>`;
   const by = Object.fromEntries(live.snapshot.map((r) => [r.symbol, r]));
   const tiles = ["^GSPC", "^IXIC", "^DJI", "^RUT", "^VIX", "^TNX"].map((s) => by[s]).filter(Boolean);
   const chips = live.snapshot.filter((r) => !tiles.includes(r));
+  if (tiles.length && tiles.every((r) => !Number.isFinite(r.price))) {
+    return `<section class="tiles-wrap" aria-labelledby="mk-h"><div class="panel-head"><h3 id="mk-h" class="sec-title">Markets</h3></div>${outage("The market-data source", { retryId: "mk", detail: "No index levels came back, so there is nothing to show instead of dashes." })}${sourceLine("Yahoo Finance", live.quotesAsOf)}</section>`;
+  }
   const status = live.marketState === "REGULAR" ? "Live" : live.marketState === "PRE" ? "Premarket · changes from last close" : "Last close";
   return `<section class="tiles-wrap" aria-labelledby="mk-h">
       <div class="panel-head"><h3 id="mk-h" class="sec-title">Markets</h3><span class="muted small">${status}${live.quotesAsOf ? ` · ${esc(clock(live.quotesAsOf))}` : ""} · lines show 5 days</span></div>
@@ -444,11 +450,11 @@ async function loadEdition(container) {
 }
 
 export async function mount(container) {
-  live = null; current = null; forYou = null; learn = null;
+  live = null; liveFailed = false; current = null; forYou = null; learn = null;
   container.innerHTML = skeleton("cards", { rows: 6, label: "Loading your briefing" });
   // Only members who haven't hidden the reminder; a failure just means no reminder.
   const learnPromise = can("member") && !getPref("learnHidden", false) ? api("/api/learn/progress").then((d) => { learn = d; }).catch(() => {}) : Promise.resolve();
-  const livePromise = api("/api/today/live").then((d) => { live = d; }).catch(() => { live = null; });
+  const livePromise = api("/api/today/live").then((d) => { live = d; liveFailed = false; }).catch(() => { live = null; liveFailed = true; });
   const forYouPromise = can("member") && !getPref("todayHidden", []).includes("foryou")
     ? api("/api/today/foryou").then((d) => { forYou = d; }).catch(() => { forYou = { tickers: [], notes: [], chat: { unread: 0, mentions: [] }, toVote: [], paper: null }; })
     : Promise.resolve();
@@ -463,5 +469,5 @@ export async function mount(container) {
   await Promise.all([learnPromise]);
   await loadEdition(container);
   await livePromise;
-  if (container.isConnected && current) render(container);
+  if (container.isConnected && current) { render(container); bindRetry(container, "mk", () => mount(container)); }
 }

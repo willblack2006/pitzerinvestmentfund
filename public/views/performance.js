@@ -1,4 +1,4 @@
-import { el, esc, api, fmtPct, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
+import { el, esc, api, fmtPct, fmtSignedRatio, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
 import { lineChart, barChart, destroyAll } from "../charts.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { term } from "../glossary.js";
@@ -10,7 +10,7 @@ const f2 = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : "—");
 
 export const title = "Performance";
 
-const pct = (v) => (v === null || v === undefined ? "—" : signed(v * 100, fmtPct(v * 100)));
+const pct = (v) => (Number.isFinite(v) ? signed(v, fmtSignedRatio(v, 2)) : "—");
 
 // Correlation heatmap as an accessible table (color + the number itself).
 function heatmap(corr) {

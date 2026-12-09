@@ -1,4 +1,5 @@
 import { esc, fmtUSD, fmtNum, api, signed, pageHead, loading, subTabs, errorState, bindRetry } from "../shared.js";
+import { sourceLine, outage, notAvailable } from "../ui/states.js";
 import { scoreMeter, signalBadge } from "./insiderSignal.js";
 
 let signalScope = "all";
@@ -19,6 +20,11 @@ async function loadSignals() {
   if (!document.getElementById("sigBody")) return;
   if (r.error) {
     box.innerHTML = `<p class="muted">Insider signals need a Finnhub API key on the server.</p>`;
+    return;
+  }
+  if (r.rows.length && r.rows.every((x) => x.error)) {
+    box.innerHTML = outage("The insider-filings source", { retryId: "load", detail: "No insider data came back for any stock, so no signals can be scored." });
+    bindRetry(box, "load", () => loadSignals());
     return;
   }
   const notable = r.rows.filter((x) => x.score !== undefined && Math.abs(x.score) >= 25).length;
@@ -112,12 +118,15 @@ export async function mount(container) {
   }
   const data = state.data;
   const errored = Object.entries(data.bySymbol).filter(([, v]) => v.error);
+  const noData = errored.length > 0 && errored.length >= Object.keys(data.bySymbol).length;
   const symbols = [...new Set(data.recent.map((t) => t.symbol))].sort();
   if (!symbols.includes(state.symbol)) state.symbol = "";
 
   container.innerHTML = `
     ${subTabs(MARKET_TABS, "#/insiders")}
     ${pageHead("Insider activity", `What officers and directors at our ${data.holdingsCount} holdings are doing with their own shares (SEC Form 4, via Finnhub).`)}
+    ${sourceLine("SEC Form 4 via Finnhub", data.asOf, { links: [{ label: "EDGAR Form 4 search", href: "https://www.sec.gov/edgar/search/#/forms=4" }] })}
+    ${noData ? outage("The Form 4 source", { retryId: "page", detail: "No insider filings could be read for any holding. The counts below are not zeros, they are missing." }) : ""}
 
     <section class="panel page-pad-panel" aria-labelledby="sig-h">
       <div class="panel-head">
@@ -131,9 +140,9 @@ export async function mount(container) {
 
     <h3 class="section-title page-pad">Recent filings across holdings</h3>
     <section class="summary" aria-label="Insider summary">
-      <div class="stat"><div class="label">Open-market buys</div><div class="value">${data.buys}</div><div class="sub">code P: the strongest signal</div></div>
-      <div class="stat"><div class="label">Open-market sales</div><div class="value">${data.sells}</div><div class="sub">code S: often routine (diversification, taxes)</div></div>
-      <div class="stat"><div class="label">Net buy/sell value</div><div class="value">${signed(data.netValue, fmtUSD(data.netValue))}</div><div class="sub">buys minus sales only</div></div>
+      <div class="stat"><div class="label">Open-market buys</div><div class="value">${noData ? notAvailable() : data.buys}</div><div class="sub">code P: the strongest signal</div></div>
+      <div class="stat"><div class="label">Open-market sales</div><div class="value">${noData ? notAvailable() : data.sells}</div><div class="sub">code S: often routine (diversification, taxes)</div></div>
+      <div class="stat"><div class="label">Net buy/sell value</div><div class="value">${noData ? notAvailable() : signed(data.netValue, fmtUSD(data.netValue))}</div><div class="sub">buys minus sales only</div></div>
     </section>
 
     <details class="explainer page-pad">
@@ -169,6 +178,7 @@ export async function mount(container) {
   `;
 
   renderRows();
+  if (noData) bindRetry(container, "page", () => mount(container));
   loadSignals();
   container.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => {
     signalScope = b.dataset.scope;

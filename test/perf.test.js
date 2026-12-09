@@ -31,7 +31,7 @@ test("manifest and icons make it installable", async () => {
 
 test("page head has the mobile and home-screen tags, and boot.js is a classic script (CSP blocks inline)", async () => {
   const html = await (await fetch(s.base + "/")).text();
-  for (const re of [/viewport-fit=cover/, /name="theme-color"/, /rel="manifest"/, /rel="apple-touch-icon"/, /<script src="boot\.js">/]) assert.match(html, re);
+  for (const re of [/viewport-fit=cover/, /name="theme-color"/, /rel="manifest"/, /rel="apple-touch-icon"/, /<script src="boot\.js(\?v=[0-9a-f]+)?">/]) assert.match(html, re);
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), "no inline scripts");
 });
 

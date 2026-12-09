@@ -121,6 +121,7 @@ test("jobs: runOnce runs, records status, skips overlap and survives errors", as
   let n = 0, release;
   jobs.register("t-slow", { everyMs: 1e9, fn: () => new Promise((r) => { n++; release = r; }) });
   const first = jobs.runOnce("t-slow");
+  while (!n) await new Promise((r) => setTimeout(r, 5)); // the job lease is taken before fn starts
   assert.equal(await jobs.runOnce("t-slow"), false, "second call skipped while running");
   release(); assert.equal(await first, true);
   assert.equal(n, 1);

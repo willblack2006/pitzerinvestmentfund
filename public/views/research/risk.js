@@ -1,4 +1,4 @@
-import { el, esc, api, fmtUSD, fmtPct, fmtRatio, fmtX, signed, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, skeleton, errorState, bindRetry } from "../../shared.js";
+import { el, esc, api, fmtUSD, fmtPct, fmtSignedRatio, fmtRatio, fmtX, signed, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, skeleton, errorState, bindRetry } from "../../shared.js";
 import { lineChart, barChart } from "../../charts.js";
 import { timeChart } from "../../tvchart.js";
 import { shortBadge, shortMeter } from "../shortSignal.js";
@@ -8,7 +8,7 @@ import { sharpeValue, rfLabel } from "../../riskFree.js";
 // Server stats can be null (e.g. a flat price series has no volatility); never call toFixed on them.
 const f2 = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : "—");
 
-const pct = (v) => (v === null || v === undefined ? "—" : signed(v * 100, fmtPct(v * 100)));
+const pct = (v) => (Number.isFinite(v) ? signed(v, fmtSignedRatio(v, 2)) : "—");
 
 
 async function loadShortPressure(symbol) {

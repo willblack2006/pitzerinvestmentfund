@@ -1,4 +1,4 @@
-import { el, esc, api, pageHead, loading, subTabs, errorState, bindRetry, signed, emptyState } from "../shared.js";
+import { el, esc, api, fmtUSD, pageHead, loading, subTabs, errorState, bindRetry, signed, emptyState } from "../shared.js";
 import { lineChart, destroyAll } from "../charts.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { term } from "../glossary.js";
@@ -7,7 +7,7 @@ export const title = "Risk";
 
 const p1 = (v) => (Number.isFinite(v) ? `${Math.abs(v) < 0.0005 ? "0.0" : (v * 100).toFixed(1)}%` : "—");
 const sp = (v) => (Number.isFinite(v) ? signed(v * 100, `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`) : "—");
-const usd = (v) => (Number.isFinite(v) ? `${v < 0 ? "−" : ""}$${Math.abs(Math.round(v)).toLocaleString("en-US")}` : "—");
+const usd = (v) => fmtUSD(v, 0);
 const loss = (v) => (Number.isFinite(v) ? `−${p1(v)}` : "—");
 const range = (w) => (w ? `${esc(w.start)} → ${esc(w.end)}` : "");
 

@@ -1,4 +1,5 @@
-import { esc, api, safeUrl, pageHead, loading, errorBox, subTabs } from "../shared.js";
+import { esc, api, safeUrl, pageHead, loading, errorBox, subTabs, bindRetry } from "../shared.js";
+import { outage, sourceLine } from "../ui/states.js";
 import { MARKET_TABS } from "./insiders.js";
 
 export const title = "Congress trades";
@@ -28,13 +29,18 @@ export async function mount(container) {
     container.innerHTML = subTabs(MARKET_TABS, "#/congress") + pageHead("Congress trades") + errorBox(`Could not load congressional trades: ${err.message}`);
     return;
   }
+  const retry = () => mount(container);
   if (r.error) {
-    container.innerHTML = subTabs(MARKET_TABS, "#/congress") + pageHead("Congress trades") + errorBox(`The disclosure sites couldn't be read: ${r.error}`);
+    container.innerHTML = subTabs(MARKET_TABS, "#/congress") + pageHead("Congress trades") + outage("The House and Senate disclosure sites", { retryId: "ct", detail: r.error });
+    bindRetry(container, "ct", retry);
     return;
   }
+  const senateBanner = r.senateError ? outage("The Senate disclosure site", { retryId: "ct", detail: `Senate trades are missing from the lists below. ${r.senateError}` }) : "";
   container.innerHTML = `
     ${subTabs(MARKET_TABS, "#/congress")}
     ${pageHead("Congress trades", `Trades reported by House and Senate members in the last ${r.days} days of filings, in names the fund owns or watches.`)}
+    ${sourceLine("House Clerk and Senate eFD disclosures", r.asOf || r.fetchedAt || r.generatedAt)}
+    ${senateBanner}
     <section class="panel page-pad-panel" aria-labelledby="ct-h">
       <div class="panel-head"><h3 id="ct-h">In our holdings &amp; watchlist</h3><span class="muted small">${r.filingCount} reports, ${r.tradeCount} stock and option trades read</span></div>
       ${r.matched.length ? `
@@ -42,14 +48,13 @@ export async function mount(container) {
           <caption class="sr-only">House and Senate members' trades in fund holdings and watchlist names, newest first</caption>
           <thead><tr><th scope="col">Trade date</th><th scope="col">Ticker</th><th scope="col">Member</th><th scope="col">Type</th><th scope="col" class="num">Amount</th><th scope="col">Report</th></tr></thead>
           <tbody>${tradeRows(r.matched)}</tbody>
-        </table></div>` : `<p class="muted small">No reported trades in the fund's holdings or watchlist in this window.</p>`}
+        </table></div>` : `<p class="muted small">${r.senateError ? "No House trades in the fund's names in this window (Senate not read)." : "No reported trades in the fund's holdings or watchlist in this window."}</p>`}
     </section>
     <section class="panel page-pad-panel" aria-labelledby="mt-h">
       <h3 id="mt-h">Most-traded tickers (all members)</h3>
-      ${r.mostTraded.length ? `<p class="small">${r.mostTraded.map((m) => `<a class="symbol-cell" href="#/research/${encodeURIComponent(m.ticker)}">${esc(m.ticker)}</a> (${m.n})`).join(" · ")}</p>` : `<p class="muted small">None.</p>`}
+      ${r.mostTraded.length ? `<p class="small">${r.mostTraded.map((m) => `<a class="symbol-cell" href="#/research/${encodeURIComponent(m.ticker)}">${esc(m.ticker)}</a> (${m.n})`).join(" · ")}</p>` : `<p class="muted small">${r.senateError ? "Not available" : "None"} in this window.</p>`}
       ${r.paperCount ? `<p class="muted small">${r.paperCount} paper-filed report(s) in this window are scanned images and can't be read.</p>` : ""}
       ${r.unreadable ? `<p class="muted small">${r.unreadable} report(s) couldn't be downloaded this time.</p>` : ""}
-      ${r.senateError ? `<p class="muted small">Senate disclosures couldn't be read this time: ${esc(r.senateError)}</p>` : ""}
     </section>
     <p class="muted small page-pad">${EVIDENCE_NOTE}</p>`;
 }

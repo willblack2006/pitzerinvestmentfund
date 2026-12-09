@@ -1,4 +1,4 @@
-import { esc, api, fmtPct, fmtUSD, signed, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, can } from "../shared.js";
+import { esc, api, fmtPct, fmtRatio, fmtUSD, signed, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, can } from "../shared.js";
 import { lineChart } from "../charts.js";
 import { IDEAS_TABS } from "./screener.js";
 import { term } from "../glossary.js";
@@ -15,7 +15,7 @@ function groupTable(title, groups) {
       <h3>${esc(title)}</h3>
       <div class="table-scroll"><table class="mini-table">
         <thead><tr><th scope="col">Group</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Hit rate</th><th scope="col" class="num">Plausible range</th><th scope="col" class="num">Brier</th></tr></thead>
-        <tbody>${keys.map((k) => `<tr><th scope="row">${esc(k)}</th><td class="num">${groups[k].n}</td><td class="num">${groups[k].hitRate != null ? fmtPct(groups[k].hitRate * 100) : "—"}</td><td class="num muted">${ciText(groups[k].ci)}</td><td class="num">${fmtRound(groups[k].brier, 3)}</td></tr>`).join("")}</tbody>
+        <tbody>${keys.map((k) => `<tr><th scope="row">${esc(k)}</th><td class="num">${groups[k].n}</td><td class="num">${groups[k].hitRate != null ? fmtRatio(groups[k].hitRate) : "—"}</td><td class="num muted">${ciText(groups[k].ci)}</td><td class="num">${fmtRound(groups[k].brier, 3)}</td></tr>`).join("")}</tbody>
       </table></div>
     </section>`;
 }
@@ -60,7 +60,7 @@ export async function mount(container) {
           <div class="panel-head"><h3 id="read-h">What the score is telling us</h3><span class="muted small">${r.rows.length < 30 ? "Provisional: too few calls to be sure" : "Enough calls to start trusting this"}</span></div>
           <div class="read-grid small">
             ${r.murphy ? `<div><strong>Calibrated or just cautious?</strong><p class="muted">Miscalibration (lower is better): <strong>${fmtRound(r.murphy.reliability, 3)}</strong> · Separating likely from unlikely calls (higher is better): <strong>${fmtRound(r.murphy.resolution, 3)}</strong> · How hard the calls were: ${fmtRound(r.murphy.uncertainty, 3)}. ${r.murphy.resolution < 0.01 ? "Confidence barely varies with how things turned out, so a high or low number says little about who is good at this." : ""}</p></div>` : ""}
-            ${r.payoff ? `<div><strong>Wins vs losses</strong><p class="muted">${fmtPct(r.payoff.beatBenchmark * 100)} of calls beat the benchmark by the horizon (${r.payoff.n} with data). Average win ${sgn(r.payoff.avgWin)}, average loss ${sgn(r.payoff.avgLoss)}${r.payoff.ratio != null ? `, so wins pay ${r.payoff.ratio.toFixed(1)}× what losses cost` : ""}. A hit rate under 50% can still be fine when this ratio is high.</p></div>` : ""}
+            ${r.payoff ? `<div><strong>Wins vs losses</strong><p class="muted">${fmtRatio(r.payoff.beatBenchmark)} of calls beat the benchmark by the horizon (${r.payoff.n} with data). Average win ${sgn(r.payoff.avgWin)}, average loss ${sgn(r.payoff.avgLoss)}${r.payoff.ratio != null ? `, so wins pay ${r.payoff.ratio.toFixed(1)}× what losses cost` : ""}. A hit rate under 50% can still be fine when this ratio is high.</p></div>` : ""}
             ${r.committee && r.committee.approved.n + r.committee.rejected.n ? `<div><strong>Did the committee add value?</strong><p class="muted">Approved calls (${r.committee.approved.n}) averaged ${sgn(r.committee.approved.avgEdge)} vs the benchmark; rejected calls (${r.committee.rejected.n}) averaged ${sgn(r.committee.rejected.avgEdge)}. Voting helps if the first number is higher.</p></div>` : ""}
             ${r.learning ? `<div><strong>Getting better?</strong><p class="muted">Brier on the earlier ${r.learning.nEarlier} calls: ${fmtRound(r.learning.earlier, 3)}; on the later ${r.learning.nLater}: ${fmtRound(r.learning.later, 3)}. ${r.learning.later < r.learning.earlier ? "Improving." : "Not improving yet."}</p></div>` : ""}
           </div>

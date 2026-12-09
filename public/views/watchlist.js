@@ -2,6 +2,7 @@ import { esc, api, fmtUSD, fmtPct, signed, can, toast, confirmAction, lockedHint
 import { IDEAS_TABS } from "./screener.js";
 import { openPositionDialog } from "./holdings.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
+import { notFound, outage } from "../ui/states.js";
 import { noteCounts, noteMarker } from "../notes.js";
 
 export const title = "Watchlists";
@@ -11,6 +12,7 @@ export const title = "Watchlists";
 let lists = [];
 let current = null; // { list, items }
 let quotes = {};
+let quotesFailed = false;
 let noteMap = {};
 let showNew = false;
 
@@ -100,6 +102,17 @@ function renderList(container) {
       <caption class="sr-only">${esc(current.list.name)}</caption>
       <thead><tr><th scope="col" class="left">Ticker</th><th scope="col">Price</th><th scope="col">Day</th><th scope="col" class="left">${current.list.kind === "holdings" ? "Position" : "Note"}</th>${current.items.some((i) => i.addedAt) ? `<th scope="col" class="left">Added</th>` : ""}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rowsHtml()}</tbody></table></div>` : emptyHtml()}`;
+  if (quotesFailed) {
+    box.insertAdjacentHTML("afterbegin", `<div id="quotesBanner">${outage("The price source", { retryId: "quotes", detail: "Prices and day changes are blank because the quotes could not be fetched." })}</div>`);
+    bindRetry(box, "quotes", () => { quotesFailed = false; loadQuotes(container, current.list.key); });
+  }
+}
+
+function loadQuotes(container, key) {
+  if (!current?.items.length) return;
+  api(`/api/quotes?symbols=${encodeURIComponent(current.items.map((r) => r.symbol).join(","))}`)
+    .then((r) => { quotes = r.quotes || {}; quotesFailed = false; if (current?.list.key === key) renderList(container); })
+    .catch(() => { quotesFailed = true; if (current?.list.key === key) renderList(container); });
 }
 
 async function loadList(container, key) {
@@ -115,12 +128,9 @@ async function loadList(container, key) {
     return;
   }
   quotes = {};
+  quotesFailed = false;
   renderList(container);
-  if (current.items.length) {
-    api(`/api/quotes?symbols=${encodeURIComponent(current.items.map((r) => r.symbol).join(","))}`)
-      .then((r) => { quotes = r.quotes; if (current?.list.key === key) renderList(container); })
-      .catch(() => { /* prices stay blank */ });
-  }
+  loadQuotes(container, key);
   const crowd = container.querySelector("#crowdWrap");
   crowd.innerHTML = key === "fund" && current.items.length ? crowdingPanelHtml("crowdPanel") : "";
   if (key === "fund" && current.items.length) loadCrowdingPanel("crowdPanel", "watchlist");
@@ -138,7 +148,11 @@ export async function mount(container, params = {}) {
     bindRetry(container, "page", () => mount(container, params));
     return;
   }
-  const key = lists.some((l) => l.key === params.key) ? params.key : "holdings";
+  if (params.key && !lists.some((l) => l.key === params.key)) {
+    container.innerHTML = subTabs(IDEAS_TABS, "#/watchlist") + pageHead("Watchlists") + notFound("That list doesn't exist, or it isn't shared with you.", { href: "#/watchlist", label: "Back to Watchlists" });
+    return;
+  }
+  const key = params.key || "holdings";
   container.innerHTML = `
     ${subTabs(IDEAS_TABS, "#/watchlist")}
     ${pageHead("Watchlists", "The fund's holdings and watchlist, your own lists, and lists members share with the club.")}
