@@ -72,6 +72,7 @@ function editor(p, isNew, current) {
         <label>Time horizon (months) <input name="horizonMonths" type="number" step="1" min="1" value="${p.horizonMonths ?? ""}" inputmode="numeric" placeholder="e.g. 12" /></label>
       </div>
       <p class="muted small">Confidence and horizon feed the fund's <a href="#/track-record">track record</a>: how often calls at a given confidence level actually play out.</p>
+      <div id="sizingHelper"></div>
       <label class="field-block">One-line pitch <input name="title" value="${esc(p.title || "")}" maxlength="140" placeholder="e.g. Margin expansion the market isn't pricing in" /></label>
       ${SECTIONS.map(field).join("")}
       <fieldset class="scenarios">
@@ -293,6 +294,7 @@ export async function mount(container, params) {
       const label = el("horizonLabel");
       if (label) label.textContent = form.horizonMonths.value ? `(${form.horizonMonths.value}-month)` : "(set a time horizon above)";
     };
+    if (el("sizingHelper")) import("./pitch/sizing.js").then((m) => m.mount(el("sizingHelper"), form)).catch((err) => console.warn("[pitch] sizing helper", err)); // E5
     form.basePrice.addEventListener("input", refreshPriceInfo);
     form.horizonMonths.addEventListener("input", refreshPriceInfo);
     let lastLookup = "";

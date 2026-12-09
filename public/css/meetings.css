@@ -30,3 +30,14 @@
   a { color: inherit; text-decoration: none; }
   .muted { color: #444 !important; }
 }
+
+/* E6: data trust badges, peer strip, convergence, KPI drift, Fama-French, memory browser, learning paths */
+.trust-strip { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 10px; }
+.trust-badge { white-space: normal; }
+.peer-strip table { width: 100%; }
+.peer-strip .me-row { font-weight: 600; background: var(--accent-soft); }
+.e6-flag-breached { color: var(--negative); } .e6-flag-near, .e6-flag-drifting { color: var(--caution); } .e6-flag-on_track { color: var(--positive); }
+.e6-evidence { margin: 4px 0 0; padding-left: 1.1em; }
+.learn-path { margin: 0 0 12px; }
+.learn-path ol { margin: 6px 0 0; padding-left: 1.3em; }
+.learn-path li.is-next { font-weight: 600; }

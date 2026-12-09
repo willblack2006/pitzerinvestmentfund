@@ -1,7 +1,7 @@
 // #/compare/:symbols (WS10): 2 to 5 tickers side by side. Normalised price (all start at 100),
 // key metrics as small multiples, and revenue growth against operating margin. Each ticker
 // keeps its colour (by position in the list, never by rank).
-import { api, esc, pageHead, skeleton, errorState, bindRetry, fmtMoneyCompact, icon } from "../shared.js";
+import { api, esc, pageHead, skeleton, errorState, bindRetry, fmtMoneyCompact, icon, toast } from "../shared.js";
 import { outage } from "./../ui/states.js";
 import { timeChart } from "../tvchart.js";
 import { linear, niceTicks, responsiveSvg, tooltip, dataToggle, fmtPrice, fmtSignedPct } from "../viz/rv.js";
@@ -37,7 +37,7 @@ export async function mount(c, params) {
   c.innerHTML = `${pageHead("Compare", "Two to five companies side by side: price since the same start, valuation, growth, profitability and risk.")}
     <form class="cmp-pick" id="cmpForm" aria-label="Tickers to compare">
       <ul class="cmp-chips">${symbols.map((s, i) => `<li class="cmp-chip" style="--c:var(${COLORS[i]})"><i aria-hidden="true"></i><a href="#/research/${encodeURIComponent(s)}">${esc(s)}</a><button type="button" class="ct-chip-x" data-rm="${esc(s)}" aria-label="Remove ${esc(s)}">${icon("x", { size: 14 })}</button></li>`).join("")}</ul>
-      ${symbols.length < 5 ? `<label class="sr-only" for="cmpAdd">Add a ticker</label><input id="cmpAdd" data-ticker placeholder="Add ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Add</button><span class="muted small cmp-hint">Type a name or ticker. Share classes use a dash: BRK-B for Berkshire class B.</span>` : `<span class="muted small">Five is the most.</span>`}
+      ${symbols.length < 5 ? `<label class="sr-only" for="cmpAdd">Add a ticker</label><input id="cmpAdd" data-ticker placeholder="Add ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Add</button>${symbols.length ? `<button type="button" class="btn btn-ghost btn-sm" id="cmpPeers" title="Fill the open slots with peers from the first ticker's sector, nearest by market cap">Add sector peers</button>` : ""}<span class="muted small cmp-hint">Type a name or ticker. Share classes use a dash: BRK-B for Berkshire class B.</span>` : `<span class="muted small">Five is the most.</span>`}
     </form>
     ${bad.length ? `<p class="notice" role="note">Left out: ${bad.map(esc).join(", ")}. ${bad.some((b) => !VALID.test(b)) ? "Those aren't valid tickers." : "Five is the most."}</p>` : ""}
     <div id="cmpBody">${symbols.length < 2 ? `<p class="muted">Add at least two tickers. Try <a href="#/compare/NVDA,AMD,AVGO">NVDA, AMD, AVGO</a>.</p>` : skeleton("cards", { rows: 3, label: "Loading prices and metrics" })}</div>`;
@@ -46,6 +46,15 @@ export async function mount(c, params) {
     e.preventDefault();
     const add = parse(c.querySelector("#cmpAdd")?.value);
     if (add.length) go([...new Set([...symbols, ...add])].slice(0, 5));
+  });
+  c.querySelector("#cmpPeers")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const d = await api(`/api/peers/${encodeURIComponent(symbols[0])}?n=${5 - symbols.length < 4 ? 4 : 6}`);
+      if (!d.ok) { toast(d.reason || "No peers found for this ticker.", { type: "error" }); btn.disabled = false; return; }
+      const add = d.peers.map((l) => l.symbol).filter((x) => !symbols.includes(x)).slice(0, 5 - symbols.length);
+      go([...symbols, ...add]);
+    } catch (err) { toast(err.message, { type: "error" }); btn.disabled = false; }
   });
   c.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => go(symbols.filter((s) => s !== b.dataset.rm))));
   if (symbols.length >= 2) await load(c, symbols);

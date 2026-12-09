@@ -143,6 +143,8 @@ app.use("/api", watchlistRouter);
 app.use("/api", portfolioRouter);
 app.use("/api", require("./routes/rebalance")); // E2: targets, drift calendar, what-if, liquidity
 app.use("/api", require("./routes/meetings")); // E4: meetings, idea pipeline, coverage, rubric, journal
+app.use("/api", require("./routes/earningsReview")); // E5: earnings-week pack, reaction history, sizing helper, review queue, bear-case batch
+app.use("/api", require("./routes/e6")); // E6: peers, convergence, KPI drift, Fama-French, memory browser, learning paths
 app.use("/api", todayRouter);
 app.use("/api", dividendsRouter);
 app.use("/api", pitchesRouter);
@@ -178,6 +180,21 @@ if (require.main === module) {
     syncDb = require("./db");
     const sync = require("./lib/migrations/schwab20261109").apply(syncDb, process.env.DB_PATH || path.join(__dirname, "data", "pif.db"));
     if (sync.ran) console.log(`[migration] Schwab 11/09 applied: ${sync.positions} positions, backup ${sync.backup}`);
+  }
+  // Tests only (test/helpers.js sets PIF_TEST_IPC and spawns with an IPC channel, which no network client can
+  // reach): run the test's direct SQL here, on the server's own connection. A second process writing the same
+  // libsql file while this one is running was seen to leave indexes out of step with their table.
+  if (process.env.PIF_TEST_IPC === "1" && typeof process.send === "function") {
+    process.on("message", async (m) => {
+      if (!m || m.type !== "pif-test-sql") return;
+      try {
+        const v = m.method === "one" ? await adb.one(m.sql, m.args) : await adb.run(m.sql, m.args);
+        const value = m.method === "one" ? v : { changes: Number(v.changes), lastInsertRowid: Number(v.lastInsertRowid) };
+        process.send({ type: "pif-test-sql", id: m.id, ok: true, value });
+      } catch (e) {
+        process.send({ type: "pif-test-sql", id: m.id, ok: false, error: e.message });
+      }
+    });
   }
   // A stray rejected promise (a data source failing in a background job or a route that
   // forgot a handler) should be logged, not stop the server for every member.

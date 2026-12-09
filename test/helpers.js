@@ -21,11 +21,12 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
       DB_PATH: path.join(dir, "test.db"),
       EDIT_PASSWORD: PASSWORD,
       DISABLE_SCHEDULER: "true",
+      PIF_TEST_IPC: "1",
       AUTO_REFRESH_PRICES: "false",
       ...(shareDb ? { PG_SUITE_TEMPLATE: "" } : {}),
       ...env,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
@@ -40,6 +41,24 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
   // Sessions are cookies. `auth: true` acts as the first admin (who can also trade), created
   // on first use through the one-time setup; `member: cookie` acts as that member.
   let adminCookie = null;
+  // SQLite: direct SQL from a test runs inside the server process (over the IPC channel), so only one process
+  // ever writes the file. Two libsql processes writing it at once left indexes out of step with their table.
+  let ipcSeq = 0;
+  const ipcWaiting = new Map();
+  child.on("message", (m) => {
+    if (!m || m.type !== "pif-test-sql" || !ipcWaiting.has(m.id)) return;
+    const { resolve, reject } = ipcWaiting.get(m.id);
+    ipcWaiting.delete(m.id);
+    m.ok ? resolve(m.value) : reject(new Error(m.error));
+  });
+  function viaServer(method, sql, args) {
+    return new Promise((resolve, reject) => {
+      const id = ++ipcSeq;
+      ipcWaiting.set(id, { resolve, reject });
+      child.send({ type: "pif-test-sql", id, method, sql, args });
+    });
+  }
+
   async function ensureAdmin() {
     if (adminCookie) return adminCookie;
     const r = await api("/api/auth/setup", { method: "POST", body: { setupPassword: PASSWORD, name: "Test Admin", email: "admin@test.edu", password: ADMIN_PASSWORD } });
@@ -88,12 +107,14 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
     // when the suite runs on Postgres, otherwise the server's SQLite file. dbRun returns { lastInsertRowid }.
     async dbRun(sql, args = []) {
       if (process.env.DB_DRIVER === "postgres") return require("../lib/db").run(sql, args);
+      if (child.exitCode === null && child.connected) return viaServer("run", sql, args);
       const Database = require("libsql");
       const conn = new Database(path.join(dir, "test.db"));
       try { return conn.prepare(sql).run(...args); } finally { conn.close(); }
     },
     async dbOne(sql, args = []) {
       if (process.env.DB_DRIVER === "postgres") return require("../lib/db").one(sql, args);
+      if (child.exitCode === null && child.connected) return (await viaServer("one", sql, args)) || null;
       const Database = require("libsql");
       const conn = new Database(path.join(dir, "test.db"));
       try { return conn.prepare(sql).get(...args) || null; } finally { conn.close(); }

@@ -1,0 +1,22 @@
+/* E5: earnings-week pack, review queue, sizing helper, reaction history. Includes the print sheet for the pack. */
+.ew-wrap { display: grid; gap: 1rem; }
+.ew-card { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: .75rem 1rem; break-inside: avoid; }
+.ew-card header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ew-card h3 { margin: 0; }
+.ew-card h4 { margin: .75rem 0 .25rem; font-size: .9rem; }
+.ew-date { font-weight: 400; font-size: .85rem; color: var(--muted, #666); }
+.ew-facts { display: grid; gap: .2rem; margin: .5rem 0; }
+.ew-facts div { display: grid; grid-template-columns: 7rem 1fr; gap: .5rem; font-size: .9rem; }
+.ew-facts dt { color: var(--muted, #666); }
+.ew-facts dd { margin: 0; }
+.ew-kpis { margin: 0; padding-left: 1.1rem; font-size: .9rem; }
+.sz-panel { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: .6rem .9rem; margin: .75rem 0; }
+.sz-big { font-size: 1.6rem; font-weight: 700; }
+.sz-steps { margin: .4rem 0; padding-left: 1.1rem; font-size: .9rem; }
+.ew-print-title { display: none; }
+@media print {
+  .no-print, .page-head .page-actions, .bottom-nav, nav, header.topbar, .subtabs, .subtabs-seg, .subtabs-desc { display: none !important; }
+  .ew-print-title { display: block; }
+  .ew-card { border-color: #999; page-break-inside: avoid; }
+  body { background: #fff; color: #000; }
+}

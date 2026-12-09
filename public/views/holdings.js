@@ -672,6 +672,7 @@ export async function mount(container) {
     <p class="muted small period-since" id="periodSince"></p>
     <div class="chip-row" id="holdChips" role="group" aria-label="Quick filters"></div>
     <p class="stale-legend small" id="staleLegend" role="note" hidden></p>
+    <div id="trustStrip"></div>
     <section class="hold-figs" id="summary" aria-label="Portfolio summary"></section>
     <p class="hold-figs-more small muted" id="summaryMore"></p>
     <div class="hold-layout">
@@ -710,6 +711,7 @@ export async function mount(container) {
     </div>
     ${crowdingPanelHtml("crowdPanel")}
   `;
+  import("../ui/trust.js").then((m) => m.mountTrustStrip(container.querySelector("#trustStrip"), api, ["prices", "nav", "screener"])).catch(() => {});
 
   wireGlobalOnce();
   el("columnsBtn").addEventListener("click", (e) => openColumnsMenu(e.currentTarget));
