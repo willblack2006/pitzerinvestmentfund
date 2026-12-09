@@ -7,7 +7,8 @@ import { initChat } from "./chat.js";
 import { initAsk } from "./ai.js";
 import { initInbox, setFundAlertCount } from "./inbox.js";
 import { initTickerPicker } from "./tickerPicker.js";
-import { initCommandPalette } from "./commandPalette.js";
+import { initCommandPalette, openPalette } from "./commandPalette.js";
+import { initInteract } from "./interact.js";
 import { togglePopover } from "./ui/popover.js";
 import { setSideRunsMember } from "./sideRuns.js";
 import { primaryNavHtml, moreSheetHtml, ACCOUNT_ITEMS } from "./nav.js";
@@ -256,6 +257,7 @@ function setSearchOpen(open) {
   el("searchToggle").setAttribute("aria-expanded", String(open));
 }
 function openSearch() {
+  if (compactHeader.matches) { openPalette(); return; } // phone: the full-screen palette, with recents
   if (compactHeader.matches) setSearchOpen(true);
   el("jumpInput").focus();
 }
@@ -291,6 +293,7 @@ el("jumpForm").addEventListener("submit", (e) => {
 });
 
 initCommandPalette(); // Cmd/Ctrl+K
+initInteract(); // ticker hover card, row menus, ? cheat sheet
 
 // "/" focuses search from anywhere (unless already typing in a field).
 document.addEventListener("keydown", (e) => {

@@ -44,5 +44,5 @@ export async function mount(container) {
             </li>`;
           }).join("")}
         </ul>
-      </section>`).join("") : `<div class="page-pad-panel">${emptyState({ icon: "megaphone", title: "No pitches yet", body: "Start one from any research page (“Pitch it”), or from the DCF on the Valuation tab to carry your target over.", action: currentMember() ? { label: "Write the first pitch", href: "#/pitches/new" } : null })}</div>`}`;
+      </section>`).join("") : `<div class="page-pad-panel">${emptyState({ icon: "megaphone", title: "No pitches yet", body: "Start one from any research page (“Start a pitch”), or from the DCF on the Valuation tab to carry your target over.", action: currentMember() ? { label: "Write the first pitch", href: "#/pitches/new" } : null })}</div>`}`;
 }

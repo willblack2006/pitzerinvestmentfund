@@ -1,6 +1,7 @@
 // Command palette: Cmd/Ctrl+K from anywhere. Jump to a page, one of the fund's holdings, or any ticker.
-import { api, esc, can } from "./shared.js";
+import { api, esc, can, toast, invalidateContext } from "./shared.js";
 import { paletteEntries } from "./nav.js";
+import { parseVerb, addRecent, recentFor, readRecents, writeRecents } from "./ui/verbs.js";
 
 // Pages are generated from the nav manifest (nav.js), so the palette can't drift from the nav.
 // Entries gated "ai" are only offered to members with AI access (and only once you type); "admin" ones to admins.
@@ -19,6 +20,21 @@ async function loadAgentHits(q) {
 let root = null;
 let holdings = null;
 let opener = null;
+let lists = null; // editable lists, for "add NVDA to <list>"
+
+async function loadLists() {
+  if (lists || !can("member")) return lists || [];
+  try { lists = (await api("/api/watchlists")).filter((l) => l.canEdit && l.kind !== "holdings"); } catch { lists = []; }
+  return lists;
+}
+const recents = () => (typeof localStorage === "undefined" ? [] : readRecents(localStorage));
+// Remember the page just opened (last 8), so the palette can offer it again.
+function rememberPage() {
+  setTimeout(() => {
+    const r = recentFor(location.hash, document.title.replace(/\s*·\s*Pitzer Investment Fund$/, ""));
+    if (r) writeRecents(localStorage, addRecent(recents(), r));
+  }, 500);
+}
 
 async function loadHoldings() {
   if (holdings) return holdings;
@@ -29,6 +45,12 @@ async function loadHoldings() {
 function results(q) {
   const t = q.trim().toLowerCase();
   const out = [];
+  if (!t) for (const r of recents()) out.push({ group: "Recents", label: r.label, hint: r.hint, href: r.href });
+  const v = parseVerb(q, (lists || []).map((l) => l.name));
+  if (v && can("member") && (!v.trade || can("trade"))) {
+    const list = v.list ? lists.find((l) => l.name === v.list) : null;
+    out.push({ group: "Actions", label: v.label, hint: v.verb === "add" ? "list" : undefined, href: v.href, addTo: list ? { list, symbol: v.symbol } : null, pickList: v.verb === "add" && !list ? v.symbol : null });
+  }
   const match = (s) => !t || s.toLowerCase().includes(t);
   for (const [name, href, kw] of PAGES) if (match(`${name} ${kw}`)) out.push({ group: "Go to", label: name, href });
   if (can("ai")) {
@@ -50,6 +72,14 @@ function results(q) {
   return out.slice(0, 16);
 }
 
+async function addToList(list, symbol) {
+  try {
+    await api(`/api/watchlists/${encodeURIComponent(list.key)}/items`, { method: "POST", body: JSON.stringify({ symbol, sourcedFrom: "command palette" }) });
+    toast(`${symbol} added to ${list.name}.`);
+    if (list.kind === "fund") invalidateContext();
+  } catch (err) { toast(err.message, { type: "error" }); }
+}
+
 export function closePalette() {
   if (!root) return;
   root.remove();
@@ -65,7 +95,7 @@ export async function openPalette() {
   root = document.createElement("div");
   root.className = "palette-backdrop";
   root.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Quick find">
-    <input class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" autocomplete="off" spellcheck="false" placeholder="Jump to a page, ticker or agent, or ask PIF…" />
+    <input class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" autocomplete="off" spellcheck="false" placeholder="Jump to a page or ticker, or try “pitch NVDA”, “add NVDA to…”" />
     <ul class="palette-list" id="paletteList" role="listbox"></ul>
     <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
   </div>`;
@@ -90,6 +120,8 @@ export async function openPalette() {
   const go = (r) => {
     if (!r) return;
     closePalette();
+    if (r.addTo) { addToList(r.addTo.list, r.addTo.symbol); return; }
+    if (r.pickList) { import("./listMenu.js").then(({ openListMenu }) => openListMenu(document.querySelector("#searchToggle, #jumpInput") || document.body, r.pickList)); return; }
     if (r.ask || r.askFill) { import("./ai.js").then(({ openAsk }) => openAsk(r.ask ? { question: r.ask, autoSubmit: true } : { question: r.askFill })); return; }
     location.hash = r.href;
   };
@@ -112,7 +144,7 @@ export async function openPalette() {
   root.addEventListener("mousedown", (e) => { if (e.target === root) closePalette(); });
   paint();
   input.focus();
-  loadHoldings().then(() => { if (root) paint(); });
+  Promise.all([loadHoldings(), loadLists()]).then(() => { if (root) paint(); });
 }
 
 export function initCommandPalette() {
@@ -123,4 +155,6 @@ export function initCommandPalette() {
     }
   });
   window.addEventListener("hashchange", closePalette);
+  window.addEventListener("hashchange", rememberPage);
+  rememberPage();
 }

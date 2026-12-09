@@ -100,3 +100,27 @@ a.ks:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 
 /* Market view: movers window toggle */
 .range-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 4px; }
+
+/* ---- PR-14: sticky research header, ticker card, row menu ---- */
+.research-head-sticky { position: sticky; top: var(--topbar-h, 0px); z-index: 30; background: var(--bg, var(--surface-1)); border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
+.research-head-sticky .page-actions { flex-wrap: wrap; gap: var(--sp-2); }
+@media (max-width: 700px) { .research-head-sticky .page-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .research-head-sticky .page-actions .btn { flex: none; } }
+.tcard { padding: var(--sp-3); display: flex; flex-direction: column; gap: 6px; }
+.tcard-pad { padding: var(--sp-3); margin: 0; }
+.tcard-px { font-size: var(--fs-lg); font-weight: 600; }
+.tcard-row { margin: 0; }
+.tcard-links { display: flex; gap: var(--sp-3); flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--border); }
+.row-menu-btn { all: unset; cursor: pointer; margin-left: 4px; padding: 0 6px; border-radius: var(--r-sm); color: var(--text-2); line-height: 1.4; }
+.row-menu-btn:hover, .row-menu-btn:focus-visible { background: var(--surface-2); color: var(--text); }
+.row-menu-btn:focus-visible { outline: 2px solid var(--focus); }
+.cheat { padding-top: var(--sp-3); }
+.cheat-h { margin: 0; padding: 0 18px var(--sp-2); }
+.cheat-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; padding: var(--sp-2) 18px var(--sp-3); max-height: 60vh; overflow: auto; }
+.cheat-list dt { margin: 0; } .cheat-list dd { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.cheat-list kbd { padding: 1px 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); font: inherit; font-size: var(--fs-xs); }
+.cmp-hint { flex-basis: 100%; }
+@media (max-width: 700px) {
+  .palette-backdrop:has(.palette-input) { padding: 0; }
+  .palette-backdrop:has(.palette-input) .palette { width: 100%; height: 100%; border-radius: 0; display: flex; flex-direction: column; }
+  .palette-backdrop:has(.palette-input) .palette-list { flex: 1; max-height: none; }
+}

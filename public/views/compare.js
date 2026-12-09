@@ -37,7 +37,7 @@ export async function mount(c, params) {
   c.innerHTML = `${pageHead("Compare", "Two to five companies side by side: price since the same start, valuation, growth, profitability and risk.")}
     <form class="cmp-pick" id="cmpForm" aria-label="Tickers to compare">
       <ul class="cmp-chips">${symbols.map((s, i) => `<li class="cmp-chip" style="--c:var(${COLORS[i]})"><i aria-hidden="true"></i><a href="#/research/${encodeURIComponent(s)}">${esc(s)}</a><button type="button" class="ct-chip-x" data-rm="${esc(s)}" aria-label="Remove ${esc(s)}">${icon("x", { size: 14 })}</button></li>`).join("")}</ul>
-      ${symbols.length < 5 ? `<label class="sr-only" for="cmpAdd">Add a ticker</label><input id="cmpAdd" data-ticker placeholder="Add ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Add</button>` : `<span class="muted small">Five is the most.</span>`}
+      ${symbols.length < 5 ? `<label class="sr-only" for="cmpAdd">Add a ticker</label><input id="cmpAdd" data-ticker placeholder="Add ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Add</button><span class="muted small cmp-hint">Type a name or ticker. Share classes use a dash: BRK-B for Berkshire class B.</span>` : `<span class="muted small">Five is the most.</span>`}
     </form>
     ${bad.length ? `<p class="notice" role="note">Left out: ${bad.map(esc).join(", ")}. ${bad.some((b) => !VALID.test(b)) ? "Those aren't valid tickers." : "Five is the most."}</p>` : ""}
     <div id="cmpBody">${symbols.length < 2 ? `<p class="muted">Add at least two tickers. Try <a href="#/compare/NVDA,AMD,AVGO">NVDA, AMD, AVGO</a>.</p>` : skeleton("cards", { rows: 3, label: "Loading prices and metrics" })}</div>`;
