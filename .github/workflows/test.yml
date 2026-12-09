@@ -23,6 +23,11 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test -- --test-reporter=spec
+      - name: Browser smoke test
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          npm run test:smoke
       - name: Test suite on Postgres
         run: node scripts/pg-test-suite.js
       - name: Ownership check

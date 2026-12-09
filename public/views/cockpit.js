@@ -6,6 +6,7 @@
 // Widget ctx: { data, period, periodLabel, benchmark, narrow, setting(name, default),
 //   seg(name, [[value, label]], current) -> HTML, tools(html), foot(text, isHtml), empty(title, body, action),
 //   loading(text), get(path, { bench = true }) -> cached JSON, contribution() -> period contribution }
+import { staleLine } from "../ui/states.js";
 import { el, esc, api, pageHead, subTabs, getPref, setPref, benchParam, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, errorState, bindRetry, skeleton, emptyState, toast, signed } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { WIDGETS } from "../widgets/index.js";
@@ -110,6 +111,7 @@ export async function mount(container) {
   let editing = false;
 
   container.innerHTML = `${head()}
+    ${staleLine(data)}
     ${stale ? `<p class="basis-note" role="status">Offline: showing the cockpit as of ${esc(new Date(stale).toLocaleString())}.</p>` : ""}
     ${kpis(data)}
     <div class="cockpit-toolbar">

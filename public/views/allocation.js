@@ -1,3 +1,4 @@
+import { staleLine } from "../ui/states.js";
 import { el, esc, api, fmtUSD, pageHead, subTabs, can, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, getPref, benchParam, errorState, bindRetry, skeleton, icon } from "../shared.js";
 import { barChart, destroyAll } from "../charts.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
@@ -28,6 +29,7 @@ export async function mount(container) {
     ${pageHead("Allocation & policy", `Where the fund's money sits by sector versus ${esc(a.sectorBenchmarkLabel)}, and whether it complies with the investment policy statement (IPS).`,
       `${benchmarkPicker("allocBench", getPref("benchmark") || s.benchmark, presets, { label: "Compare with" })}
        ${can("admin") ? `<a class="btn btn-ghost" href="#/settings">Edit policy limits</a>` : ""}`)}
+    ${staleLine(a)}
 
     <section class="compliance ${breaches.length ? "has-breach" : "ok"}" aria-labelledby="ips-h">
       <h3 id="ips-h">${breaches.length ? `${icon("alert", { size: 14 })} ${breaches.length} policy breach${breaches.length > 1 ? "es" : ""}` : [s.maxPositionPct, s.maxSectorPct, s.minPositions, s.maxPositions, s.minCashPct].every((v) => v == null) ? "Policy limits not set" : `<span aria-hidden="true">✓</span> Within policy`}</h3>

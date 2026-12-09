@@ -5,20 +5,40 @@
 // The library (~170KB) is fetched on first use only. Colors come from the CSS theme tokens and
 // are re-applied when the theme changes. Every chart keeps a text alternative (role="img" +
 // aria-label from the caller) and a "View data" table for screen readers and keyboard users.
-const LW_SRC = "https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js";
+const LW_SRC = "/vendor/lightweight-charts.standalone.production.js";
+const LW_CDN = "https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js";
+
+// Load a script from our own /vendor copy, then (only if that fails) from the CDN. Resolves true/false.
+export function loadScript(src, fallback, loaded) {
+  const add = (url) => new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = url;
+    s.onload = () => resolve(loaded());
+    s.onerror = () => { s.remove(); resolve(false); };
+    document.head.appendChild(s);
+  });
+  return add(src).then((ok) => ok || (fallback ? add(fallback) : false));
+}
+
 let lwReady = null;
 export function ensureLW() {
   if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
   if (!lwReady) {
-    lwReady = new Promise((resolve) => {
-      const s = document.createElement("script");
-      s.src = LW_SRC;
-      s.onload = () => resolve(window.LightweightCharts || null);
-      s.onerror = () => { lwReady = null; resolve(null); };
-      document.head.appendChild(s);
-    });
+    lwReady = loadScript(LW_SRC, LW_CDN, () => !!window.LightweightCharts).then((ok) => { if (!ok) lwReady = null; return ok ? window.LightweightCharts : null; });
   }
   return lwReady;
+}
+
+// Visible "failed to load" state in place of a chart that can't draw, with a Retry that runs `retry`.
+export function chartFailed(target, retry) {
+  if (!target || !target.isConnected) return null;
+  const host = target.tagName === "CANVAS" ? hostFor(target) : target;
+  host.innerHTML = `<div class="error-state chart-failed" role="alert"><p class="error-state-title">Chart failed to load.</p><button type="button" class="btn btn-ghost btn-sm">Retry</button></div>`;
+  host.querySelector("button").addEventListener("click", () => {
+    host.innerHTML = `<p class="muted chart-loading" role="status">Loading chart…</p>`;
+    retry(host);
+  }, { once: true });
+  return null;
 }
 
 // Theme tokens use light-dark() and color-mix(), which canvas libraries can't parse from the raw
@@ -62,11 +82,39 @@ export function themeOptions() {
 // phone rotating) leaves the default bar spacing instead of the whole series. Refit on resize.
 export function fitOnResize(chart, host) {
   let w = 0;
+  let dirty = false;      // the user zoomed or panned: keep their range on resize/rotate (CL-2)
+  let fitting = false;
+  let saved = null;       // last visible logical range
+  const ts = chart.timeScale();
+  const same = (a, b) => a && b && Math.abs(a.from - b.from) < 0.5 && Math.abs(a.to - b.to) < 0.5;
+  let fitted = null;
+  let settleUntil = Date.now() + 300;
+  try {
+    ts.subscribeVisibleLogicalRangeChange((r) => {
+      if (!r || fitting) return;
+      if (Date.now() < settleUntil) { if (!dirty) fitted = r; return; } // the resize itself moves the range
+      if (!dirty && fitted && !same(r, fitted)) dirty = true;
+      saved = r;
+    });
+  } catch { /* removed */ }
+  const fit = () => {
+    fitting = true;
+    try { ts.fitContent(); fitted = ts.getVisibleLogicalRange(); saved = fitted; } catch { /* removed */ }
+    fitting = false;
+  };
   const ro = new ResizeObserver(() => {
     if (!host.isConnected) return ro.disconnect();
     if (host.clientWidth === w) return;
+    const first = w === 0;
+    settleUntil = Date.now() + 300;
+    const wasDirty = dirty;
     w = host.clientWidth;
-    setTimeout(() => { try { chart.timeScale().fitContent(); } catch { /* removed */ } }, 0);
+    const keep = !first && wasDirty && saved ? { ...saved } : null;
+    setTimeout(() => {
+      try {
+        if (keep) { fitting = true; ts.setVisibleLogicalRange(keep); fitting = false; } else fit();
+      } catch { fitting = false; /* removed */ }
+    }, 0);
   });
   ro.observe(host);
   return ro;
@@ -137,7 +185,7 @@ export function dataTable(host, caption, columns, rowsFn) {
   const d = document.createElement("details");
   d.className = "chart-data";
   d.dataset.for = host.id || "";
-  d.innerHTML = `<summary>View data</summary>`;
+  d.innerHTML = `<summary>View as table</summary>`;
   d.addEventListener("toggle", () => {
     if (!d.open || d.querySelector("table")) return;
     const rows = rowsFn();
@@ -159,10 +207,12 @@ export function dataTable(host, caption, columns, rowsFn) {
  *   refLines: [{ series: 0, price, label, color }] dashed horizontal reference lines
  *   panes: [{ stretch: 1 }] relative pane heights when series use pane > 0
  */
-export async function timeChart(target, { series, yFormat, legend = series.length > 1, refLines = [], panes = [], caption } = {}) {
+export async function timeChart(target, opts = {}) {
+  const { series, yFormat, legend = series.length > 1, refLines = [], panes = [], caption } = opts;
   if (!target) return null;
   const LW = await ensureLW();
-  if (!LW || !target.isConnected) return null;
+  if (!target.isConnected) return null;
+  if (!LW) return chartFailed(target, (h) => timeChart(h, opts));
   const host = hostFor(target);
   host.classList.add("tv-chart");
   host.innerHTML = "";

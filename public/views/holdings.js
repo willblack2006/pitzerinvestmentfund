@@ -629,7 +629,7 @@ export async function mount(container) {
         <section class="hold-inspector" id="holdInspector" hidden aria-live="polite"></section>
         <div class="hold-default">
           <section class="hold-aside-sec quick-links" aria-labelledby="ql-title">
-            <div class="hold-aside-head"><h3 id="ql-title" class="hold-aside-title">Needs attention</h3><a class="small" href="#/alerts">All alerts</a></div>
+            <div class="hold-aside-head"><div id="ql-title" class="hold-aside-title" role="heading" aria-level="2">Needs attention</div><a class="small" href="#/alerts">All alerts</a></div>
             <div id="alertPreview">${skeleton("cards", { label: "Checking alerts" })}</div>
           </section>
           <section class="hold-aside-sec" id="concentration" aria-label="Largest positions"></section>

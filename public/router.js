@@ -195,12 +195,33 @@ export function initRouter(routeMap) {
 
   // Move focus to the new page's heading so keyboard and screen-reader users land on the
   // content (not left at the top of the document) and hear which page loaded.
+  // Exactly one level-1 heading per view (A11Y-3). Pages title themselves with an h2 (the topbar is
+  // the h1-less shell): promote the first h2 with aria-level, or, when the page has no heading yet,
+  // add a visually hidden h1 with the page name. Re-run as the view fills in, so a title that
+  // arrives after the data does replaces the placeholder.
+  function ensureH1() {
+    const real = view.querySelector("h1:not([data-auto-h1]), [role=heading][aria-level='1']");
+    const auto = view.querySelector("h1[data-auto-h1]");
+    const h2 = view.querySelector("h2");
+    if (real) { auto?.remove(); return; }
+    if (h2) { auto?.remove(); h2.setAttribute("aria-level", "1"); return; }
+    if (auto) return;
+    const root = view.querySelector(".view-root") || view;
+    const name = (document.title || "").split(" · ")[0] || SITE;
+    const h = document.createElement("h1");
+    h.className = "sr-only";
+    h.dataset.autoH1 = "";
+    h.tabIndex = -1;
+    h.textContent = name;
+    root.prepend(h);
+  }
+  let h1Timer = null;
+  new MutationObserver(() => { clearTimeout(h1Timer); h1Timer = setTimeout(ensureH1, 120); }).observe(view, { childList: true, subtree: true });
+
   function focusHeading() {
-    // Pages title themselves with an h2 (the topbar is the h1-less shell); expose it as the page's level-1 heading.
-    const title = view.querySelector("h2");
-    if (title && !view.querySelector("h1")) title.setAttribute("aria-level", "1");
+    ensureH1();
     if (firstRender) { firstRender = false; return; }
-    const h = view.querySelector("h2");
+    const h = view.querySelector("h2") || view.querySelector("h1[data-auto-h1]");
     if (h) {
       h.setAttribute("tabindex", "-1");
       h.focus({ preventScroll: true });

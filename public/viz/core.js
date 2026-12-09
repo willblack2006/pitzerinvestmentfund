@@ -165,7 +165,8 @@ export function tip(fig) {
       el.hidden = false;
       const pw = plot.clientWidth, tw = el.offsetWidth, th = el.offsetHeight;
       let left = x + 14;
-      if (left + tw > pw) left = Math.max(0, x - tw - 14);
+      if (left + tw > pw) left = x - tw - 14;
+      left = Math.max(0, Math.min(left, pw - tw)); // never past either edge (CL-5)
       let topPx = y - th - 10;
       if (topPx < 0) topPx = y + 14;
       el.style.left = `${left}px`;

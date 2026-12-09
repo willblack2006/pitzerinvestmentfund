@@ -57,3 +57,10 @@ export function skeletonTimeout(container, fallbackHtml, ms = 10000, { isCurrent
   const t = setTimeout(() => { if (isCurrent() && stillLoading()) container.innerHTML = fallbackHtml; }, ms);
   return () => clearTimeout(t);
 }
+
+// The server answered from its saved copy because the live figures were slow (stale: true, staleAsOf).
+export function staleLine(resp) {
+  if (!resp || !resp.stale) return "";
+  const when = fmtAsOf(resp.staleAsOf);
+  return `<p class="source-line stale-line muted" role="status">Showing saved figures${when ? ` from ${esc(when)}` : ""}, refreshing.</p>`;
+}

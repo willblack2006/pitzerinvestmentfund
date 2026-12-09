@@ -108,7 +108,7 @@ async function renderBreadth() {
   const untracked = r.rows.filter((x) => !x.tracked);
   const compared = (b) => (b ? b.buyers + b.sellers + b.unchanged : 0);
   box.innerHTML = `
-    <div class="table-scroll"><table class="mini-table">
+    <div class="table-scroll scroll-hint"><table class="mini-table">
       <caption class="sr-only">Net 13F buyers of the fund's holdings and watchlist, ${esc(se.label)} so far and ${esc(quarterLabel(se.prior))}</caption>
       <thead>
         <tr><th scope="col" rowspan="2">Ticker</th><th scope="colgroup" colspan="6">${esc(se.label)} so far</th><th scope="col" rowspan="2" class="num">${esc(quarterLabel(se.prior))} net (all filers)</th></tr>

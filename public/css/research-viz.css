@@ -7,7 +7,7 @@
 }
 
 /* ---- shared ---- */
-.rv-svg { display: block; overflow: visible; }
+.rv-svg { display: block; overflow: visible; max-width: 100%; }
 .rv-axis-text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 .rv-point-label { font-size: 12px; font-weight: 600; fill: var(--text); }
 .rv-chart { width: 100%; min-width: 0; }

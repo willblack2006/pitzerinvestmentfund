@@ -2,6 +2,7 @@
 // underwater chart; daily return distribution; benchmark-relative cumulative return. On
 // today's holdings over two years (GET /api/cockpit/performance), drawn with the SVG charts
 // in public/viz/ so it works offline.
+import { staleLine } from "../ui/states.js";
 import { esc, api, benchParam, errorState, bindRetry, skeleton, emptyState } from "../shared.js";
 import { lineChart } from "../viz/line.js";
 import { histogram } from "../viz/bars.js";
@@ -28,6 +29,7 @@ export async function mountPerformanceExtras(host) {
   const B = esc(d.benchmark);
   host.innerHTML = `
     <section class="panel span-full" aria-labelledby="roll-h">
+      ${staleLine(d)}
       <div class="panel-head"><h3 id="roll-h">Rolling ${"performance"}</h3>
         <div class="widget-tools">${seg("metric", METRICS, state.metric, "Measure")}${seg("win", WINDOWS, state.win, "Window")}</div></div>
       <p class="muted small" id="rollNote"></p><div id="rollChart"></div>

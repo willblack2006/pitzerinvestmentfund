@@ -416,6 +416,13 @@ input[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 1px var
 }
 .table-wrap { padding: 0 var(--gutter) var(--sp-5); }
 .panel .table-scroll, .stat .table-scroll { --scroll-bg: var(--surface-1); }
+/* Wide tables on phones: fade the right edge while there is more to scroll to (CL-6). Add to any .table-scroll. */
+.table-scroll.scroll-hint { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+@supports (animation-timeline: scroll()) {
+  .table-scroll.scroll-hint { animation: scroll-hint-end linear both; animation-timeline: scroll(self inline); }
+  @keyframes scroll-hint-end { 0%, 90% { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; } 100% { -webkit-mask-image: none; mask-image: none; } }
+}
+@media (min-width: 900px) { .table-scroll.scroll-hint { -webkit-mask-image: none; mask-image: none; } }
 table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 thead th {
   position: sticky; top: 0; z-index: 2;
@@ -519,8 +526,10 @@ tbody tr:hover .sticky-col { background: var(--surface-2); }
 .span-full { grid-column: 1 / -1; }
 @media (max-width: 720px) { .span-2 { grid-column: auto; } }
 
-.chart-box { position: relative; height: 240px; }
-.spark-box { position: relative; height: 70px; margin: 8px 0; }
+.chart-box { position: relative; height: 240px; min-width: 0; max-width: 100%; overflow: hidden; } /* bounded parent: Chart.js sizes the canvas from it (CL-3) */
+.chart-box > canvas { display: block; max-width: 100%; }
+@media (max-width: 560px) { .chart-box-tall { height: 260px; } }
+.spark-box { position: relative; height: 70px; margin: 8px 0; min-width: 0; overflow: hidden; }
 
 .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .kv-grid > div { display: flex; flex-direction: column; gap: 2px; }
@@ -830,6 +839,10 @@ dialog label { display: flex; flex-direction: column; gap: 4px; font-size: var(-
   color: var(--muted); font-size: var(--fs-xs); font-weight: 600; line-height: 1; cursor: help;
   text-transform: none; letter-spacing: 0;
 }
+/* 44px hit area without changing the look (features-interaction M5). */
+.term-btn, .seg-btn { position: relative; }
+.term-btn::after { content: ""; position: absolute; inset: -13px; }
+.seg-btn::after { content: ""; position: absolute; inset: -6px 0; }
 .term-btn:hover, .term-btn:focus-visible { color: var(--text); border-color: var(--accent); }
 .glossary-list dt { font-weight: 600; margin-top: 14px; }
 .glossary-list dd { margin: 4px 0 0; max-width: 70ch; }

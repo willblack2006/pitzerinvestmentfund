@@ -1,7 +1,10 @@
-import { timeChart, isTimeLabels, destroyAllTv } from "./tvchart.js";
+import { timeChart, isTimeLabels, destroyAllTv, loadScript, chartFailed, dataTable } from "./tvchart.js";
+
+const CHART_SRC = "/vendor/chart.umd.js";
+const CHART_CDN = "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js";
 
 // Thin Chart.js wrappers that read colors from the CSS theme tokens, respect reduced motion,
-// and degrade to nothing if the CDN failed to load. Every canvas gets a text alternative
+// and show a retry state if the library failed to load (served from /vendor, jsDelivr only as a fallback). Every canvas gets a text alternative
 // from its caller (role="img" + aria-label).
 //
 // Chart.js (~200KB) is only fetched here, on first actual use, instead of via a <script> tag
@@ -11,13 +14,7 @@ let chartReady = null;
 function ensureChart() {
   if (typeof Chart !== "undefined") return Promise.resolve();
   if (!chartReady) {
-    chartReady = new Promise((resolve) => {
-      const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js";
-      script.onload = resolve;
-      script.onerror = resolve; // callers already degrade gracefully when Chart is undefined
-      document.head.appendChild(script);
-    });
+    chartReady = loadScript(CHART_SRC, CHART_CDN, () => typeof Chart !== "undefined").then((ok) => { if (!ok) chartReady = null; });
   }
   return chartReady;
 }
@@ -67,7 +64,24 @@ function baseOptions({ yFormat, xTicks = 6, legend = false, stacked = false, hor
   };
 }
 
-export async function lineChart(canvas, { labels, datasets, yFormat, legend, fill = false }) {
+// The failure placeholder is a div; a retry needs a canvas again.
+function canvasIn(div) {
+  const c = document.createElement("canvas");
+  for (const a of ["id", "role", "aria-label", "class"]) if (div.hasAttribute(a)) c.setAttribute(a, div.getAttribute(a));
+  div.replaceWith(c);
+  return c;
+}
+
+// "View as table" under a Chart.js canvas (the time-series charts get theirs from tvchart.js).
+function addTable(canvas, labels, datasets, yFormat) {
+  if (!canvas.id) return;
+  const f = (v) => (Number.isFinite(v) ? (yFormat ? yFormat(v) : String(v)) : "—");
+  dataTable(canvas, canvas.getAttribute("aria-label") || "Chart data", ["", ...datasets.map((d, i) => d.label || `Series ${i + 1}`)],
+    () => labels.map((l, i) => [String(l), ...datasets.map((d) => f(d.data?.[i]))]));
+}
+
+export async function lineChart(canvas, spec) {
+  const { labels, datasets, yFormat, legend, fill = false } = spec;
   if (!canvas) return null;
   // Anything over time (daily, monthly) draws with lightweight-charts (tvchart.js); Chart.js
   // keeps the category lines (e.g. calibration buckets).
@@ -79,7 +93,9 @@ export async function lineChart(canvas, { labels, datasets, yFormat, legend, fil
     });
   }
   await ensureChart();
-  if (typeof Chart === "undefined" || !canvas.isConnected) return null;
+  if (!canvas.isConnected) return null;
+  if (typeof Chart === "undefined") return chartFailed(canvas, (h) => lineChart(canvasIn(h), spec));
+  addTable(canvas, labels, datasets, yFormat);
   return track(canvas, new Chart(canvas, {
     type: "line",
     data: {
@@ -100,15 +116,18 @@ export async function lineChart(canvas, { labels, datasets, yFormat, legend, fil
   }));
 }
 
-export async function barChart(canvas, { labels, datasets, yFormat, legend, stacked = false, horizontal = false }) {
+export async function barChart(canvas, spec) {
+  const { labels, datasets, yFormat, legend, stacked = false, horizontal = false } = spec;
   if (!canvas) return null;
   await ensureChart();
-  if (typeof Chart === "undefined" || !canvas.isConnected) return null;
-  const opts = baseOptions({ yFormat, legend: legend ?? datasets.length > 1, stacked, xTicks: 12, horizontal });
+  if (!canvas.isConnected) return null;
+  if (typeof Chart === "undefined") return chartFailed(canvas, (h) => barChart(canvasIn(h), spec));
+  addTable(canvas, labels, datasets, yFormat);
+  const chartOpts = baseOptions({ yFormat, legend: legend ?? datasets.length > 1, stacked, xTicks: 12, horizontal });
   if (horizontal) {
-    opts.indexAxis = "y";
-    [opts.scales.x, opts.scales.y] = [opts.scales.y, opts.scales.x];
-    opts.scales.y.ticks.maxTicksLimit = 40;
+    chartOpts.indexAxis = "y";
+    [chartOpts.scales.x, chartOpts.scales.y] = [chartOpts.scales.y, chartOpts.scales.x];
+    chartOpts.scales.y.ticks.maxTicksLimit = 40;
   }
   return track(canvas, new Chart(canvas, {
     type: "bar",
@@ -123,6 +142,6 @@ export async function barChart(canvas, { labels, datasets, yFormat, legend, stac
         colors: undefined,
       })),
     },
-    options: opts,
+    options: chartOpts,
   }));
 }

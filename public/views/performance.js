@@ -1,3 +1,4 @@
+import { staleLine } from "../ui/states.js";
 import { el, esc, api, fmtPct, fmtSignedRatio, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
 import { lineChart, barChart, destroyAll } from "../charts.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
@@ -56,6 +57,7 @@ export async function mount(container) {
       `${benchmarkPicker("perfBench", d.benchmarkValue, presets, { label: "Compare with" })}
        ${d.benchmarkValue !== d.fundBenchmark ? `<button type="button" class="btn-link small" id="resetBench">Use the fund's benchmark</button>` : ""}`)}
 
+    ${staleLine(d)}
     ${b ? `
     <section class="summary" aria-label="One-year statistics">
       <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div></div>
