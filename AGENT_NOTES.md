@@ -585,3 +585,8 @@ Format:
 - FD-27: `lib/learnPaths.js`: three ordered paths over the existing lessons (start, valuation, first-pitch); `GET /api/learn/paths`, `PUT /api/learn/paths/:path/:lesson`; admins also get every member's counts. UI inside `#/learn` (`views/learnPaths.js`). The older read/unread marks in prefs are separate.
 - Skipped: FD-34 transcript diff (transcripts are only fetched live by `lib/sources/transcripts.js`, never stored in the DB, so there is nothing to diff) and FD-16 supply chain graph (`lib/supplyChain.js` only extracts customer mentions; no supplier/customer table exists).
 - New routes in smoke ROUTES: convergence, thesis-drift, fama-french, agent-memory, data-trust. Test: `test/e6NextTier.test.js`. Test gotcha: rows written with `s.dbRun` can be invisible to the running server's first read (libsql); the memory browser test does a warm-up read and checks the activity log through `/api/activity`.
+
+## 2026-12-09 — test harness: direct SQL goes through the server (Claude, repolish thread)
+- Root cause of the "first read misses a row written by s.dbRun" flakes (e1Reporting, e6NextTier, E4 gotcha): the test process and the server process both wrote the same libsql file, and `PRAGMA integrity_check` then showed "wrong # of entries in index transactions_type/transactions_symbol". Indexes fell out of step with their tables.
+- Fix: on SQLite, `s.dbRun`/`s.dbOne` now run inside the server over a Node IPC channel (server.js listens only when PIF_TEST_IPC=1 and it was spawned with IPC; no network route). Falls back to a direct connection after the server exits.
+- Production gotcha: never write `data/pif.db` from a second process (seed.js, ad-hoc scripts) while the server is running. Stop the server first.

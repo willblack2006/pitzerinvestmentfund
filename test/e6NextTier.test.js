@@ -203,7 +203,6 @@ test("E6 API: sign-in required everywhere; regression, memory browser (admin del
     const priv = await s.dbRun("INSERT INTO agent_memory (scope, scopeKey, kind, text) VALUES ('member', '9999', 'preference', 'someone elses private note')");
     const msg = await s.dbRun("INSERT INTO agent_messages (kind, topic, symbol, payload) VALUES ('finding', 'risk', 'AAPL', '{\"x\":1}')");
 
-    await s.api("/api/agent-memory", { member: ann.cookie }); // warm-up read: a row written by dbRun may not show to the server on its first read (libsql)
     const list = await s.api("/api/agent-memory?q=remembered", { member: ann.cookie });
     assert.equal(list.status, 200); assert.equal(list.body.rows.length, 1); assert.equal(list.body.canDelete, false);
     assert.equal(list.body.rows[0].agent, "E6 Bot");
