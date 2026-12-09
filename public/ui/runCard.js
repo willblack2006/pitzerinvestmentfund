@@ -6,7 +6,7 @@ import { progressLines, toolLabel } from "../aiFormat.js";
 import { agentChip } from "./agentChip.js";
 
 const STATUS = { done: ["Done", "badge-owned"], failed: ["Failed", "badge-danger"], refused: ["Over budget", "badge-warn"], running: ["Running", "badge-watch"] };
-const money = (v) => (v == null ? "" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
+const money = (v) => (v == null ? "—" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
 
 export function ago(utc) {
   const s = String(utc || "");

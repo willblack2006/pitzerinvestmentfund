@@ -16,6 +16,10 @@ const { SECTOR_ETF } = require("../lib/analytics");
 const A = require("../lib/attribution");
 const M = require("../lib/metrics");
 const yahoo = require("../lib/sources/yahoo");
+const { getRiskFree } = require("../lib/sources/fred");
+
+// The one risk basis (B-05) shared with Performance and Risk: the whole fund including cash.
+const BASIS = { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings" };
 
 const router = express.Router();
 router.param("symbol", require("../lib/symbol").symbolParam);
@@ -148,7 +152,7 @@ router.get("/cockpit", async (req, res) => {
     sectorBenchmark: alloc?.sectorBenchmarkLabel || null,
     ips: ips?.items || [],
     checks: alloc?.checks || [],
-    series: { basis: "holdings", covered: covered.length, total: positions.length, ...reb, values: hv.filter((p) => p.date >= firstDate).map((p) => p.close) },
+    series: { basis: BASIS.key, basisLabel: BASIS.label, covered: covered.length, total: positions.length, ...reb, values: hv.filter((p) => p.date >= firstDate).map((p) => p.close) },
     nav: navRows.map((r) => ({ date: r.date, value: r.totalValue, flow: r.netFlow })),
     navTwr: twr ? twr.series : null,
     calendar: A.dailyCalendar(hv, bench).filter((d) => d.date >= firstDate),
@@ -230,17 +234,23 @@ router.get("/cockpit/performance", async (req, res) => {
   if (!benchmark) return;
   const s = await getSettings();
   const positions = await adb.many("SELECT symbol, shares FROM positions");
-  const [hist, bench] = await Promise.all([histories(positions.map((p) => p.symbol), "2y"), benchmarks.series(benchmark, "2y").catch(() => [])]);
+  const [hist, bench, rf] = await Promise.all([
+    histories(positions.map((p) => p.symbol), "2y"),
+    benchmarks.series(benchmark, "2y").catch(() => []),
+    getRiskFree().catch(() => null),
+  ]);
   const { series: hv, covered } = A.holdingsValueSeries(positions, hist, Number(s.cash) || 0);
   if (hv.length < 30) return res.json({ ready: false, reason: "Not enough overlapping price history for today's holdings yet." });
   const reb = A.rebased(hv, bench);
-  const roll = A.rollingWindows(hv, bench, [63, 126, 252]);
+  const roll = A.rollingWindows(hv, bench, [63, 126, 252], rf);
   const fundDd = A.drawdownSeries(hv), benchDd = A.drawdownSeries(bench.filter((p) => p.date >= hv[0].date));
   const fr = A.dailyReturns(hv).map((r) => r.ret);
   const br = A.dailyReturns(bench.filter((p) => p.date >= hv[0].date)).map((r) => r.ret);
   res.json({
     ready: true, benchmark: benchmarks.shortName(benchmark), benchmarkLabel: benchmarks.label(benchmark),
     covered: covered.length, total: positions.length, start: hv[0].date, end: hv.at(-1).date,
+    basis: BASIS, benchmarkBasis: "total return (adjusted closes)",
+    riskFree: { rf: rf?.latest ?? null, rfSource: rf?.source || "fallback", series: "3-month T-bill (FRED DTB3)", asOf: rf?.asOf || null },
     rebased: reb,
     rolling: Object.fromEntries(Object.entries(roll).map(([w, v]) => [w, v])),
     drawdown: { fund: fundDd, bench: { ...benchDd, points: undefined }, benchPoints: benchDd.points },
@@ -264,6 +274,8 @@ router.get("/cockpit/attribution", async (req, res) => {
     portfolio.allocation(benchmark).catch(() => null),
   ]);
   if (!alloc) return res.status(502).json({ error: "Allocation is unavailable right now." });
+  // Sector ETFs on total return, like the benchmark (D3).
+  for (const k of Object.keys(etfHist)) etfHist[k] = yahoo.totalReturn(etfHist[k]);
   const latest = bench.at(-1)?.date || null;
   const c = A.contribution({ positions, histories: hist, cash: Number(s.cash) || 0, from: period, to: null });
   const sectorOf = Object.fromEntries(alloc.positions.map((p) => [p.symbol, p.sector]));
@@ -286,9 +298,13 @@ router.get("/cockpit/attribution", async (req, res) => {
   // Cash is its own "sector": zero return, zero benchmark weight.
   // Its drag shows up as allocation (weight held out of the market × the market's return).
   if (c.cashWeight > 0) { fund.Cash = { weight: c.cashWeight, return: 0 }; benchW.Cash = { weight: 0, return: 0 }; }
-  const result = A.brinson(fund, benchW, benchTotal);
+  // B-02: effects are measured against the sector proxy (normalized benchmark weights × sector
+  // ETF returns); active vs the real benchmark minus the effects is the explicit residual row.
+  const result = A.brinson(fund, benchW, benchTotal, { fundTotal: c.fundReturn });
   res.json({ ready: true, period, label: A.PERIOD_LABELS[period], benchmark: benchmarks.shortName(benchmark), sectorBenchmark: alloc.sectorBenchmarkLabel,
-    fundReturn: c.fundReturn, benchReturn: benchTotal, active: Number.isFinite(c.fundReturn) ? c.fundReturn - benchTotal : null, ...result });
+    ...result, fundReturn: c.fundReturn, benchReturn: benchTotal, active: Number.isFinite(c.fundReturn) ? c.fundReturn - benchTotal : null,
+    residual: Number.isFinite(c.fundReturn) ? result.residual : null, residualRow: Number.isFinite(c.fundReturn) ? result.residualRow : null,
+    missing: c.missing });
 });
 
 // One holding: price history with the fund's trades and its average cost over time.

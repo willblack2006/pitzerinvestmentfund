@@ -4,6 +4,8 @@ const { histories } = require("../lib/prices");
 const benchmarks = require("../lib/benchmarks");
 const { benchmarkFor } = require("../lib/prefs");
 const { backtestMomentum } = require("../lib/backtest");
+const { totalReturn } = require("../lib/sources/yahoo");
+const { marketDate } = require("../lib/metrics");
 
 const router = express.Router();
 
@@ -45,16 +47,24 @@ router.get("/backtest", async (req, res) => {
     return res.status(502).json({ error: `Price history unavailable: ${err.message}` });
   }
   benchSeries = trim(benchSeries);
-  const usable = Object.fromEntries(Object.entries(universeSeries).map(([k, s]) => [k, trim(s)]).filter(([, s]) => s.length >= 300));
+  // Total return (adjusted closes) for the names, like the benchmark (D3).
+  const usable = Object.fromEntries(Object.entries(universeSeries).map(([k, s]) => [k, trim(totalReturn(s))]).filter(([, s]) => s.length >= 300));
   if (Object.keys(usable).length < 6 || benchSeries.length < 300) {
     return res.json({ signal, years, error: "Not enough price history for a backtest (need 6+ names with over a year of daily closes).", universeSize: Object.keys(usable).length });
   }
-  const { rows, summary } = backtestMomentum(usable, benchSeries, { costBps });
+  const { rows, summary } = backtestMomentum(usable, benchSeries, { costBps, asOf: marketDate() });
 
   res.json({
     signal, years, costBps, benchmark: benchmarks.shortName(bench), benchmarkValue: bench,
     universeSize: Object.keys(usable).length,
     excludedForHistory: symbols.length - Object.keys(usable).length,
+    // B-10: the universe is today's holdings and watchlist, i.e. names that survived and that we
+    // liked enough to follow, so the result leans toward winners.
+    caveats: {
+      survivorship: "The universe is today's holdings and watchlist: names that survived and that the fund chose to follow. Past losers that were dropped are missing, so returns lean high.",
+      history: "Names with under about 300 daily closes in the window (recent listings) are left out.",
+      partialMonth: "The current month is still in progress and is left out.",
+    },
     rows, summary,
   });
 });

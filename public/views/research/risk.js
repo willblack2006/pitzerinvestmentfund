@@ -3,6 +3,7 @@ import { lineChart, barChart } from "../../charts.js";
 import { timeChart } from "../../tvchart.js";
 import { shortBadge, shortMeter } from "../shortSignal.js";
 import { term } from "../../glossary.js";
+import { sharpeValue, rfLabel } from "../../riskFree.js";
 
 // Server stats can be null (e.g. a flat price series has no volatility); never call toFixed on them.
 const f2 = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : "—");
@@ -92,7 +93,7 @@ export async function render(c, ctx) {
       <div class="stat"><div class="label">${term("beta", `Beta vs ${r.benchmark}`)}</div><div class="value">${f2(p.beta, 2)}</div><div class="sub">${p.beta > 1.2 ? "Amplifies market moves" : p.beta < 0.8 ? "Dampens market moves" : "Moves roughly with the market"}</div></div>
       <div class="stat"><div class="label">${term("volatility")}</div><div class="value">${fmtRatio(p.volatility, 0)}</div><div class="sub">${esc(r.benchmark)} ${fmtRatio(p.benchVolatility, 0)} · annualized</div></div>
       <div class="stat"><div class="label">${term("maxDrawdown")}</div><div class="value">${pct(p.maxDrawdown)}</div><div class="sub">${esc(p.drawdownPeak)} → ${esc(p.drawdownTrough)}</div></div>
-      <div class="stat"><div class="label">${term("sharpe")}</div><div class="value">${f2(p.sharpe, 2)}</div><div class="sub">Return per unit of risk (4% risk-free)</div></div>
+      <div class="stat"><div class="label">${term("sharpe")}</div><div class="value">${sharpeValue(p.sharpe)}</div><div class="sub">Return per unit of risk, ${esc(rfLabel(p.sharpe) || "vs 3-mo T-bill")} · total returns</div></div>
       <div class="stat"><div class="label">${term("correlation")}</div><div class="value">${f2(p.correlation, 2)}</div><div class="sub">with ${esc(r.benchmark)}; lower = more diversifying</div></div>
     </section>
     <div class="tab-grid">

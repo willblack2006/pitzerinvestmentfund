@@ -1,10 +1,10 @@
 // Daily Pitzer briefing: how the fund's names moved, new filings and insider or congress trades on them, and what is
 // waiting for a decision. Built by code from stored data; every line links to where it came from.
-import { esc, api, safeUrl, pageHead, skeleton, errorState } from "../shared.js";
+import { esc, api, safeUrl, pageHead, skeleton, errorState, fmtPct } from "../shared.js";
 
 export const title = "Daily briefing";
 
-const pct = (n) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
+const pct = (n) => fmtPct(n);
 const tone = (n) => (n == null || n === 0 ? "" : n > 0 ? "pos" : "neg");
 const link = (u, label) => (u ? (String(u).startsWith("#") ? `<a href="${esc(u)}">${esc(label)}</a>` : `<a href="${safeUrl(u)}" target="_blank" rel="noopener">${esc(label)}<span class="sr-only"> (opens in a new tab)</span></a>`) : "");
 const KIND = { insider: "Insider trade", congress: "Congress trade", material: "Material filing", stake: "5%+ holder filing", deal: "Tender offer", offering: "Securities offering" };

@@ -1,13 +1,13 @@
 // Market overview: how each sector is doing and the biggest movers, from the screener universe.
 // Route #/market. Server: routes/dataScreen.js (/api/data/market).
-import { esc, api, pageHead, skeleton, errorState, subTabs } from "../shared.js";
+import { esc, api, pageHead, skeleton, errorState, subTabs, fmtMoneyCompact, fmtPct } from "../shared.js";
 import { MARKET_TABS } from "./insiders.js";
 import { noDataYet, bindPullNow } from "./screen.js";
 
 export const title = "Market overview";
 
-const money = (n) => (n == null ? "—" : n >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : n >= 1e9 ? `$${(n / 1e9).toFixed(0)}B` : `$${(n / 1e6).toFixed(0)}M`);
-const pct = (n) => (n == null ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
+const money = (n) => fmtMoneyCompact(n);
+const pct = (n) => fmtPct(n);
 const tone = (n) => (n == null || n === 0 ? "" : n > 0 ? "pos" : "neg");
 
 function sectors(list) {

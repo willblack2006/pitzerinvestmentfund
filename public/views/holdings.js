@@ -1,4 +1,4 @@
-import { el, esc, fmtUSD, fmtPct, api, can, toast, getPref, setPref, confirmAction, lockedHint, signed, sortHeader, sortRows, bindSort, pageHead, invalidateContext, subTabs, icon, errorState, bindRetry, skeleton } from "../shared.js";
+import { el, esc, fmtUSD, fmtPct, lowBasisBadge, api, can, toast, getPref, setPref, confirmAction, lockedHint, signed, sortHeader, sortRows, bindSort, pageHead, invalidateContext, subTabs, icon, errorState, bindRetry, skeleton } from "../shared.js";
 import { askChips, suggestionsFor } from "../ai.js";
 import { openPopover } from "../ui/popover.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
@@ -32,7 +32,7 @@ function periodFigures(p) {
   if (state.period === "all") return { gain: p.marketValue - p.totalCost, gainPct: p.totalCost ? ((p.marketValue - p.totalCost) / p.totalCost) * 100 : null, baseValue: p.totalCost };
   if (state.period === "1d") return { gain: p.dayChange, gainPct: p.dayChangePct, baseValue: p.prevValue ?? null };
   const base = state.bases?.bySymbol?.[p.symbol]?.[state.period]?.close;
-  if (!Number.isFinite(base) || base <= 0) return { gain: null, gainPct: null, baseValue: null };
+  if (!Number.isFinite(base) || base <= 0 || !Number.isFinite(p.lastPrice)) return { gain: null, gainPct: null, baseValue: null };
   return { gain: (p.lastPrice - base) * p.shares, gainPct: (p.lastPrice / base - 1) * 100, baseValue: base * p.shares };
 }
 
@@ -155,7 +155,7 @@ const COLS = [
   { key: "avgCost", label: "Avg cost", cell: (r) => `<td>${fmtUSD(r.avgCost)}</td>` },
   { key: "marketValue", label: "Market value", cell: (r) => `<td>${fmtUSD(r.marketValue)}</td>` },
   { key: "gain", label: () => (state.period === "all" ? "Gain $" : `Gain $ (${periodShort()})`), cell: (r) => `<td>${r.gain == null ? `<span class="muted">—</span>` : signed(r.gain, fmtUSD(r.gain))}</td>` },
-  { key: "gainPct", label: () => (state.period === "all" ? "Gain %" : `Gain % (${periodShort()})`), cell: (r) => `<td>${r.gainPct == null ? `<span class="muted">—</span>` : signed(r.gainPct, fmtPct(r.gainPct))}</td>` },
+  { key: "gainPct", label: () => (state.period === "all" ? "Gain %" : `Gain % (${periodShort()})`), cell: (r) => `<td>${r.gainPct == null ? `<span class="muted">—</span>` : signed(r.gainPct, fmtPct(r.gainPct))}${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}</td>` },
   { key: "divIncome", label: "Div. received", empty: (rows) => !rows.some((r) => r.divIncome), cell: (r) => `<td>${fmtUSD(r.divIncome)}</td>` },
 ];
 const colLabel = (c) => (typeof c.label === "function" ? c.label() : c.label);
@@ -289,7 +289,7 @@ function renderInspector() {
       <dt>Value</dt><dd>${fmtUSD(r.marketValue)}</dd>
       <dt>Avg cost</dt><dd>${fmtUSD(r.avgCost)}</dd>
       <dt>Weight</dt><dd>${r.weight == null ? "—" : `${r.weight.toFixed(1)}% of fund`}${overCap(r.weight) ? ` <span class="hold-cap">above ${cap()}% cap</span>` : ""}${capGroupNote(r.symbol)}</dd>
-      <dt>${state.period === "all" ? "Gain" : `Gain, ${esc(periodLabel(state.period))}`}</dt><dd>${r.gain == null ? "—" : `${signed(r.gain, fmtUSD(r.gain))} <span class="small">${signed(r.gainPct, fmtPct(r.gainPct))}</span>`}</dd>
+      <dt>${state.period === "all" ? "Gain" : `Gain, ${esc(periodLabel(state.period))}`}</dt><dd>${r.gain == null ? "—" : `${signed(r.gain, fmtUSD(r.gain))} <span class="small">${signed(r.gainPct, fmtPct(r.gainPct))}</span>${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}`}</dd>
     </dl></div>
     ${th ? `<div class="hold-insp-sec"><div class="hold-aside-title">Thesis</div>
       <div><span class="status-dot ${THESIS_DOT[th.status] || ""}"></span> ${esc(THESIS_LABEL[th.status] || th.status)}</div>

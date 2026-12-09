@@ -14,6 +14,8 @@ const benchmarks = require("../lib/benchmarks");
 const { portfolioRisk } = require("../lib/portfolioRisk");
 const { benchmarkFor } = require("../lib/prefs");
 const { marketDate, marketDateDaysAgo } = require("../lib/metrics");
+const A = require("../lib/attribution");
+const { getRiskFree } = require("../lib/sources/fred");
 
 const router = express.Router();
 
@@ -97,39 +99,28 @@ router.get("/portfolio/performance", async (req, res) => {
   let benchmark;
   try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   const positions = await adb.many("SELECT symbol, shares, totalCost, marketValue FROM positions");
-  const [hist, bench2y] = await Promise.all([
+  const [hist, bench2y, rf] = await Promise.all([
     histories(positions.map((p) => p.symbol)),
     benchmarks.series(benchmark, "2y").catch(() => []),
+    getRiskFree().catch(() => null),
   ]);
   const yearAgo = marketDateDaysAgo(366);
   const bench = bench2y.filter((p) => p.date >= yearAgo);
 
   // "Current holdings over the past year": what today's share counts would have been worth
-  // each day. Answers "how has what we own behaved" before the fund has a long ledger.
-  const byDate = new Map();
-  const covered = positions.filter((p) => hist[p.symbol]?.length);
-  for (const p of covered) {
-    for (const pt of hist[p.symbol]) byDate.set(pt.date, (byDate.get(pt.date) || 0) + pt.close * p.shares);
-  }
-  // Only keep dates where every covered holding has a price (avoids holiday/listing gaps).
-  const counts = new Map();
-  for (const p of covered) for (const pt of hist[p.symbol]) counts.set(pt.date, (counts.get(pt.date) || 0) + 1);
-  const portfolioSeries = [...byDate.entries()]
-    .filter(([d]) => counts.get(d) === covered.length)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, close]) => ({ date, close }));
-  const risk = bench.length ? analytics.riskProfile(portfolioSeries, bench) : null;
+  // each day, PLUS today's cash (B-05: one risk basis, the whole fund including cash, the same
+  // as the Cockpit and the Risk page). Only dates where every covered holding has a price.
+  const cash = Number(s.cash) || 0;
+  const { series: portfolioSeries, covered: coveredSyms } = A.holdingsValueSeries(positions, hist, cash);
+  const covered = positions.filter((p) => coveredSyms.includes(p.symbol));
+  const risk = bench.length ? analytics.riskProfile(portfolioSeries, bench, null, rf) : null;
 
-  // Contribution: each holding's 1Y return weighted by its start-of-period weight.
-  const startDate = risk?.start;
+  // Contribution: each holding's dollar change from the series start to the series END date
+  // (B-06: one end date for every holding, so a stale last bar can't skew it), over the fund's
+  // starting value including cash. They add up to the fund's return (cash contributes 0).
+  const startDate = risk?.start ?? portfolioSeries[0]?.date, endDate = risk?.end ?? portfolioSeries.at(-1)?.date;
   const startValue = portfolioSeries.find((p) => p.date === startDate)?.close;
-  const contributions = covered.map((p) => {
-    const h = hist[p.symbol];
-    const first = h.find((x) => x.date >= startDate) || h[0], last = h.at(-1);
-    const ret = last.close / first.close - 1;
-    const w = startValue ? (first.close * p.shares) / startValue : 0;
-    return { symbol: p.symbol, return1Y: ret, startWeight: w, contribution: ret * w };
-  }).sort((a, b) => b.contribution - a.contribution);
+  const contributions = A.contributionsBetween(covered, hist, { startDate, endDate, startValue });
 
   // Correlation of the largest holdings (top 12 by value) — concentration of risk.
   const top = [...positions].sort((a, b) => b.marketValue - a.marketValue).slice(0, 12).map((p) => p.symbol).filter((sym) => hist[sym]);
@@ -148,6 +139,10 @@ router.get("/portfolio/performance", async (req, res) => {
     fundBenchmark: s.benchmark,
     holdingsCovered: covered.length,
     holdingsTotal: positions.length,
+    // Basis for every risk number on this page (beta, volatility, drawdown, Sharpe): the whole
+    // fund including cash, on today's holdings. Benchmark is total return (adjusted closes);
+    // holdings are priced on plain closes (their dividends arrive in cash, see the ledger TWR).
+    basis: { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings", cash, benchmark: "total return (dividends reinvested)" },
     backtest: risk,
     contributions,
     correlation: corr,
@@ -165,9 +160,9 @@ router.get("/portfolio/risk", async (req, res) => {
     const [hist, live, spy, spyLong, growth] = await Promise.all([
       histories(symbols, "1y"),
       latestPrices(symbols).catch(() => ({})),
-      yahooSrc.getChart("SPY", "1y", "1d").catch(() => []),
+      yahooSrc.getChart("SPY", "1y", "1d").then(yahooSrc.totalReturn).catch(() => []),
       yahooSrc.getChart("SPY", "10y", "1d").catch(() => null),
-      yahooSrc.getChart("QQQ", "1y", "1d").catch(() => null),
+      yahooSrc.getChart("QQQ", "1y", "1d").then(yahooSrc.totalReturn).catch(() => null),
     ]);
     const values = Object.fromEntries(stored.map((p) => [p.symbol, live[p.symbol]?.price ? live[p.symbol].price * p.shares : p.marketValue]));
     const st = await getSettings();

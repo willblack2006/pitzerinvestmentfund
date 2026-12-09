@@ -6,6 +6,7 @@ import { esc, api, benchParam, errorState, bindRetry, skeleton, emptyState } fro
 import { lineChart } from "../viz/line.js";
 import { histogram } from "../viz/bars.js";
 import { fmt } from "../viz/core.js";
+import { rfLabel } from "../riskFree.js";
 
 const WINDOWS = [["63", "3M"], ["126", "6M"], ["252", "12M"]];
 const METRICS = [["ret", "Return"], ["beta", "Beta"], ["sharpe", "Sharpe"]];
@@ -43,7 +44,7 @@ export async function mountPerformanceExtras(host) {
       <div class="panel-head"><h3 id="hist-h">Daily return spread</h3></div>
       <p class="small">${esc(histSummary(d))}</p><div id="histChart"></div>
     </section>
-    <p class="muted small span-full">${d.covered < d.total ? `${d.total - d.covered} holdings without price history are left out. ` : ""}All on today's holdings and cash, ${esc(fmt.date(d.start))} to ${esc(fmt.date(d.end))}. Sharpe uses a 4% risk-free rate.</p>`;
+    <p class="muted small span-full">${d.covered < d.total ? `${d.total - d.covered} holdings without price history are left out. ` : ""}Basis: ${esc(d.basis?.label || "whole fund incl. cash")}, ${esc(fmt.date(d.start))} to ${esc(fmt.date(d.end))}. ${esc(d.benchmark)} is a total return. Sharpe is the daily return over the 3-month T-bill on each day (FRED DTB3${d.riskFree?.rfSource === "fallback" ? "; live rate unavailable, 4% assumed" : ""}).</p>`;
 
   const drawRolling = () => {
     const r = d.rolling[state.win];
@@ -62,7 +63,7 @@ export async function mountPerformanceExtras(host) {
       const last = vals.at(-1);
       note.textContent = state.metric === "beta"
         ? `Trailing ${name} beta to ${d.benchmark}: now ${fmt.num(last, 2)}. Above 1 means the fund swings more than ${d.benchmark}.`
-        : `Trailing ${name} Sharpe ratio (return per unit of risk, annualized): now ${fmt.num(last, 2)}. Above 1 is good, below 0 lost money after the risk-free rate.`;
+        : `Trailing ${name} Sharpe ratio (return per unit of risk, annualized): now ${fmt.num(last, 2)}, ${rfLabel({ rf: r.rf, rfSource: r.rfSource }) || "vs 3-mo T-bill"}. Above 1 is good, below 0 earned less than T-bills.`;
       lineChart(box, { dates: r.dates, label: `Rolling ${name} ${state.metric}`, baseline: state.metric === "beta" ? 1 : 0, height: 240,
         series: [{ label: state.metric === "beta" ? "Beta" : "Sharpe", values: vals, color: "var(--viz-s1)" }], yFormat: (v) => fmt.num(v, 1), tipFormat: (v) => fmt.num(v, 2) });
     }

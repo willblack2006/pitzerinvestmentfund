@@ -1,13 +1,13 @@
 // Stock screener over the whole market, run on the nightly Finviz pull (server: routes/dataScreen.js, engine
 // lib/data/screen.js, fields lib/data/fields.js). Route #/screen. Filters are chips that open an editor; the URL
 // holds the screen (f=field:op:value, sort, cols) so a link or a saved view reopens it. Rows link to research.
-import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, sortHeader, bindSort } from "../shared.js";
+import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, sortHeader, bindSort, fmtMoneyCompact } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 
 export const title = "Stock screener";
 
 // ---- Formatting by the field's unit ----
-const money = (n) => (n == null ? "—" : Math.abs(n) >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(0)}M` : `$${Math.round(n).toLocaleString()}`);
+const money = (n) => fmtMoneyCompact(n);
 const compact = (n) => (n == null ? "—" : Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : String(Math.round(n * 100) / 100));
 function fmt(f, v) {
   if (v == null || v === "") return "—";

@@ -1,4 +1,4 @@
-import { el, esc, safeUrl, fmtUSD, fmtPct, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
+import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { destroyAll } from "../charts.js";
 import { priceTerminalHtml, mountPriceTerminal } from "../priceTerminal.js";
@@ -276,7 +276,7 @@ function renderPosition(p, price) {
         <div><span class="muted small">Shares</span><strong>${p.shares.toLocaleString()}</strong></div>
         <div><span class="muted small">Avg cost</span><strong>${fmtUSD(p.avgCost)}</strong></div>
         <div><span class="muted small">Value${price ? " (live)" : ""}</span><strong>${fmtUSD(mv)}</strong></div>
-        <div><span class="muted small">Gain</span><strong>${signed(gain, fmtUSD(gain))}${gainPct !== null ? ` <span class="small">(${fmtPct(gainPct)})</span>` : ""}</strong></div>
+        <div><span class="muted small">Gain</span><strong>${signed(gain, fmtUSD(gain))}${gainPct !== null ? ` <span class="small">(${fmtPct(gainPct)})</span>${lowBasisBadge(gainPct)}` : ""}</strong></div>
       </div>
       ${p.notes ? `<p class="muted small">Note: ${esc(p.notes)}</p>` : ""}
     </section>`;

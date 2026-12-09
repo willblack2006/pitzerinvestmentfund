@@ -20,7 +20,8 @@ const TONE = { positive: "badge-owned", negative: "badge-danger", mixed: "badge-
 const STATUS = { done: "badge-owned", failed: "badge-danger", refused: "badge-warn", running: "badge-watch" };
 
 export function budgetBar(b) {
-  const pct = b.monthlyCapUsd > 0 ? Math.min(100, (b.monthSpentUsd / b.monthlyCapUsd) * 100) : 100;
+  const pct = b.monthlyCapUsd > 0 ? Math.min(100, (b.monthSpentUsd / b.monthlyCapUsd) * 100) : null; // cap 0 = no cap, not full
+  if (pct == null) return `<div class="agent-budget"><div class="agent-budget-row"><span><strong>${money(b.monthSpentUsd)}</strong> spent this month (no monthly cap set)</span></div></div>`;
   const tone = pct >= 90 ? "is-bad" : pct >= 70 ? "is-warn" : "";
   return `<div class="agent-budget">
     <div class="agent-budget-row"><span><strong>${money(b.monthSpentUsd)}</strong> of ${money(b.monthlyCapUsd)} AI budget used this month</span>

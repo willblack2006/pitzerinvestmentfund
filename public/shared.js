@@ -1,13 +1,37 @@
 export const el = (id) => document.getElementById(id);
-export const fmtUSD = (n) => (n ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
-export const fmtPct = (n) => `${n >= 0 ? "+" : ""}${(n ?? 0).toFixed(2)}%`;
-export const fmtNum = (n) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US"));
-// Ratios stored as fractions (0.123 → "12.3%").
-export const fmtRatio = (n, digits = 1) => (n === null || n === undefined || !Number.isFinite(n) ? "—" : `${(n * 100).toFixed(digits)}%`);
-export const fmtX = (n, digits = 1) => (n === null || n === undefined || !Number.isFinite(n) ? "—" : `${n.toFixed(digits)}×`);
-export const fmtMoneyCompact = (n) => (n === null || n === undefined || !Number.isFinite(n) ? "—" : `${n < 0 ? "−" : ""}$${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(n))}`);
+// Canonical formatters. Every helper returns "—" for null/undefined/NaN/±Infinity and writes
+// negatives with the true minus sign (U+2212), never "-" from toFixed.
+// Units: fmtUSD = dollars; fmtRatio/fmtSignedRatio take FRACTIONS (0.123 -> "12.3%");
+// fmtPct/fmtPctPts take PERCENT POINTS (12.3 -> "12.3%"). Do not mix the two.
+const DASH = "—";
+const MINUS = "−";
+const ok = (n) => typeof n === "number" && Number.isFinite(n);
+const sgn = (n) => (n < 0 ? MINUS : "");
+export const fmtUSD = (n) => (ok(n) ? `${sgn(n)}${Math.abs(n).toLocaleString("en-US", { style: "currency", currency: "USD" })}` : DASH);
+// Signed percent points: 1.234 -> "+1.23%", -1.234 -> "−1.23%".
+export const fmtPct = (n, digits = 2) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
+// Unsigned percent points (negatives keep the minus): 12.34 -> "12.3%".
+export const fmtPctPts = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}%` : DASH);
+export const fmtNum = (n) => (ok(n) ? n.toLocaleString("en-US").replace(/^-/, MINUS) : DASH);
+// Ratios stored as fractions (0.123 -> "12.3%").
+export const fmtRatio = (n, digits = 1) => (ok(n) ? `${sgn(n)}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
+export const fmtSignedRatio = (n, digits = 1) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
+export const fmtX = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}×` : DASH);
+// Compact money: 1.5e9 -> "$1.5B", -2e9 -> "−$2.0B" (never "$-2000M").
+export const fmtMoneyCompact = (n) => {
+  if (!ok(n)) return DASH;
+  const a = Math.abs(n);
+  const [div, suf, d] = a >= 1e12 ? [1e12, "T", 2] : a >= 1e9 ? [1e9, "B", 1] : a >= 1e6 ? [1e6, "M", 1] : a >= 1e3 ? [1e3, "K", 1] : [1, "", 0];
+  return `${sgn(n)}$${(a / div).toFixed(d)}${suf}`;
+};
+// Gain since purchase above 500%: the Schwab cost basis is far below today's price (old or pre-split lot).
+// `gainPts` is in percent points; returns "" when not applicable.
+export const lowBasisBadge = (gainPts) =>
+  ok(gainPts) && gainPts > 500
+    ? ` <span class="muted small" title="Cost basis from Schwab is far below today's price (e.g. an old or pre-split purchase)">Low-basis lot</span>`
+    : "";
 export const fmtCompact = (n) =>
-  n === null || n === undefined ? "—" : new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n);
+  ok(n) ? `${sgn(n)}${new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(Math.abs(n))}` : DASH;
 
 // Every value that comes from the database or a third-party API goes through esc() before
 // being interpolated into innerHTML: theses, news headlines and insider names are untrusted.

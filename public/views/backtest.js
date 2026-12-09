@@ -29,10 +29,10 @@ async function run(container) {
   if (!s) { box.innerHTML = `<p class="muted">Not enough overlapping history to form monthly portfolios.</p>`; return; }
   box.innerHTML = `
     <section class="summary" aria-label="Backtest summary">
-      <div class="stat"><div class="label">Top tercile (highest momentum)</div><div class="value">${signed(s.topTotalReturn * 100, fmtPct(s.topTotalReturn * 100))}</div><div class="sub">${s.months} months, ${r.universeSize} names, ${r.costBps}bps/rebalance</div></div>
+      <div class="stat"><div class="label">Top tercile (highest momentum)</div><div class="value">${signed(s.topTotalReturn * 100, fmtPct(s.topTotalReturn * 100))}</div><div class="sub">${s.months} full months, ${r.universeSize} names, ${r.costBps}bps round trip (${r.costBps / 2}bps per leg) on names swapped</div></div>
       <div class="stat"><div class="label">Bottom tercile (lowest momentum)</div><div class="value">${signed(s.bottomTotalReturn * 100, fmtPct(s.bottomTotalReturn * 100))}</div></div>
       <div class="stat"><div class="label">Benchmark: ${esc(r.benchmark || "SPY")} (buy &amp; hold)</div><div class="value">${signed(s.benchTotalReturn * 100, fmtPct(s.benchTotalReturn * 100))}</div></div>
-      <div class="stat"><div class="label">Top minus bottom</div><div class="value">${signed(s.longShortSpread * 100, fmtPct(s.longShortSpread * 100))}</div><div class="sub">Does the signal separate winners from losers?</div></div>
+      <div class="stat"><div class="label">Top minus bottom (cumulative)</div><div class="value">${signed(s.topMinusBottomCumReturn * 100, fmtPct(s.topMinusBottomCumReturn * 100))}</div><div class="sub">Difference of the two total returns, not a long-short portfolio's return</div></div>
     </section>
     <section class="panel" aria-labelledby="bt-chart-h">
       <div class="panel-head"><h3 id="bt-chart-h">Growth of $100</h3></div>
@@ -41,6 +41,7 @@ async function run(container) {
     <div class="notice page-pad" role="note">
       <strong>Past ≠ future, small sample.</strong> This universe is today's holdings + watchlist (not a historical universe: names that would have been in it years ago but aren't today, or vice versa, are missing), so it carries <strong>survivorship bias</strong>: the result likely overstates how a real, point-in-time momentum strategy would have done. Treat this as a sanity check on the signal's direction, not a return estimate.
       ${r.excludedForHistory ? ` ${r.excludedForHistory} name(s) were excluded for too little price history.` : ""}
+      ${s.partialMonthDropped ? ` The current month (${esc(s.partialMonthDropped)}) is still in progress and is left out.` : ""} Returns use adjusted closes (dividends included) for the names and the benchmark. Costs: ${r.costBps}bps is a round trip (sell + buy) charged on the share of each tercile replaced; the first month pays one leg (buying in).
     </div>`;
   lineChart(document.getElementById("btChart"), {
     labels: r.rows.map((row) => row.month),

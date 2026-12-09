@@ -2,7 +2,7 @@
 // typical cost and time, and how members rated it. As a page (#/agents/stats/:key): one agent's
 // runs per day, spend against its budget, fire rate against what was expected, feedback reasons,
 // eval results and its recent runs, each linking to its trace.
-import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState } from "../../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, fmtRatio } from "../../shared.js";
 import { localTime } from "../../ai.js";
 import { money, dur } from "./trace.js";
 import { miniBars, shortDay } from "./miniBars.js";
@@ -12,7 +12,7 @@ export const title = "Agent stats";
 
 const STATUS = { done: "badge-owned", failed: "badge-danger", refused: "badge-warn", running: "badge-watch" };
 const REASON_LABEL = { wrong_number: "Wrong number", wrong_source: "Bad source", not_relevant: "Not relevant", already_knew: "Already knew", too_long: "Too long", great_catch: "Great catch", saved_time: "Saved me time" };
-const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+const pct = (v) => fmtRatio(v, 0);
 
 async function label(w) {
   try { return (await import("../agents.js")).workflowLabel(w); } catch { return w; }

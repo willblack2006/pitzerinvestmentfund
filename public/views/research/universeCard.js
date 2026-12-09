@@ -1,10 +1,10 @@
 // "Market data" strip on a ticker page: the Finviz fields stored for the stock (valuation, growth, ownership,
 // street view), straight from the daily universe pull. Loads on its own so the page never waits on it.
 // Server: routes/dataScreen.js (/api/data/ticker/:symbol).
-import { esc, api, fmtCompact, safeUrl } from "../../shared.js";
+import { esc, api, fmtCompact, safeUrl, fmtPctPts } from "../../shared.js";
 
 const num = (n, d = 2) => (n == null ? "—" : Number(n).toFixed(d));
-const pct = (n) => (n == null ? "—" : `${Number(n).toFixed(2)}%`);
+const pct = (n) => fmtPctPts(n == null ? null : Number(n), 2);
 const FIELDS = [
   ["Market cap", (r) => (r.marketCap == null ? "—" : `$${fmtCompact(r.marketCap)}`)],
   ["P/E", (r) => num(r.pe, 1)], ["Forward P/E", (r) => num(r.forwardPe, 1)], ["PEG", (r) => num(r.peg)],

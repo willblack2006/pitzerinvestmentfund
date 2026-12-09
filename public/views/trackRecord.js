@@ -22,11 +22,16 @@ function groupTable(title, groups) {
 
 export const title = "Track record";
 
+// How a call is graded (B-09): "touch" = any daily close between the pitch date and the horizon
+// reached the target; "horizon" = the close at the horizon is at or beyond it.
+let scoring = "touch";
+const SCORING_OPTS = [["touch", "Touched target"], ["horizon", "At horizon"]];
+
 export async function mount(container) {
   container.innerHTML = subTabs(IDEAS_TABS, "#/track-record") + skeleton("rows", { label: "Grading past pitches against what actually happened" });
   let r;
   try {
-    r = await api("/api/track-record");
+    r = await api(`/api/track-record?scoring=${scoring}`);
   } catch (err) {
     container.innerHTML = subTabs(IDEAS_TABS, "#/track-record") + pageHead("Track record") + errorState({ title: "Couldn't load the track record.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
@@ -35,11 +40,15 @@ export async function mount(container) {
   container.innerHTML = `
     ${subTabs(IDEAS_TABS, "#/track-record")}
     ${pageHead("Track record", "How often the fund's calls play out, graded against stated confidence and the base-case target. Only decided pitches (approved, rejected or executed) with a confidence %, horizon and base-case target are scored.")}
+    <div class="page-pad">
+      <div class="seg" role="group" aria-label="How calls are graded">${SCORING_OPTS.map(([v, l]) => `<button type="button" class="seg-btn" data-scoring="${v}" aria-pressed="${v === (r.scoring || scoring)}">${l}</button>`).join("")}</div>
+      <p class="muted small">${esc(r.scoringNote || "A call is a hit when any daily close between the pitch date and the horizon touched the target.")} Only closes from the pitch date on count; horizons are calendar months from the pitch date. Returns are total returns (dividends included), like the benchmark.</p>
+    </div>
     ${!r.rows.length ? `<div class="page-pad">${emptyState({ icon: "target", title: "No graded calls yet", body: "Add a confidence % and time horizon when writing a pitch. Once its horizon passes it will show up here.", action: can("member") ? { label: "Write a pitch", href: "#/pitches/new" } : null })}</div>` : `
       ${r.rows.length < 20 ? `<p class="notice small page-pad" role="note">Only ${r.rows.length} graded call${r.rows.length === 1 ? "" : "s"} so far. With this few, the hit rate and Brier score mostly reflect luck; read them as a running log, not a verdict.</p>` : ""}
       <section class="summary page-pad" aria-label="Calibration summary">
         <div class="stat"><div class="label">Calls graded</div><div class="value">${r.rows.length}</div><div class="sub">${r.pending.length} still pending (horizon not reached)</div></div>
-        <div class="stat"><div class="label">${term("hitRate")}</div><div class="value">${r.hitRate != null ? fmtPct(r.hitRate * 100) : "—"}</div><div class="sub">Target reached by the horizon${r.hitRateCi ? ` · plausible range ${ciText(r.hitRateCi)}` : ""}</div></div>
+        <div class="stat"><div class="label">${term("hitRate")}</div><div class="value">${r.hitRate != null ? fmtPct(r.hitRate * 100) : "—"}</div><div class="sub">${(r.scoring || scoring) === "horizon" ? "At or beyond target at the horizon" : "Target touched by the horizon"}${r.hitRateCi ? ` · plausible range ${ciText(r.hitRateCi)}` : ""}</div></div>
         <div class="stat"><div class="label">${term("brier")}</div><div class="value">${fmtRound(r.brier, 3)}</div><div class="sub">0 = perfect, 0.25 = coin-flip-at-50%, lower is better</div></div>
       </section>
       <div class="tab-grid page-pad">
@@ -81,6 +90,12 @@ export async function mount(container) {
           <ul class="link-list small">${r.pending.map((p) => `<li><a href="#/pitches/${p.id}">${esc(p.symbol)}</a>: ${p.confidencePct}% confidence, target ${fmtUSD(p.basePrice)} by ${esc(p.horizonDate)}</li>`).join("")}</ul>
         </section>` : ""}
       </div>`}`;
+
+  container.querySelectorAll("[data-scoring]").forEach((btn) => btn.addEventListener("click", () => {
+    if (btn.dataset.scoring === scoring) return;
+    scoring = btn.dataset.scoring;
+    mount(container);
+  }));
 
   if (r.rows.length) {
     lineChart(document.getElementById("calChart"), {
