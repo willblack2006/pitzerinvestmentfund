@@ -24,6 +24,7 @@ export const SECTIONS = [
           { href: "#/cockpit", label: "Cockpit summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "attribution dashboard fund summary" },
           { href: "#/dividends", label: "Dividends", desc: "Dividend income received and expected for the next 12 months.", kw: "income yield payout" },
           { href: "#/reports", label: "Reports", desc: "Printable fund report, a one-pager per holding, and the semester or annual review pack.", kw: "report pdf print csv export one-pager pack semester annual" },
+          { href: "#/review-queue", label: "Review queue", desc: "Holdings ordered by how much they need a review: time since review, drawdown, thesis staleness and upcoming earnings.", kw: "review stale drawdown queue coverage" },
         ],
       }),
       T("Performance", "#/performance", "Fund return against benchmarks, with rolling windows and attribution.", "returns benchmark twr", {
@@ -91,6 +92,7 @@ export const SECTIONS = [
         segments: [
           { href: "#/macro", label: "Macro backdrop" },
           { href: "#/calendar", label: "Calendar", desc: "Earnings, ex-dividend dates and economic releases for the fund's names.", kw: "earnings dates events" },
+          { href: "#/earnings-week", label: "Earnings week", desc: "Holdings and watchlist names reporting in the next 7 days: position, last results, price reaction history and thesis KPIs. Printable.", kw: "earnings pack preview reaction print" },
         ],
       }),
       T("Smart-money signals", "#/insiders", "What insiders, short sellers, big funds and Congress are doing in the fund's names.", "signals insiders form 4 smart money", {

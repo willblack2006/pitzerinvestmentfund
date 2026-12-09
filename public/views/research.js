@@ -174,9 +174,14 @@ function renderOverview(c, { symbol, data, fund, price }) {
           <div class="panel-head"><h3 id="factor-h">Factor profile</h3><a class="small" href="#/factors">Fund scorecard →</a></div>
           <div id="factorBody">${skeleton("cards", { rows: 3, label: "Scoring factors" })}</div>
         </section>
+        <section class="panel" aria-labelledby="erx-h">
+          <div class="panel-head"><h3 id="erx-h">Earnings reactions</h3><a class="small" href="#/earnings-week">Earnings week →</a></div>
+          <div id="erxBody">${skeleton("text", { rows: 3, label: "Loading earnings reaction history" })}</div>
+        </section>
       </aside>
     </div>`;
 
+  loadEarningsReactions(symbol);
   loadAiPanel("aiResearch", { symbol });
   mountPriceTerminal({ symbol, position: data.position, thesis: data.thesis, priceAlerts: data.priceAlerts, trades: data.trades, peers: data.peers });
   loadFactorProfile(symbol);
@@ -187,6 +192,19 @@ function renderOverview(c, { symbol, data, fund, price }) {
   loadSupplyChain(symbol);
   el("execDir")?.addEventListener("change", () => loadExecution(symbol));
   el("execShares")?.addEventListener("input", () => loadExecution(symbol));
+}
+
+// FD-17: price move after past earnings (1 and 5 days, against SPY). Says so when no Finnhub key is set.
+async function loadEarningsReactions(symbol) {
+  const box = el("erxBody");
+  if (!box) return;
+  try {
+    const { reactionTable } = await import("./earningsWeek.js");
+    const r = await api(`/api/research/${encodeURIComponent(symbol)}/earnings-history`);
+    if (el("erxBody")) el("erxBody").innerHTML = reactionTable(r);
+  } catch (err) {
+    if (el("erxBody")) el("erxBody").innerHTML = `<p class="muted small">Couldn't load earnings reactions: ${esc(err.message)}</p>`;
+  }
 }
 
 let execTimer = null;
