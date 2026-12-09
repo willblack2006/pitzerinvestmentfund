@@ -345,7 +345,7 @@ test("schedule: weekly reports, the nightly data check and earnings previews are
 
 test("macro brief: one cheap call over tool data; items citing unread sources are marked", async () => {
   const s = require("../lib/agents/workflows/scheduled");
-  mockAppAndOpenAI({ "/macro": { dgs10: 4.1 }, "/portfolio/allocation": { sectors: [{ name: "Technology", pct: 40 }] } });
+  mockAppAndOpenAI({ "/macro": { dgs10: 4.1 }, "/portfolio/allocation": { sectors: [{ sector: "Technology", weight: 40 }] } });
   replies.push(msg(JSON.stringify({ title: "Rates steady", summary: "The 10-year is 4.1.", sections: [{ heading: "Rates", items: [
     { text: "10-year at 4.1%", source_url: "#/macro", symbol: "" }, { text: "Tech is 40% of the fund", source_url: "#/nowhere", symbol: "" }] }] }), undefined, "gpt-6-luna"));
   const r = await runs.run({ workflow: "macro_brief" }, (ctx) => s.macroBrief({}, ctx));

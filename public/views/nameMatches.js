@@ -2,12 +2,12 @@
 // contract awards, lobbying filings) that the app couldn't match to a ticker on its own. A member
 // picks the right company or marks it "not a listed company"; the answer is reused from then on.
 // Route #/name-matches. Server: routes/securities.js, lib/securityMaster.js.
-import { esc, api, can, pageHead, lockedHint, skeleton, errorState, emptyState, toast, subTabs } from "../shared.js";
+import { esc, api, can, pageHead, lockedHint, skeleton, errorState, emptyState, toast, subTabs, fmtRatio } from "../shared.js";
 
 export const title = "Name matches";
 
 const TABS = [["pending", "To review"], ["confirmed", "Confirmed"], ["rejected", "Not listed"], ["auto", "Matched automatically"]];
-const pct = (s) => `${Math.round((s || 0) * 100)}%`;
+const pct = (s) => fmtRatio(s, 0);
 
 function card(a, status) {
   const cands = a.candidates || [];

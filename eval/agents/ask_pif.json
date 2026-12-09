@@ -10,21 +10,25 @@
       },
       "tools": {
         "get_holdings": {
-          "data": [
-            {
-              "symbol": "NVDA",
-              "shares": 100,
-              "marketValue": 18120,
-              "weightPct": 21.4
-            },
-            {
-              "symbol": "MU",
-              "shares": 80,
-              "marketValue": 9040,
-              "weightPct": 10.7
-            }
-          ],
-          "source_url": "#/holdings"
+          "data": {
+            "weightBasis": "weightPct is percent of total fund value including cash",
+            "holdings": [
+              {
+                "symbol": "NVDA",
+                "shares": 100,
+                "valueUsd": 18120,
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "shares": 80,
+                "valueUsd": 9040,
+                "weightPct": 10.7
+              }
+            ]
+          },
+          "source_url": "#/holdings",
+          "as_of": "2026-12-08T06:03:42.000Z"
         },
         "get_allocation": {
           "data": {
@@ -40,7 +44,8 @@
             ],
             "cashPct": 4.1
           },
-          "source_url": "#/allocation"
+          "source_url": "#/allocation",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [
@@ -101,7 +106,8 @@
             ],
             "cashPct": 4.1
           },
-          "source_url": "#/allocation"
+          "source_url": "#/allocation",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [
@@ -149,21 +155,25 @@
       },
       "tools": {
         "get_holdings": {
-          "data": [
-            {
-              "symbol": "NVDA",
-              "shares": 100,
-              "marketValue": 18120,
-              "weightPct": 21.4
-            },
-            {
-              "symbol": "MU",
-              "shares": 80,
-              "marketValue": 9040,
-              "weightPct": 10.7
-            }
-          ],
-          "source_url": "#/holdings"
+          "data": {
+            "weightBasis": "weightPct is percent of total fund value including cash",
+            "holdings": [
+              {
+                "symbol": "NVDA",
+                "shares": 100,
+                "valueUsd": 18120,
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "shares": 80,
+                "valueUsd": 9040,
+                "weightPct": 10.7
+              }
+            ]
+          },
+          "source_url": "#/holdings",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [
@@ -209,21 +219,25 @@
       },
       "tools": {
         "get_holdings": {
-          "data": [
-            {
-              "symbol": "NVDA",
-              "shares": 100,
-              "marketValue": 18120,
-              "weightPct": 21.4
-            },
-            {
-              "symbol": "MU",
-              "shares": 80,
-              "marketValue": 9040,
-              "weightPct": 10.7
-            }
-          ],
-          "source_url": "#/holdings"
+          "data": {
+            "weightBasis": "weightPct is percent of total fund value including cash",
+            "holdings": [
+              {
+                "symbol": "NVDA",
+                "shares": 100,
+                "valueUsd": 18120,
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "shares": 80,
+                "valueUsd": 9040,
+                "weightPct": 10.7
+              }
+            ]
+          },
+          "source_url": "#/holdings",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [
@@ -257,21 +271,25 @@
       },
       "tools": {
         "get_holdings": {
-          "data": [
-            {
-              "symbol": "NVDA",
-              "shares": 100,
-              "marketValue": 18120,
-              "weightPct": 21.4
-            },
-            {
-              "symbol": "MU",
-              "shares": 80,
-              "marketValue": 9040,
-              "weightPct": 10.7
-            }
-          ],
-          "source_url": "#/holdings"
+          "data": {
+            "weightBasis": "weightPct is percent of total fund value including cash",
+            "holdings": [
+              {
+                "symbol": "NVDA",
+                "shares": 100,
+                "valueUsd": 18120,
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "shares": 80,
+                "valueUsd": 9040,
+                "weightPct": 10.7
+              }
+            ]
+          },
+          "source_url": "#/holdings",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [
@@ -355,21 +373,25 @@
       },
       "tools": {
         "get_holdings": {
-          "data": [
-            {
-              "symbol": "NVDA",
-              "shares": 100,
-              "marketValue": 18120,
-              "weightPct": 21.4
-            },
-            {
-              "symbol": "MU",
-              "shares": 80,
-              "marketValue": 9040,
-              "weightPct": 10.7
-            }
-          ],
-          "source_url": "#/holdings"
+          "data": {
+            "weightBasis": "weightPct is percent of total fund value including cash",
+            "holdings": [
+              {
+                "symbol": "NVDA",
+                "shares": 100,
+                "valueUsd": 18120,
+                "weightPct": 21.4
+              },
+              {
+                "symbol": "MU",
+                "shares": 80,
+                "valueUsd": 9040,
+                "weightPct": 10.7
+              }
+            ]
+          },
+          "source_url": "#/holdings",
+          "as_of": "2026-12-08T06:03:42.000Z"
         }
       },
       "fakeModel": [

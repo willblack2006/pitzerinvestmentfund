@@ -1,10 +1,10 @@
 // Agent teams (WS6): rendering shared by the Agents → Teams tab, the team run page and the pitch
 // page's committee panel. Everything from the model or members is escaped.
-import { esc, api, icon, fmtUSD } from "../shared.js";
+import { esc, api, icon, fmtUSD, fmtRatio } from "../shared.js";
 import { sourceLink, localTime, aiErrorHtml } from "../ai.js";
 
 const money = (v) => (v == null ? "—" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
-const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+const pct = (v) => fmtRatio(v, 0);
 export const TEAM_LABEL = { committee: "Investment committee", deep_research: "Deep research", portfolio_review: "Weekly portfolio review" };
 const ROLE_LABEL = { bull: "Bull", bear: "Bear", risk: "Risk & policy", valuation: "Valuation" };
 const STANCE = { for: ["For", "is-pos"], against: ["Against", "is-neg"], mixed: ["Mixed", "is-mid"] };

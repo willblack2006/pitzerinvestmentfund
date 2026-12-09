@@ -1,7 +1,7 @@
 // Fund AI spend (plan WS8, admins): this month's AI cost by agent, member, model tier and day,
 // the projection to month end at the last week's pace, the most expensive runs, and a red banner
 // at 80% of the cap. Route #/ai-spend.
-import { esc, api, can, currentMember, pageHead, lockedHint, skeleton, errorState } from "../shared.js";
+import { esc, api, can, currentMember, pageHead, lockedHint, skeleton, errorState, fmtRatio } from "../shared.js";
 import { localTime } from "../ai.js";
 import { money } from "./agents/trace.js";
 import { miniBars, shortDay } from "./agents/miniBars.js";
@@ -10,7 +10,7 @@ import { ensureCss } from "./agents/cssLoader.js";
 export const title = "AI spend";
 
 const TIER = { cheap: "Cheap tier", mid: "Mid tier", top: "Top tier", other: "Other models", none: "No model call" };
-const pct = (v) => `${Math.round((v || 0) * 100)}%`;
+const pct = (v) => fmtRatio(v, 0);
 
 async function labeler() {
   try { const { workflowLabel } = await import("./agents.js"); return workflowLabel; } catch { return (w) => w; }

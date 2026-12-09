@@ -3,13 +3,13 @@
 // plus the tools to keep it current: add/edit pillars with KPI rules, a member's status call
 // (with a sentence of evidence), catalysts, scenario odds, and AI suggestions that land as
 // proposals to approve.
-import { esc, api, toast, fmtUSD, safeUrl, signed, fmtPct } from "../../shared.js";
+import { esc, api, toast, fmtUSD, safeUrl, signed, fmtPct, fmtRatio } from "../../shared.js";
 import { STATUS, statusChip, healthBadge, sparkline, fmtKpi } from "./thesisParts.js";
 
 const DAY = 864e5;
 const ts = (d) => Date.parse(String(d).length <= 10 ? `${d}T00:00:00Z` : String(d).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? "" : "Z"));
 const day = (d) => String(d || "").slice(0, 10);
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x) => fmtRatio(x, 0);
 
 let catalog = null;
 async function metricCatalog() {

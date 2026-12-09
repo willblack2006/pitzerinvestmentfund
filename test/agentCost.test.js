@@ -94,10 +94,10 @@ test("Ask PIF: a cheap-tier error escalates, a mid-tier error does not", async (
 test("agent loop: big tool results from two steps back are shortened once, the latest stay whole", async () => {
   const pad = "x".repeat(200);
   const big = { rows: Array.from({ length: 30 }, (_, i) => ({ i, label: `row ${i} ${pad}` })) };
-  mock({ "/positions": big, "/portfolio/allocation": big, "/portfolio/performance": big });
-  replies.push(call("get_holdings", {}, "gpt-6.1-sol", "a"), call("get_allocation", {}, "gpt-6.1-sol", "b"),
+  mock({ "/pitches": big, "/macro": big, "/portfolio/performance": big });
+  replies.push(call("get_pitches", {}, "gpt-6.1-sol", "a"), call("get_macro", {}, "gpt-6.1-sol", "b"),
     call("get_performance", {}, "gpt-6.1-sol", "c"), msg(answer("done"), "gpt-6.1-sol"));
-  await runs.run({ workflow: "ask_pif" }, (ctx) => ctx.agent({ tier: "mid", system: "s", user: "u", tools: ["get_holdings", "get_allocation", "get_performance"], maxSteps: 6 }));
+  await runs.run({ workflow: "ask_pif" }, (ctx) => ctx.agent({ tier: "mid", system: "s", user: "u", tools: ["get_pitches", "get_macro", "get_performance"], maxSteps: 6 }));
   const outputs = (req) => req.input.filter((x) => x.type === "function_call_output").map((x) => x.output);
   const last = outputs(requests.at(-1));
   assert.equal(last.length, 3);

@@ -14,7 +14,7 @@ const STATUS = { done: "badge-owned", failed: "badge-danger", refused: "badge-wa
 const KIND = { model: "Model", tool: "Tool", source: "Source", review: "Check", memory_read: "Memory", memory_write: "Memory", handoff: "Handoff", rule: "Rule", child: "Sub-run" };
 const kindClass = (k) => (k === "model" ? "is-model" : k === "tool" || k === "source" ? "is-tool" : "is-other");
 
-export const money = (v) => (v == null ? "—" : v === 0 ? "$0" : v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
+export const money = (v) => (v == null ? "—" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
 export const dur = (ms) => (ms == null ? "—" : ms < 1000 ? `${Math.round(ms)} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} m ${Math.round((ms % 60000) / 1000)} s`);
 const num = (n) => (n || 0).toLocaleString("en-US");
 

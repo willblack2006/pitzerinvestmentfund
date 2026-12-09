@@ -1,6 +1,6 @@
 // Agents -> Research desk: compare tickers, test a what-if trade list, prepare the meeting
 // agenda and hunt for ideas. Each runs an agent and shows its answer on the shared answer card.
-import { esc, api, toast } from "./shared.js";
+import { esc, api, toast, fmtPctPts } from "./shared.js";
 import { answerCard, withProgress, aiErrorHtml, localTime, bindFeedback } from "./ai.js";
 
 const TOOLS = [
@@ -12,7 +12,7 @@ const TOOLS = [
 const RUN_LABEL = { compare: "Compare", what_if: "Run the what-if", meeting_prep: "Prepare the agenda", ideas: "Find ideas" };
 const TITLES = { compare: "Comparison", what_if: "What-if", meeting_prep: "Meeting prep", ideas: "Idea hunt" };
 
-const pct = (v) => `${Number(v).toFixed(1)}%`;
+const pct = (v) => fmtPctPts(v == null ? null : Number(v));
 
 // The code-computed part of a what-if: weights before and after, so members see the facts
 // the agent was given without having to trust the prose.

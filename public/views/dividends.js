@@ -1,11 +1,11 @@
-import { el, esc, api, fmtUSD, can, toast, pageHead, subTabs, lockedHint, errorState, bindRetry, skeleton } from "../shared.js";
+import { el, esc, api, fmtUSD, can, toast, pageHead, subTabs, lockedHint, errorState, bindRetry, skeleton, fmtRatio } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 
 export const title = "Dividends";
 
 const longDate = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 const shortDate = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : "—");
-const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(2)}%` : "—");
+const pct = (v) => fmtRatio(v, 2);
 const STATUS = { expected: ["Owed", "badge-warn"], received: ["Received", "badge-owned"], skipped: ["Not owed", ""] };
 
 function logTable(rows, unlocked) {
