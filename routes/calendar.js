@@ -91,7 +91,7 @@ router.delete("/calendar/ics-token", requireSignedIn, async (req, res) => {
 // Public by design (calendar apps can't sign in): the unguessable token is the credential.
 router.get("/calendar/feed/:token.ics", async (req, res) => {
   const token = req.params.token;
-  const row = ICS_TOKEN_RE.test(token) ? await adb.one("SELECT memberId AS memberId FROM member_prefs WHERE key = 'icsToken' AND value = ?", [JSON.stringify(hashTok(token))]) : null;
+  const row = ICS_TOKEN_RE.test(token) ? await adb.one("SELECT p.memberId AS memberId FROM member_prefs p JOIN members m ON m.id = p.memberId WHERE p.key = 'icsToken' AND p.value = ? AND m.active = 1", [JSON.stringify(hashTok(token))]) : null;
   if (!row) return res.status(404).type("text/plain").send("Not found");
   try {
     const { events } = await gatherEvents(6);
