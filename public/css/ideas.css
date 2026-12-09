@@ -80,3 +80,30 @@
 .page-actions [hidden] { display: none; }
 .screen-templates { margin: 0 0 var(--sp-3, 12px); }
 .screen-templates:empty { display: none; }
+
+/* PR-17: ideas, calendar, feed, settings, phone */
+:root[data-density="compact"] table td, :root[data-density="compact"] table th { padding-top: 4px; padding-bottom: 4px; }
+.bulk-cell { width: 28px; text-align: center; }
+.bulk-bar { position: sticky; bottom: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.12); margin: 8px 0; }
+tr[draggable="true"] { cursor: grab; }
+.cal-card { margin: 8px 0; }
+.cal-event[data-ev] { cursor: pointer; }
+.feed-item.is-saved { border-left: 3px solid var(--accent, #2563eb); }
+.feed-item:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+.settings-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.settings-nav input[type="search"] { min-width: 180px; }
+.dirty-bar { position: sticky; bottom: 8px; z-index: 6; display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: var(--surface, #fff); border: 1px solid var(--warn, #b45309); border-radius: 10px; }
+.role-tip { cursor: help; }
+.screen-tabs { flex-wrap: wrap; }
+/* Phone quick-add and card rows */
+.quick-add { display: grid; gap: 8px; padding: 8px; }
+.quick-add a, .quick-add button { display: block; width: 100%; text-align: left; padding: 12px; }
+.nav-plus { border-radius: 50%; width: 44px; height: 44px; font-size: 24px; line-height: 1; }
+@media (max-width: 480px) {
+  table.card-rows thead { display: none; }
+  table.card-rows, table.card-rows tbody, table.card-rows tr { display: block; width: 100%; }
+  table.card-rows tr { border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; padding: 8px 10px; position: relative; touch-action: pan-y; }
+  table.card-rows td, table.card-rows th { display: flex; justify-content: space-between; border: 0; padding: 2px 0; text-align: right; }
+  table.card-rows td[data-label]::before { content: attr(data-label); color: var(--text-2); font-size: .8em; margin-right: 12px; }
+  table.card-rows th.left { font-weight: 600; }
+}

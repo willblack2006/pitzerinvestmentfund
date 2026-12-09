@@ -79,6 +79,7 @@ export function setSession(next) {
   session = { ...session, ...next, loaded: true };
   prefs = session.member ? { ...(next.prefs || (session.member?.id === before ? prefs : {})) } : readLocalPrefs();
   applyTheme();
+  applyDensity();
   if ((session.member?.id ?? null) !== before) window.dispatchEvent(new CustomEvent("pif:session-changed"));
 }
 
@@ -92,6 +93,7 @@ export async function setPref(key, value) {
   prefs = { ...prefs, [key]: value };
   if (value === null) delete prefs[key];
   if (key === "theme") applyTheme();
+  if (key === "density") applyDensity();
   window.dispatchEvent(new CustomEvent("pif:prefs-changed", { detail: { key, value } }));
   if (session.member) {
     try { prefs = await api("/api/prefs", { method: "PUT", body: JSON.stringify({ [key]: value }) }); }
@@ -99,6 +101,11 @@ export async function setPref(key, value) {
   } else {
     try { localStorage.setItem(LOCAL_PREFS, JSON.stringify(prefs)); } catch { /* private mode */ }
   }
+}
+// Table density (SET3): "compact" tightens row padding via [data-density] in css/ideas.css.
+export function applyDensity() {
+  if (prefs.density === "compact") document.documentElement.dataset.density = "compact";
+  else delete document.documentElement.dataset.density;
 }
 // Light / dark / system. "system" leaves it to the device (prefers-color-scheme).
 let themeApplied = false;

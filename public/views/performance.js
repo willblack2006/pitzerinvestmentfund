@@ -1,5 +1,6 @@
 import { copyLinkHtml, bindCopyLink, setView } from "../ui/table.js";
 import { hashParts } from "../ui/tableData.js";
+import { RANGES, resolveRange, sliceRebased, plainReading } from "../ui/perfKit.js";
 import { staleLine } from "../ui/states.js";
 import { el, esc, api, fmtPct, fmtSignedRatio, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
 import { lineChart, barChart, destroyAll } from "../charts.js";
@@ -27,7 +28,7 @@ function heatmap(corr) {
       <table class="heatmap">
         <caption class="sr-only">Correlation of daily returns between the largest holdings, ${esc(corr.start)} to ${esc(corr.end)}</caption>
         <thead><tr><th scope="col"><span class="sr-only">Holding</span></th>${corr.symbols.map((s) => `<th scope="col">${esc(s)}</th>`).join("")}</tr></thead>
-        <tbody>${corr.symbols.map((a, i) => `<tr><th scope="row">${esc(a)}</th>${corr.matrix[i].map((v, j) => `<td style="background:${i === j ? "transparent" : color(v)}" class="${i === j ? "diag" : ""}">${i === j ? "—" : v.toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody>
+        <tbody>${corr.symbols.map((a, i) => `<tr><th scope="row">${esc(a)}</th>${corr.matrix[i].map((v, j) => `<td style="background:${i === j ? "transparent" : color(v)}" class="${i === j ? "diag" : "heat-link"}" ${i === j ? "" : `data-pair="${esc(a)},${esc(corr.symbols[j])}" title="${esc(a)} / ${esc(corr.symbols[j])}: ${v.toFixed(2)} correlation of daily returns, ${esc(corr.start)} to ${esc(corr.end)}. Click to compare." tabindex="0"`}>${i === j ? "—" : v.toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody>
       </table>
     </div>
     <p class="muted small">Values near 1 move together (less diversification). Pairs above 0.7 are effectively the same bet.</p>`;
@@ -50,6 +51,9 @@ export async function mount(container) {
     bindRetry(container, "page", () => mount(container));
     return;
   }
+  const view = hashParts(location.hash).params;
+  const rv = { range: view.get("range") || "all", from: view.get("from") || "", to: view.get("to") || "", bench: view.get("bench") !== "0" };
+  const rb = resolveRange(rv, d.backtest?.end);
   const b = d.backtest;
   const twr = d.ledger.twr;
   const highCorr = [];
@@ -63,13 +67,20 @@ export async function mount(container) {
        ${d.benchmarkValue !== d.fundBenchmark ? `<button type="button" class="btn-link small" id="resetBench">Use the fund's benchmark</button>` : ""}`)}
 
     ${staleLine(d)}
+    <div class="range-bar" role="group" aria-label="Date range for the charts">
+      <span class="muted small">Range</span>
+      <div class="seg seg-sm">${RANGES.map(([k, l]) => `<button type="button" class="seg-btn" data-range="${k}" aria-pressed="${!rb.custom && rv.range === k}">${l}</button>`).join("")}</div>
+      <label class="small">From <input type="date" id="rangeFrom" value="${esc(rv.from)}" /></label>
+      <label class="small">to <input type="date" id="rangeTo" value="${esc(rv.to)}" /></label>
+      <label class="check small"><input type="checkbox" id="benchToggle" ${rv.bench ? "checked" : ""} /> Show ${esc(d.benchmark)}</label>
+    </div>
     ${b ? `
     <section class="summary" aria-label="One-year statistics">
-      <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div></div>
-      <div class="stat"><div class="label">${term("beta")}</div><div class="value">${f2(b.beta, 2)}</div><div class="sub">${b.beta > 1.1 ? "More volatile than the market" : b.beta < 0.9 ? "Less volatile than the market" : "In line with the market"}</div></div>
-      <div class="stat"><div class="label">${term("volatility")}</div><div class="value">${fmtRatio(b.volatility, 0)}</div><div class="sub">${esc(d.benchmark)} ${fmtRatio(b.benchVolatility, 0)}</div></div>
-      <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${sharpeValue(b.sharpe)}</div><div class="sub">${esc(rfLabel(b.sharpe))} · ${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div></div>
-      <div class="stat"><div class="label">${term("maxDrawdown")}</div><div class="value">${pct(b.maxDrawdown)}</div><div class="sub">${esc(b.drawdownPeak)} → ${esc(b.drawdownTrough)}</div></div>
+      <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div><div class="muted small perf-reading">${esc(plainReading("excess", b, d.benchmark))}</div></div>
+      <div class="stat"><div class="label">${term("beta")}</div><div class="value">${f2(b.beta, 2)}</div><div class="sub">${b.beta > 1.1 ? "More volatile than the market" : b.beta < 0.9 ? "Less volatile than the market" : "In line with the market"}</div><div class="muted small perf-reading">${esc(plainReading("beta", b, "the market"))}</div></div>
+      <div class="stat"><div class="label">${term("volatility")}</div><div class="value">${fmtRatio(b.volatility, 0)}</div><div class="sub">${esc(d.benchmark)} ${fmtRatio(b.benchVolatility, 0)}</div><div class="muted small perf-reading">${esc(plainReading("volatility", b, d.benchmark))}</div></div>
+      <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${sharpeValue(b.sharpe)}</div><div class="sub">${esc(rfLabel(b.sharpe))} · ${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div><div class="muted small perf-reading">${esc(plainReading("sharpe", b))}</div></div>
+      <div class="stat"><div class="label">${term("maxDrawdown")}</div><div class="value">${pct(b.maxDrawdown)}</div><div class="sub">${esc(b.drawdownPeak)} → ${esc(b.drawdownTrough)}</div><div class="muted small perf-reading">${esc(plainReading("maxDrawdown", b))}</div></div>
     </section>
     <p class="muted small">Basis: ${esc(d.basis?.label || "whole fund incl. cash")} (cash earns 0 and dilutes moves, as it does on Risk and the Cockpit). ${esc(d.benchmark)} is a total return (dividends reinvested); holdings use plain closes, so their dividends show up in the fund return below, not here.</p>` : ""}
 
@@ -118,22 +129,33 @@ export async function mount(container) {
   wireBenchmarkPicker("perfBench", async (v) => { setView({ benchmark: v }, {}); await setPref("benchmark", v); mount(container); });
   el("resetBench")?.addEventListener("click", async () => { setView({ benchmark: null }, {}); await setPref("benchmark", null); mount(container); });
 
+  const goView = (patch) => { setView({ range: null, from: null, to: null, bench: null, ...patch }, {}); mount(container); };
+  container.querySelectorAll("[data-range]").forEach((x) => x.addEventListener("click", () => goView({ range: x.dataset.range === "all" ? null : x.dataset.range, bench: rv.bench ? null : "0" })));
+  const custom = () => goView({ from: el("rangeFrom").value || null, to: el("rangeTo").value || null, bench: rv.bench ? null : "0" });
+  el("rangeFrom")?.addEventListener("change", custom);
+  el("rangeTo")?.addEventListener("change", custom);
+  el("benchToggle")?.addEventListener("change", (e) => goView({ range: rv.range === "all" ? null : rv.range, from: rv.from || null, to: rv.to || null, bench: e.target.checked ? null : "0" }));
+  container.querySelector(".heatmap")?.addEventListener("click", (e) => { const p = e.target.closest("[data-pair]")?.dataset.pair; if (p) location.hash = `#/compare/${p}`; });
+  container.querySelector(".heatmap")?.addEventListener("keydown", (e) => { const p = e.key === "Enter" && e.target.closest("[data-pair]")?.dataset.pair; if (p) location.hash = `#/compare/${p}`; });
+
   if (b) {
+    const cut = sliceRebased(b.series.dates, [b.series.asset, b.series.bench], rb);
     lineChart(el("btChart"), {
-      labels: b.series.dates,
+      labels: cut.dates,
       datasets: [
-        { label: "Current holdings", data: b.series.asset, color: "--s1" },
-        { label: d.benchmark, data: b.series.bench, color: "--s2", dash: [5, 4] },
+        { label: "Current holdings", data: cut.series[0], color: "--s1" },
+        ...(rv.bench ? [{ label: d.benchmark, data: cut.series[1], color: "--s2", dash: [5, 4] }] : []),
       ],
       yFormat: (v) => Number(v).toFixed(0),
     });
   }
   if (twr) {
+    const tc = sliceRebased(twr.series.map((s) => s.date), [twr.series.map((s) => s.index), twr.series.map((s) => s.bench)], rb, twr.series[0]?.index || 100);
     lineChart(el("twrChart"), {
-      labels: twr.series.map((s) => s.date),
+      labels: tc.dates,
       datasets: [
-        { label: "Fund", data: twr.series.map((s) => s.index), color: "--s1" },
-        { label: d.benchmark, data: twr.series.map((s) => s.bench), color: "--s2", dash: [5, 4] },
+        { label: "Fund", data: tc.series[0], color: "--s1" },
+        ...(rv.bench ? [{ label: d.benchmark, data: tc.series[1], color: "--s2", dash: [5, 4] }] : []),
       ],
       yFormat: (v) => Number(v).toFixed(1),
     });
@@ -145,5 +167,6 @@ export async function mount(container) {
     yFormat: (v) => `${Number(v).toFixed(1)}`,
     legend: false,
     horizontal: true,
+    onClick: (sym) => { location.hash = `#/research/${encodeURIComponent(sym)}`; },
   });
 }

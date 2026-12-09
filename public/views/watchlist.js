@@ -6,6 +6,8 @@ import { openPositionDialog } from "./holdings.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
 import { notFound, outage } from "../ui/states.js";
 import { noteCounts, noteMarker } from "../notes.js";
+import { bindSwipeRows } from "../ui/swipeRows.js";
+import { bulkCheck, bulkHead, bulkBarHtml, bindBulk } from "../ui/bulkBar.js";
 
 export const title = "Watchlists";
 
@@ -17,9 +19,15 @@ let quotes = {};
 let quotesFailed = false;
 let noteMap = {};
 let showNew = false;
+let order = {};   // hand-ordered lists (prefs.listOrder): { listKey: [symbols] }
 const sort = { key: "", dir: 1 };   // key: symbol | price | day | added; "" keeps the list's own order
 const sortedItems = () => {
-  if (!sort.key) return current.items;
+  if (!sort.key) {
+    const o = order[current.list.key];
+    if (!o?.length) return current.items;
+    const pos = new Map(o.map((s, i) => [s, i]));
+    return [...current.items].sort((a, b) => (pos.get(a.symbol) ?? 1e6) - (pos.get(b.symbol) ?? 1e6));
+  }
   const val = (r) => (sort.key === "symbol" ? r.symbol : sort.key === "price" ? quotes[r.symbol]?.price : sort.key === "day" ? quotes[r.symbol]?.changePct : r.addedAt);
   return [...current.items].sort((a, b) => {
     const x = val(a), y = val(b);
@@ -80,7 +88,7 @@ function listHead() {
     </div>` : ""}
   </div>
   ${meta.canEdit ? `<form id="addItemForm" class="inline-form add-item" novalidate>
-    <label class="sr-only" for="addSym">Ticker to add</label><input id="addSym" name="symbol" data-ticker placeholder="Ticker" maxlength="12" autocomplete="off" autocapitalize="characters" style="width:100px" />
+    <label class="sr-only" for="addSym">Ticker to add</label><input id="addSym" name="symbol" data-ticker placeholder="Ticker" maxlength="400" autocomplete="off" autocapitalize="characters" style="width:160px" title="Type a ticker, or paste several: AAPL MSFT NVDA" />
     ${meta.kind === "following" ? "" : `<label class="sr-only" for="addNote">Note</label><input id="addNote" name="note" placeholder="Why it's here (optional)" maxlength="200" />`}
     <button class="btn btn-primary btn-sm">Add</button>
   </form>` : current.list.kind === "holdings" ? "" : !can("member") ? lockedHint("Sign in to make your own lists and add to shared ones.") : ""}`;
@@ -91,13 +99,14 @@ function rowsHtml() {
   const editable = (lists.find((x) => x.key === l.key) || l).canEdit;
   const trader = can("trade") && l.kind !== "holdings";
   const dated = current.items.some((i) => i.addedAt);
+  const canDrag = !sort.key && can("member") && current.items.length > 1;
   return sortedItems().map((r) => {
     const q = quotes[r.symbol];
-    return `<tr class="row-link" tabindex="0" data-href="#/research/${encodeURIComponent(r.symbol)}">
-      <th scope="row" class="left"><a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${noteMarker(r.symbol, noteMap)}</th>
-      <td>${q ? fmtUSD(q.price) : `<span class="muted">—</span>`}</td>
-      <td>${q?.changePct != null ? signed(q.changePct, fmtPct(q.changePct)) : `<span class="muted">—</span>`}</td>
-      <td class="left muted small">${esc(r.note || "—")}</td>
+    return `<tr class="row-link" tabindex="0" data-href="#/research/${encodeURIComponent(r.symbol)}" ${canDrag ? `draggable="true" data-sym="${esc(r.symbol)}"` : ""}>
+      ${can("member") ? bulkCheck(r.symbol) : ""}<th scope="row" class="left"><a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${noteMarker(r.symbol, noteMap)}</th>
+      <td data-label="Price">${q ? fmtUSD(q.price) : `<span class="muted">—</span>`}</td>
+      <td data-label="Day">${q?.changePct != null ? signed(q.changePct, fmtPct(q.changePct)) : `<span class="muted">—</span>`}</td>
+      <td class="left muted small" data-label="Note">${esc(r.note || "—")}</td>
       ${dated ? `<td class="left small">${r.addedAt ? esc(r.addedAt.slice(0, 10)) : "—"}${r.addedBy ? `<div class="muted">${esc(r.addedBy)}</div>` : ""}</td>` : ""}
       <td><div class="row-actions">
         ${trader ? `<button class="btn btn-ghost btn-sm" data-buy="${esc(r.symbol)}" aria-label="Add ${esc(r.symbol)} to the fund's holdings">Add to holdings</button>` : ""}
@@ -118,10 +127,16 @@ function renderList(container) {
   const box = container.querySelector("#listBody");
   if (!box) return;
   box.innerHTML = `${listHead()}
-    ${current.items.length ? `<div class="table-head-tools"><span></span>${tableToolsHtml({ chooser: false })}</div><div class="table-wrap"><table class="kit-table">
+    ${current.items.length && can("member") ? bulkBarHtml({ move: !!(lists.find((x) => x.key === current.list.key) || current.list).canEdit }) : ""}
+    ${current.items.length && !sort.key && can("member") && current.items.length > 1 ? `<p class="muted small">Drag rows to reorder; your order is saved.</p>` : ""}
+    ${current.items.length ? `<div class="table-head-tools"><span></span>${tableToolsHtml({ chooser: false })}</div><div class="table-wrap"><table class="kit-table card-rows">
       <caption class="sr-only">${esc(current.list.name)}</caption>
-      <thead><tr>${sortHeader("symbol", "Ticker", sort, { align: "left" })}${sortHeader("price", "Price", sort)}${sortHeader("day", "Day", sort)}<th scope="col" class="left">${current.list.kind === "holdings" ? "Position" : "Note"}</th>${current.items.some((i) => i.addedAt) ? sortHeader("added", "Added", sort, { align: "left" }) : ""}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr>${can("member") ? bulkHead() : ""}${sortHeader("symbol", "Ticker", sort, { align: "left" })}${sortHeader("price", "Price", sort)}${sortHeader("day", "Day", sort)}<th scope="col" class="left">${current.list.kind === "holdings" ? "Position" : "Note"}</th>${current.items.some((i) => i.addedAt) ? sortHeader("added", "Added", sort, { align: "left" }) : ""}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rowsHtml()}</tbody></table></div>` : emptyHtml()}`;
+  if (current.items.length && can("member")) {
+    const meta = lists.find((x) => x.key === current.list.key) || current.list;
+    bindBulk(box, { move: !!meta.canEdit, fromKey: current.list.key, onMoved: () => loadList(container, current.list.key) });
+  }
   if (quotesFailed) {
     box.insertAdjacentHTML("afterbegin", `<div id="quotesBanner">${outage("The price source", { retryId: "quotes", detail: "Prices and day changes are blank because the quotes could not be fetched." })}</div>`);
     bindRetry(box, "quotes", () => { quotesFailed = false; loadQuotes(container, current.list.key); });
@@ -149,6 +164,7 @@ async function loadList(container, key) {
   }
   quotes = {};
   quotesFailed = false;
+  if (can("member")) order = (await api("/api/prefs").catch(() => ({}))).listOrder || {};
   renderList(container);
   loadQuotes(container, key);
   const crowd = container.querySelector("#crowdWrap");
@@ -192,13 +208,30 @@ export async function mount(container, params = {}) {
   const root = container.querySelector(".lists-layout");
   if (!root) return;
   bindCopyLink(container);
+  bindSwipeRows(root);
   bindTableTools(root, { id: "watchlist", filename: "pif-watchlist", columns: WL_COLS, shown: WL_COLS, rows: () => sortedItems() });
   bindSortKit(root, sort, () => { setView({ sort: sort.key ? `${sort.dir === -1 ? "-" : ""}${sort.key}` : "" }, { sort: "" }, "watchlist"); renderList(container); });
+
+  // Drag to reorder (only while no column sort is active); the order is saved to your preferences.
+  let dragSym = null;
+  root.addEventListener("dragstart", (e) => { const r = e.target.closest?.("tr[data-sym]"); if (r) { dragSym = r.dataset.sym; e.dataTransfer.effectAllowed = "move"; } });
+  root.addEventListener("dragover", (e) => { if (dragSym && e.target.closest("tr[data-sym]")) e.preventDefault(); });
+  root.addEventListener("drop", async (e) => {
+    const r = e.target.closest("tr[data-sym]");
+    if (!dragSym || !r || r.dataset.sym === dragSym) return;
+    e.preventDefault();
+    const syms = sortedItems().map((i) => i.symbol).filter((s) => s !== dragSym);
+    syms.splice(syms.indexOf(r.dataset.sym), 0, dragSym);
+    dragSym = null;
+    order = { ...order, [current.list.key]: syms };
+    renderList(container);
+    try { await api("/api/prefs", { method: "PUT", body: JSON.stringify({ listOrder: order }) }); } catch (err) { toast(err.message, { type: "error" }); }
+  });
 
   // Whole row opens research. Links and buttons inside the row keep their own behavior.
   root.addEventListener("click", (e) => {
     const row = e.target.closest("tr[data-href]");
-    if (!row || e.target.closest("a, button, input, select, textarea, label")) return;
+    if (!row || e.target.closest("a, button, input, select, textarea, label, .bulk-cell")) return;
     location.hash = row.dataset.href;
   });
   root.addEventListener("keydown", (e) => {
@@ -280,6 +313,20 @@ export async function mount(container, params = {}) {
       const f = Object.fromEntries(new FormData(e.target).entries());
       const l = current.list;
       try {
+        // Paste-many: "AAPL MSFT, NVDA" adds each one.
+        const syms = [...new Set(String(f.symbol || "").toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+        if (syms.length > 1) {
+          let ok = 0; const failed = [];
+          for (const symbol of syms) {
+            try { await api(`/api/watchlists/${encodeURIComponent(l.key)}/items`, { method: "POST", body: JSON.stringify({ symbol, note: f.note || "", sourcedFrom: "watchlists page" }) }); ok++; }
+            catch (err) { failed.push(`${symbol} (${err.message.replace(/\.$/, "")})`); }
+          }
+          toast(`Added ${ok} of ${syms.length}.${failed.length ? ` Skipped: ${failed.join("; ")}` : ""}`, { type: failed.length ? "info" : "success", timeout: 9000 });
+          if (l.kind === "fund") invalidateContext();
+          if (l.kind === "following") loadSession();
+          await refreshLists(container, l.key); await loadList(container, l.key);
+          return;
+        }
         await api(`/api/watchlists/${encodeURIComponent(l.key)}/items`, { method: "POST", body: JSON.stringify({ symbol: f.symbol, note: f.note || "", sourcedFrom: "watchlists page" }) });
         if (l.kind === "fund") invalidateContext();
         if (l.kind === "following") loadSession();

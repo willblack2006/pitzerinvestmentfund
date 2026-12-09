@@ -3,6 +3,7 @@ import { outage, sourceLine } from "../ui/states.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { openChat } from "../chat.js";
 import { term } from "../glossary.js";
+import { evidenceFor, stepEdition, pulledEnough } from "../ui/todayKit.js";
 import { LESSONS, learnSummary } from "../learnContent.js";
 
 export const title = "Today";
@@ -158,9 +159,16 @@ function wireSparks(root) {
 
 function readSection(lines, ed) {
   if (!lines?.length) return "";
+  const snap = ed?.snapshot || live?.snapshot || [];
+  const pf = ed?.portfolio || live?.portfolio || null;
+  // T1: each line opens in place to the numbers behind it.
+  const evidence = (l) => {
+    const ev = evidenceFor(l, snap, pf);
+    return `<div class="ev-expand small">${ev.length ? `<ul class="link-list">${ev.map((e) => `<li>${e.kind === "holding" ? `<a href="#/research/${encodeURIComponent(e.symbol)}">${esc(e.label)}</a>` : esc(e.label)} ${Number.isFinite(e.price) ? price(e) : ""} ${change(e.changePct, "market")}</li>`).join("")}</ul>` : `<span class="muted">Drawn from the market snapshot and the fund's day moves shown below.</span>`}</div>`;
+  };
   return `<section class="brief-read" aria-label="The 30-second read">
       <p class="brief-label">The 30-second read${ed ? ` · as of ${esc(clock(ed.capturedAt))}` : ""}</p>
-      ${lines.map((l, i) => `<p class="${i === 0 ? "brief-lead" : "brief-line"}">${esc(l)}</p>`).join("")}
+      ${lines.map((l, i) => `<details class="brief-card"><summary class="${i === 0 ? "brief-lead" : "brief-line"}">${esc(l)}</summary>${evidence(l)}</details>`).join("")}
     </section>`;
 }
 
@@ -393,6 +401,7 @@ function render(container) {
       </div>
       ${picker(r, cur)}
     </header>
+    ${mc.open ? "" : `<div class="market-chip small muted" role="status">${esc(mc.text)}</div>`}
     ${learnNudge()}
     ${missing ? `<p class="muted page-pad">${slotInfo?.status === "upcoming" ? "This edition isn't out yet. Editions are saved at about 8:00 AM, 12:30 PM and 4:30 PM ET." : `No edition was captured for ${esc(dayLabel(cur.date, r.editions[0].date))}${slotInfo ? ` (${esc(slotInfo.label.toLowerCase())})` : ""}.`}</p>` : `
     ${show("read") ? readSection(useEdBriefing ? ed.briefing : live?.briefing, useEdBriefing ? ed : null) : ""}
@@ -427,6 +436,7 @@ function render(container) {
   container.querySelectorAll("[data-slot]").forEach((b) => b.addEventListener("click", () => {
     state.date = cur.date; state.slot = b.dataset.slot; state.showAll = false; loadEdition(container);
   }));
+  wireEditionKeys(container, r, cur);
   container.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => {
     const day = r.editions[Number(b.dataset.day)];
     if (!day) return;
@@ -436,6 +446,36 @@ function render(container) {
     loadEdition(container);
   }));
 }
+
+// T2: left/right arrows step through captured editions. T3: pull down at the top on a phone to refresh.
+let editionKeyHandler = null;
+function wireEditionKeys(container, r, cur) {
+  if (editionKeyHandler) document.removeEventListener("keydown", editionKeyHandler);
+  editionKeyHandler = (e) => {
+    if (!container.isConnected) { document.removeEventListener("keydown", editionKeyHandler); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+    const next = stepEdition(r.editions, cur, e.key === "ArrowLeft" ? -1 : 1);
+    if (!next) return;
+    e.preventDefault();
+    state.date = next.date; state.slot = next.slot; state.showAll = false;
+    loadEdition(container);
+  };
+  document.addEventListener("keydown", editionKeyHandler);
+  if (container.dataset.pull) return;
+  container.dataset.pull = "1";
+  let y0 = null;
+  container.addEventListener("touchstart", (e) => { y0 = window.scrollY <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  container.addEventListener("touchend", async (e) => {
+    if (y0 == null) return;
+    const y1 = e.changedTouches[0].clientY, start = y0; y0 = null;
+    if (!pulledEnough(start, y1, window.scrollY)) return;
+    state.date = null; state.slot = null;
+    live = null; livePending();
+    await loadEdition(container);
+  }, { passive: true });
+}
+function livePending() { api("/api/today/live").then((d) => { live = d; liveFailed = false; }).catch(() => { liveFailed = true; }).then(() => { const c = document.getElementById("view"); if (c && location.hash.startsWith("#/today") && current) render(c); }); }
 
 async function loadEdition(container) {
   try {

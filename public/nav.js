@@ -263,7 +263,24 @@ export function primaryNavHtml() {
     return `<a class="nav-link${s.ai ? " hidden" : ""}"${s.ai ? ` id="${s.key}Nav" data-requires="ai"` : ""} href="${s.href}" data-section="${s.key}"${phoneMore ? ' data-phone="more"' : ""} title="${escAttr(s.tabs[0].desc)}">${svg(s.icon)}${escAttr(s.label)}</a>`;
   }).join("");
   const more = `<button type="button" class="nav-link nav-more" id="navMore" aria-haspopup="dialog" aria-expanded="false" data-section="more">${svg("more-horizontal")}More</button>`;
-  return links + more;
+  // M1: a centre "+" in the phone bottom bar opens the quick-add sheet (see app.js).
+  const plus = `<button type="button" class="nav-link nav-quick" id="navQuick" aria-haspopup="dialog" aria-expanded="false" aria-label="Quick add" data-section="quick">${svg("plus", 20)}<span class="sr-only">Quick add</span></button>`;
+  const parts = links.split("</a>");
+  const at = 2; // after Today and Portfolio
+  const head = parts.slice(0, at).join("</a>") + "</a>";
+  const tail = parts.slice(at).join("</a>");
+  return head + plus + tail + more;
+}
+
+// Quick-add sheet rows: record trade (traders), add ticker to a list, note, Ask PIF (AI members).
+export function quickAddItems({ trader = false, ai = false, member = false } = {}) {
+  if (!member) return [];
+  return [
+    trader ? { key: "trade", label: "Record a trade", href: "#/transactions" } : null,
+    { key: "list", label: "Add a ticker to a list" },
+    { key: "note", label: "Write a note" },
+    ai ? { key: "ask", label: "Ask PIF", href: "#/agents/ask" } : null,
+  ].filter(Boolean);
 }
 
 export function moreSheetHtml({ ai = false } = {}) {

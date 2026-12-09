@@ -129,6 +129,11 @@ export async function barChart(canvas, spec) {
     [chartOpts.scales.x, chartOpts.scales.y] = [chartOpts.scales.y, chartOpts.scales.x];
     chartOpts.scales.y.ticks.maxTicksLimit = 40;
   }
+  if (spec.onClick) {   // click a bar: onClick(label)
+    chartOpts.interaction = { mode: "nearest", intersect: true, axis: horizontal ? "y" : "x" };
+    chartOpts.onClick = (_e, els) => { if (els?.length) spec.onClick(labels[els[0].index]); };
+    chartOpts.onHover = (e, els) => { if (e.native?.target) e.native.target.style.cursor = els?.length ? "pointer" : "default"; };
+  }
   return track(canvas, new Chart(canvas, {
     type: "bar",
     data: {

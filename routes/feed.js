@@ -22,7 +22,7 @@ const q = (req) => ({
 router.get("/feed", requireSignedIn, async (req, res) => res.json(await query.list(req.member, q(req))));
 router.get("/feed/unread", requireSignedIn, async (req, res) => res.json(await query.unreadCount(req.member)));
 router.get("/feed/facets", requireSignedIn, async (req, res) => res.json(await query.facets(req.member)));
-router.post("/feed/read", requireSignedIn, async (req, res) => res.json({ lastReadId: await query.markRead(req.member, req.body?.lastReadId) }));
+router.post("/feed/read", requireSignedIn, async (req, res) => res.json({ lastReadId: await query.markRead(req.member, req.body?.lastReadId, { reset: req.body?.reset === true }) }));
 router.get("/feed/reactions", requireSignedIn, (req, res) => res.json(comments.REACTIONS));
 
 // Live presence: heartbeat while a page is open; leave on unload.

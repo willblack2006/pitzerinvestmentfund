@@ -1,5 +1,21 @@
 import { el, esc, fmtRatio, fmtMoneyCompact, fmtPct, signed, fmtX } from "../../shared.js";
 import { barChart } from "../../charts.js";
+import { toCsv } from "../../ui/tableData.js";
+import { download } from "../../ui/table.js";
+
+let pctMode = false;   // "% of revenue" view for the money rows
+const mon = (v, rev) => (pctMode && Number.isFinite(v) && rev ? fmtRatio(v / rev) : fmtMoneyCompact(v));
+
+function quarterlyTable(q) {
+  const ni = new Map(q.netIncome.map((p) => [p.end, p.val]));
+  const rows = q.revenue.slice(-8);
+  const all = q.revenue;
+  const yoy = (p) => { const i = all.findIndex((x) => x.end === p.end); const prev = i >= 4 ? all[i - 4].val : null; const g = growth(p.val, prev); return g === null ? "—" : signed(g * 100, fmtPct(g * 100)); };
+  const line = (label, f) => `<tr><th scope="row">${label}</th>${rows.map((p) => `<td class="num">${f(p)}</td>`).join("")}</tr>`;
+  return `<div class="table-scroll"><table class="fin-table"><caption class="sr-only">Quarterly revenue and net income from 10-Q filings, oldest to newest</caption>
+    <thead><tr><th scope="col">Quarter ended</th>${rows.map((p) => `<th scope="col" class="num">${esc(p.end)}</th>`).join("")}</tr></thead>
+    <tbody>${line("Revenue", (p) => fmtMoneyCompact(p.val))}${line("Revenue growth, year over year", yoy)}${line("Net income", (p) => (pctMode ? mon(ni.get(p.end) ?? null, p.val) : fmtMoneyCompact(ni.get(p.end) ?? null)))}${line("Net margin", (p) => (ni.get(p.end) != null && p.val ? fmtRatio(ni.get(p.end) / p.val) : "—"))}</tbody></table></div>`;
+}
 
 const growth = (cur, prev) => (cur !== null && prev ? (cur - prev) / Math.abs(prev) : null);
 
@@ -8,7 +24,7 @@ function annualTable(rows, ttm) {
   const fy = (r) => `FY ${esc(r.end.slice(0, 4))}<span class="sr-only"> (ended ${esc(r.end)})</span>`;
   const line = (label, f, opts = {}) => `<tr class="${opts.cls || ""}"><th scope="row">${label}${opts.hint ? ` <span class="hint" title="${esc(opts.hint)}" aria-label="${esc(opts.hint)}">?</span>` : ""}</th>${ys.map((r, i) => `<td class="num">${f(r, i)}</td>`).join("")}${ttm ? `<td class="num ttm-col">${opts.ttm ? opts.ttm(ttm) : "—"}</td>` : ""}</tr>`;
   const pct = (key) => (r) => fmtRatio(r[key]);
-  const money = (key) => (r) => fmtMoneyCompact(r[key]);
+  const money = (key) => (r) => mon(r[key], r.revenue);
   return `
     <div class="table-scroll">
       <table class="fin-table">
@@ -102,7 +118,10 @@ export async function render(c, { symbol, data, isFinancial }) {
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="fy-h">
         <div class="panel-head"><h3 id="fy-h">Annual financials</h3><span class="muted small">Source: SEC 10-K and 10-Q filings (XBRL)${an.ttm ? ` · TTM = four quarters to ${esc(an.ttm.end)}` : ""}</span></div>
-        ${annualTable(an.annual, an.ttm)}
+        <div class="fin-tools small" role="group" aria-label="Table view"><div class="seg seg-sm"><button type="button" class="seg-btn" data-fin="annual" aria-pressed="true">Annual</button><button type="button" class="seg-btn" data-fin="quarterly" aria-pressed="false">Quarterly</button></div>
+          <label class="check small"><input type="checkbox" id="finPct" /> % of revenue</label>
+          <button type="button" class="btn btn-ghost btn-sm" id="finCsv">Download CSV</button></div>
+        <div id="finTable">${annualTable(an.annual, an.ttm)}</div>
         ${isFinancial ? `<p class="notice small">Banks and insurers report revenue and cash flow differently; margins, FCF and ROIC above aren't comparable to industrial companies. Focus on ROE and book value.</p>` : ""}
       </section>
       <section class="panel span-full" aria-labelledby="q-h">
@@ -114,6 +133,15 @@ export async function render(c, { symbol, data, isFinancial }) {
       ${beneishCard(an.beneish, isFinancial)}
     </div>`;
 
+  pctMode = false;
+  let freq = "annual";
+  const draw = () => { c.querySelector("#finTable").innerHTML = freq === "annual" ? annualTable(an.annual, an.ttm) : quarterlyTable(q); };
+  c.querySelectorAll("[data-fin]").forEach((b) => b.addEventListener("click", () => { freq = b.dataset.fin; c.querySelectorAll("[data-fin]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
+  c.querySelector("#finPct").addEventListener("change", (e) => { pctMode = e.target.checked; draw(); });
+  c.querySelector("#finCsv").addEventListener("click", () => {
+    const rows = [...c.querySelectorAll("#finTable tr")].filter((tr) => !tr.classList.contains("group")).map((tr) => [...tr.children].map((x) => x.textContent.replace(/\s*\(.*?\)\s*$/, "").replace(/\s*\?$/, "").trim()));
+    download(`${symbol}-${freq}-financials${pctMode ? "-pct-of-revenue" : ""}.csv`, toCsv(rows));
+  });
   barChart(el("qChart"), {
     labels: qLabels,
     datasets: [

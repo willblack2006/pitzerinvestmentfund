@@ -87,11 +87,22 @@ async function viewTally(pitchId, status, member) {
 router.get("/pitches", optionalMember, async (req, res) => {
   const rows = await adb.many("SELECT * FROM pitches ORDER BY CASE status WHEN 'voting' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updatedAt DESC");
   const out = [];
+  const myVotes = req.member ? new Set((await adb.many("SELECT pitchId FROM votes WHERE memberId = ?", [req.member.id])).map((v) => v.pitchId)) : new Set();
   for (const p of rows) {
     const t = await viewTally(p.id, p.status, req.member);
-    out.push({ ...p, voteCounts: t.counts, voteTotal: t.total, passing: t.passing, blind: t.blind });
+    out.push({ ...p, iVoted: myVotes.has(p.id), voteCounts: t.counts, voteTotal: t.total, passing: t.passing, blind: t.blind });
   }
   res.json(out);
+});
+
+// C1: "Pitch this" from any ticker. Fills what we already know: last price, the Thesis tab's text
+// and target, so the form isn't blank. The DCF value is added client-side (it is the heavy part).
+router.get("/pitches/prefill/:symbol", requireSignedIn, async (req, res) => {
+  const symbol = String(req.params.symbol || "").toUpperCase();
+  if (!/^[A-Z0-9.\-]{1,10}$/.test(symbol)) return res.status(400).json({ error: "Enter a valid ticker." });
+  const note = await adb.one("SELECT thesis AS thesis, targetPrice AS targetPrice FROM research_notes WHERE symbol = ?", [symbol]);
+  const prices = await latestPrices([symbol]).catch(() => ({}));
+  res.json({ symbol, price: prices[symbol]?.price ?? null, thesis: note?.thesis || "", targetPrice: note?.targetPrice ?? null });
 });
 
 router.get("/pitches/:id", optionalMember, async (req, res) => {

@@ -43,6 +43,13 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
   async function ensureAdmin() {
     if (adminCookie) return adminCookie;
     const r = await api("/api/auth/setup", { method: "POST", body: { setupPassword: PASSWORD, name: "Test Admin", email: "admin@test.edu", password: ADMIN_PASSWORD } });
+    if (r.status === 409 && shareDb) {
+      // A shared Postgres DB (shareDb) already has the admin from an earlier server in this file: sign in instead.
+      const l = await api("/api/auth/login", { method: "POST", body: { email: "admin@test.edu", password: ADMIN_PASSWORD } });
+      if (l.status !== 200 || !l.cookie) throw new Error(`admin login failed: ${l.status} ${l.text}`);
+      adminCookie = l.cookie;
+      return adminCookie;
+    }
     if (r.status !== 201) throw new Error(`admin setup failed: ${r.status} ${r.text}`);
     adminCookie = r.cookie;
     return adminCookie;

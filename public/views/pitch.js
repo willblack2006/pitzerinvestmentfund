@@ -190,6 +190,14 @@ export async function mount(container, params) {
     try { prefill = JSON.parse(sessionStorage.getItem("pif_pitch_prefill") || "{}"); } catch { /* ignore */ }
     if (prefill.symbol && params.symbol && prefill.symbol !== params.symbol.toUpperCase()) prefill = {};
     p = { symbol: (params.symbol || "").toUpperCase(), direction: "buy", ...prefill };
+    // C1: carry over price, Thesis-tab text and target (and later the DCF) when the form would be blank.
+    if (p.symbol && !p.thesis) {
+      const pre = await Promise.race([api(`/api/pitches/prefill/${encodeURIComponent(p.symbol)}`).catch(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]);
+      if (pre) {
+        p = { ...p, thesis: p.thesis || pre.thesis || "", basePrice: p.basePrice ?? pre.targetPrice ?? null, priceNow: pre.price };
+        if (pre.thesis || pre.price) p.prefillNote = `Prefilled from ${[pre.price != null ? `the latest price (${fmtUSD(pre.price)})` : null, pre.thesis ? "the Thesis tab" : null, pre.targetPrice ? "your target" : null].filter(Boolean).join(", ")}. Edit anything.`;
+      }
+    }
   } else {
     container.innerHTML = skeleton("text", { rows: 5, label: "Loading pitch" });
     try {
@@ -240,7 +248,7 @@ export async function mount(container, params) {
       <div>
         <p class="crumb small"><a href="#/pitches">← All pitches</a></p>
         <h2>${isNew ? "New pitch" : `<span class="pitch-dir dir-${esc(p.direction)}">${esc(p.direction)}</span> ${esc(p.symbol)}`}${!isNew && p.title ? ` <span class="company-name">${esc(p.title)}</span>` : ""}</h2>
-        ${!isNew ? `<p class="muted page-desc">${statusPill(p.status)} by ${p.authorId ? `<a href="#/members/${p.authorId}">${esc(p.author)}</a>` : esc(p.author)} · ${esc(p.createdAt.slice(0, 10))} · <a href="#/research/${encodeURIComponent(p.symbol)}">Research ${esc(p.symbol)}</a></p>` : `<p class="muted page-desc">Saved as a draft; open the vote when it's ready for the committee.</p>`}
+        ${!isNew ? `<p class="muted page-desc">${statusPill(p.status)} by ${p.authorId ? `<a href="#/members/${p.authorId}">${esc(p.author)}</a>` : esc(p.author)} · ${esc(p.createdAt.slice(0, 10))} · <a href="#/research/${encodeURIComponent(p.symbol)}">Research ${esc(p.symbol)}</a></p>` : `<p class="muted page-desc">Saved as a draft; open the vote when it's ready for the committee.${p.prefillNote ? ` <span id="prefillNote">${esc(p.prefillNote)}</span>` : ""}</p>`}
       </div>
       ${!isNew && canEdit && !editing ? `<div class="page-actions">
         ${canManage && ["draft", "voting"].includes(p.status) ? `<button class="btn btn-ghost" id="editBtn">Edit</button>` : ""}
@@ -349,6 +357,28 @@ export async function mount(container, params) {
       location.hash = "#/pitches";
     } catch (err) { toast(err.message, { type: "error" }); }
   });
+
+  // C2: y / n / a pick a vote (n then asks for the reason). Status line says what is selected.
+  const vf = el("voteForm");
+  if (vf) {
+    const status = document.createElement("p");
+    status.className = "small muted"; status.id = "voteStatus"; status.setAttribute("role", "status");
+    status.textContent = "Keys: y = yes, n = no, a = abstain, then Enter to cast.";
+    vf.append(status);
+    const onKey = (e) => {
+      if (!document.body.contains(vf)) { document.removeEventListener("keydown", onKey); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+      const v = { y: "yes", n: "no", a: "abstain" }[e.key.toLowerCase()];
+      if (!v) return;
+      const r = vf.querySelector(`input[name="vote"][value="${v}"]`);
+      if (!r) return;
+      r.checked = true;
+      status.textContent = v === "no" ? "No selected. Say why in the comment, then press Enter to cast." : `${v === "yes" ? "Yes" : "Abstain"} selected. Press Enter to cast, or change with y / n / a.`;
+      if (v === "no") vf.querySelector('[name="comment"]')?.focus(); else vf.querySelector("button")?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    vf.addEventListener("change", (e) => { if (e.target.name === "vote") status.textContent = `${e.target.value} selected. Press Enter to cast.`; });
+  }
 
   el("voteForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();

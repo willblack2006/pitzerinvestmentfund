@@ -494,7 +494,13 @@ function rerender(force) {
 
 export async function mount(container, params, opts = {}) {
   const symbol = (params.symbol || "").toUpperCase();
-  const tab = TABS.some(([k]) => k === params.tab) ? params.tab : "overview";
+  let tab = TABS.some(([k]) => k === params.tab) ? params.tab : "overview";
+  // R1: a bare #/research/X reopens the tab this member used last; opening a tab remembers it.
+  const rememberable = (k) => TABS.some(([t]) => t === k) && k !== "options";
+  if (!params.tab) {
+    const last = getPref("researchTab", "overview");
+    if (last !== "overview" && rememberable(last)) { tab = last; history.replaceState(null, "", `#/research/${encodeURIComponent(symbol)}/${last}${location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : ""}`); }
+  } else if (rememberable(tab) && getPref("researchTab", "overview") !== tab) setPref("researchTab", tab);
   window.removeEventListener("beforeunload", onBeforeUnload);
   dirty = false;
   destroyAll();
@@ -537,6 +543,9 @@ export async function mount(container, params, opts = {}) {
   if (rf && rf.level !== "clean") pills.push(`<a class="badge ${rf.level === "concern" ? "badge-danger" : "badge-warn"}" href="${base}/filings">${icon("flag", { size: 12 })} ${esc(rf.label)}</a>`);
   if (owned) pills.push(`<span class="badge badge-owned">Owned</span>`);
   else if (watched) pills.push(`<span class="badge badge-watch">Watching</span>`);
+  let hasDraft = false;
+  try { hasDraft = !!(localStorage.getItem(`pif_draft_${symbol}`) || "").trim(); } catch { /* ignore */ }
+  if (hasDraft) pills.push(`<a class="badge badge-warn" href="${base}/thesis" title="You started a thesis here and never saved it">Unsaved draft</a>`);
 
   const PARTIAL_LABELS = { chart: "price chart", quote: "live quote", quoteSummary: "company profile and estimates", peers: "peer comparison", financials: "financial statements", news: "news", sec: "SEC filings", filings: "SEC filings" };
   const partial = Object.entries(data.errors || {}).filter(([, v]) => v).map(([k]) => PARTIAL_LABELS[k] || k);
@@ -561,7 +570,7 @@ export async function mount(container, params, opts = {}) {
         ${unlocked ? `<button id="followBtn" type="button" class="btn btn-ghost" aria-pressed="${getPref("myTickers", []).includes(symbol)}">${icon(getPref("myTickers", []).includes(symbol) ? "star-filled" : "star", { size: 16 })}<span>${getPref("myTickers", []).includes(symbol) ? "Following" : "Follow"}</span></button>
         <button id="listsBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog">${icon("briefcase", { size: 16 })}<span>Lists</span></button>` : ""}
         <a class="btn btn-ghost" id="alertLink" href="${base}/thesis?alert=1">${icon("bell", { size: 16 })}<span>Alert</span></a>
-        <a class="btn btn-ghost" href="#/compare/${encodeURIComponent(symbol)}">${icon("eye", { size: 16 })}<span>Compare</span></a>
+        <button type="button" class="btn btn-ghost" id="compareWith" aria-haspopup="dialog" title="Compare ${esc(symbol)} with another ticker">${icon("eye", { size: 16 })}<span>Compare with…</span></button>
         ${can("trade") ? `<a class="btn btn-ghost" href="#/transactions?symbol=${encodeURIComponent(symbol)}">${icon("plus", { size: 16 })}<span>Record trade</span></a>` : ""}
         <a class="btn btn-primary" href="#/pitches/new/${encodeURIComponent(symbol)}">Start a pitch</a>
         <button id="moreBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-label="More actions">${icon("more-horizontal", { size: 18 })}<span class="more-label">More</span></button>
@@ -598,10 +607,30 @@ export async function mount(container, params, opts = {}) {
     toast(on ? `Following ${symbol}. It'll show in "For you" on Today.` : `Stopped following ${symbol}.`);
   });
   el("listsBtn")?.addEventListener("click", async (e) => { const { openListMenu } = await import("../listMenu.js"); openListMenu(e.currentTarget, symbol); });
+  el("compareWith")?.addEventListener("click", async (e) => {
+    const { openPopover } = await import("../ui/popover.js");
+    const box = document.createElement("form");
+    box.innerHTML = `<label class="small">Compare ${esc(symbol)} with <input name="t" data-ticker maxlength="10" autocomplete="off" placeholder="Ticker" required /></label> <button class="btn btn-sm" type="submit">Compare</button>`;
+    box.addEventListener("submit", (ev) => { ev.preventDefault(); const t = box.t.value.trim().toUpperCase(); if (t) location.hash = `#/compare/${encodeURIComponent(symbol)},${encodeURIComponent(t)}`; });
+    openPopover({ anchor: e.currentTarget, content: box, label: "Compare with another ticker", placement: "bottom-end", width: 280 });
+    box.t.focus();
+  });
   el("moreBtn").addEventListener("click", (e) => openMoreMenu(e.currentTarget, { symbol, price, owned, watched, unlocked }));
 }
 
 // ---- Research as one document (revamp 2B) ----
+// R4: a jump list of the panel headings inside a long section (uses the .jump-nav styles).
+function addJumpNav(box) {
+  const heads = [...box.querySelectorAll("h3[id], .panel-head h3, .panel h3")].filter((h) => h.textContent.trim() && !h.classList.contains("sr-only"));
+  if (heads.length < 3 || box.querySelector(":scope > .jump-nav")) return;
+  heads.forEach((h, i) => { if (!h.id) h.id = `jn-${box.closest("[data-sec]")?.dataset.sec || "s"}-${i}`; });
+  const nav = document.createElement("nav");
+  nav.className = "jump-nav jump-nav-bar";
+  nav.setAttribute("aria-label", "Jump to a part of this section");
+  nav.innerHTML = heads.map((h) => `<a class="jump-link" href="#${h.id}" data-jump="${h.id}">${esc(h.textContent.trim())}</a>`).join("");
+  nav.addEventListener("click", (e) => { const a = e.target.closest("[data-jump]"); if (!a) return; e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  box.prepend(nav);
+}
 const DOC_SECTIONS = TABS.filter(([k]) => k !== "options");
 function mountDocument(body, tctx, target, base) {
   const { symbol } = tctx;
@@ -631,6 +660,7 @@ function mountDocument(body, tctx, target, base) {
         if (!box.isConnected) return;
         await mod.render(box, tctx);
       }
+      if (["overview", "financials", "valuation"].includes(k)) addJumpNav(box);
     } catch (err) {
       box.innerHTML = `<p class="muted small page-pad">Couldn't load this section: ${esc(err.message)}</p>`;
     }

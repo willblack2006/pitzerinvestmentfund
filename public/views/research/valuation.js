@@ -1,3 +1,4 @@
+import { readDcfState, changedInputs, dcfHash } from "../../ui/dcfState.js";
 import { el, esc, api, fmtUSD, fmtMoneyCompact, fmtRatio, signed, fmtPct, icon, skeleton, errorState, bindRetry } from "../../shared.js";
 import { term } from "../../glossary.js";
 import { lineChart } from "../../charts.js";
@@ -149,6 +150,7 @@ function dcfPanel(symbol, data, price) {
           <input id="dcfR" type="number" step="0.25" value="9" inputmode="decimal" />
           <span class="field-hint">Your required return. ~8 to 10% for large caps, higher for small or risky firms.</span>
         </label>
+        <p class="small"><span id="dcfChanged" class="badge badge-warn dcf-changed" hidden></span> <button type="button" class="btn-link small" id="dcfReset" hidden>Reset to filings default</button></p>
         <p class="muted small">Net cash ${fmtMoneyCompact(netCash)} · ${fmtMoneyCompact(d.shares).replace("$", "")} shares · FY ending ${esc(d.fiscalYearEnd)}</p>
       </fieldset>
       <div class="dcf-out" aria-live="polite">
@@ -183,8 +185,22 @@ function wireDcf(symbol, data, price) {
     shares: d.shares,
     netCash,
   });
+  const fields = { fcf: "dcfBase", g: "dcfG", gT: "dcfGT", r: "dcfR" };
+  const defaults = Object.fromEntries(Object.entries(fields).map(([k, id]) => [k, el(id).value]));
+  for (const [k, v] of Object.entries(readDcfState(location.hash))) el(fields[k]).value = v;
+  if (!el("dcfBase").value) el("dcfBase").value = defaults.fcf;   // a shared fcf that matches no option
+  const syncUrl = () => {
+    const vals = Object.fromEntries(Object.entries(fields).map(([k, id]) => [k, el(id).value]));
+    const n = changedInputs(vals, defaults);
+    el("dcfChanged").hidden = el("dcfReset").hidden = !n;
+    el("dcfChanged").textContent = `${n} input${n === 1 ? "" : "s"} changed`;
+    const next = dcfHash(location.hash, vals, defaults);
+    if (next !== location.hash) history.replaceState(null, "", next);
+  };
+  el("dcfReset").addEventListener("click", () => { for (const [k, id] of Object.entries(fields)) el(id).value = defaults[k]; update(); });
   let last = null;
   const update = () => {
+    syncUrl();
     const p = params();
     const v = dcfValue(p);
     last = v?.perShare ?? null;

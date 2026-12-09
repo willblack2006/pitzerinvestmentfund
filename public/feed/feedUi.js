@@ -215,7 +215,7 @@ export function mountFeed(container, { query = {}, compact = false, markRead = t
     state.items.forEach((it, i) => {
       const day = dayLabel(it.createdAt);
       if (!compact && day !== lastDay) { html += `<h3 class="feed-day"><span>${esc(day)}</span></h3>`; lastDay = day; }
-      if (i === seenAt) html += `<p class="feed-seen" role="separator"><span>Seen up to here</span></p>`;
+      if (i === seenAt) html += `<p class="feed-seen" role="separator"><span>${state.items.slice(0, i).filter((x) => x.unread).length} new since you left</span></p>`;
       html += itemHtml(it, { open: state.openThreads.has(it.id) });
     });
     listEl.innerHTML = html;
