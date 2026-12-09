@@ -25,23 +25,26 @@ export function itemHtml(n) {
   </li>`;
 }
 
+// One bell: its badge counts alerts needing action plus unread notifications.
 function updateBadge() {
   const b = el("inboxCount");
-  b.textContent = state.unread > 9 ? "9+" : String(state.unread);
-  b.classList.toggle("hidden", !state.unread);
-  el("inboxBtn").setAttribute("aria-label", state.unread ? `Notifications: ${state.unread} unread` : "Notifications");
+  const total = state.unread + state.fundAlerts;
+  b.textContent = total > 9 ? "9+" : String(total);
+  b.classList.toggle("hidden", !total);
+  const parts = [state.fundAlerts ? `${state.fundAlerts} need attention` : "", state.unread ? `${state.unread} unread` : ""].filter(Boolean);
+  el("inboxBtn").setAttribute("aria-label", parts.length ? `Alerts and notifications: ${parts.join(", ")}` : "Alerts and notifications");
 }
 
 let pop = null; // the open notifications popover, if any
 
 function menuHtml() {
   return `
+    <a class="inbox-fund" href="#/alerts" title="Fund alerts that need action: policy breaches, price moves, filings, earnings.">${icon("alert", { size: 14 })} <strong>Needs attention</strong>${state.fundAlerts ? `: ${state.fundAlerts} need action` : ": nothing right now"} →</a>
     <div class="inbox-head"><strong>Notifications</strong>
       ${state.unread ? `<button type="button" class="btn-link small" data-read-all>Mark all read</button>` : ""}</div>
-    <a class="inbox-fund small" href="#/alerts">${icon("alert", { size: 14 })} Fund alerts${state.fundAlerts ? `: <strong>${state.fundAlerts} need action</strong>` : ""} →</a>
     ${state.items.length ? `<ul class="inbox-list">${state.items.slice(0, 12).map(itemHtml).join("")}</ul>`
       : `<p class="muted small inbox-empty">${state.loaded ? "Nothing yet. You'll hear about votes, results of your pitches, fund trades, your price alerts and mentions here." : "Loading…"}</p>`}
-    <div class="inbox-foot"><a href="#/inbox" class="small">See all</a><a href="#/account/notify" class="small">Choose what you get</a></div>`;
+    <div class="inbox-foot"><a href="#/inbox" class="small">See all notifications</a><a href="#/account/notify" class="small">Choose what you get</a></div>`;
 }
 
 // Redraw the list while the popover is open (new item arrived, load finished, marked read).
@@ -80,12 +83,12 @@ export async function markAllRead() {
 export function inboxState() { return state; }
 
 // The bell for members; the fund's action-needed count is passed in from app.js.
-export function setFundAlertCount(n) { state.fundAlerts = n; }
+export function setFundAlertCount(n) { state.fundAlerts = n; updateBadge(); renderMenu(); }
 
 export function initInbox() {
   const btn = el("inboxBtn");
   btn.addEventListener("click", () => {
-    const handle = togglePopover({ anchor: btn, content: menuHtml(), label: "Notifications", placement: "bottom-end", width: 380, onClose: () => { pop = null; } });
+    const handle = togglePopover({ anchor: btn, content: menuHtml(), label: "Alerts and notifications", placement: "bottom-end", width: 380, onClose: () => { pop = null; } });
     if (!handle) return;
     pop = handle;
     if (!state.loaded) load();
@@ -101,7 +104,6 @@ export function initInbox() {
   const sync = () => {
     const on = can("member");
     el("inboxBtn").classList.toggle("hidden", !on);
-    el("alertsLink").classList.toggle("hidden", on);
     if (!on) pop?.close({ returnFocus: false });
     if (on) load(); else { state.items = []; state.unread = 0; state.loaded = false; }
   };

@@ -1,5 +1,8 @@
-import { sessionReady, getPref, currentMember } from "./shared.js";
+import { sessionReady, getPref, currentMember, can, subTabs, esc } from "./shared.js";
 import { ROUTE_FILES } from "./routes.d/index.js";
+import { SECTIONS, sectionMap, redirectFor, tabsFor, expandPattern } from "./nav.js";
+
+export { expandPattern };
 
 function parseHash() {
   // "#/screen?sector=Energy" routes as "#/screen": the query is for the page, not the route.
@@ -35,46 +38,20 @@ const SECTION_OF = {
   allocation: "portfolio",
   transactions: "portfolio",
   dividends: "portfolio",
-  alerts: "portfolio",
   factors: "portfolio",
   research: "research",
-  screener: "ideas",
-  watchlist: "ideas",
-  pitches: "ideas",
-  "track-record": "ideas",
-  "forced-sellers": "ideas",
-  paper: "ideas",
-  macro: "market",
-  insiders: "market",
-  "short-interest": "market",
-  backtest: "market",
-  "13f": "market",
-  calendar: "market",
-  "index-radar": "market",
-  congress: "market",
   settings: "settings",
   account: "settings",
-  notes: "settings",
   chat: "settings",
   inbox: "settings",
   members: "settings",
   agents: "agents",
 };
 
-const SITE = "Pitzer Investment Fund";
+// The nav manifest (public/nav.js) is the source of truth for which section a page is in.
+Object.assign(SECTION_OF, sectionMap());
 
-// "feed/:tab?" -> ["/feed", "/feed/:tab"]: each optional segment adds one more pattern.
-export function expandPattern(pattern) {
-  const parts = String(pattern).split("/").filter(Boolean);
-  const out = [];
-  const required = [];
-  let i = 0;
-  for (; i < parts.length && !parts[i].endsWith("?"); i++) required.push(parts[i]);
-  out.push("/" + required.join("/"));
-  const acc = [...required];
-  for (; i < parts.length; i++) { acc.push(parts[i].replace(/\?$/, "")); out.push("/" + acc.join("/")); }
-  return out;
-}
+const SITE = "Pitzer Investment Fund";
 
 // Loads public/routes.d/* entries into the route map and SECTION_OF (see routes.d/index.js).
 // Routes already in the app's own map win, so a registry file can't hijack an existing page.
@@ -119,6 +96,9 @@ export function initRouter(routeMap) {
       location.replace(`#/${getPref("startPage")}`);
       return;
     }
+    // Old or renamed addresses (nav.js REDIRECTS) go to their new home, keeping any ?query.
+    const moved = redirectFor(location.hash);
+    if (moved) { location.replace(moved + (location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : "")); return; }
     const segments = parseHash();
     // Members only: a signed-out visitor sees the landing view on every route except the
     // invite / join links, which are how they get an account.
@@ -143,10 +123,25 @@ export function initRouter(routeMap) {
 
     if (!match) {
       document.title = `Page not found · ${SITE}`;
-      view.innerHTML = `
+      console.info("[router] no page for", location.hash);
+      const nf = makeRoot();
+      view.replaceChildren(nf);
+      nf.innerHTML = `
         <div class="page-head"><h2 tabindex="-1">Page not found</h2></div>
-        <p class="muted page-pad">That link doesn't match any page. Try
-          <a href="#/">Portfolio</a>, <a href="#/research">Research</a>, or <a href="#/screener">Ideas</a>.</p>`;
+        <div class="page-pad">
+          <p class="muted">That link doesn't match any page. Look up a ticker, or go to a section:</p>
+          <form class="nf-search" id="nfSearch" role="search">
+            <label for="nfTicker" class="sr-only">Research a ticker</label>
+            <input id="nfTicker" type="search" data-ticker autocomplete="off" spellcheck="false" placeholder="Search ticker or company" maxlength="60" />
+            <button type="submit" class="btn btn-primary btn-sm">Research</button>
+          </form>
+          <ul class="nf-links">${SECTIONS.filter((x) => !x.ai || can("ai")).map((x) => `<li><a href="${x.href}">${esc(x.label)}</a></li>`).join("")}</ul>
+        </div>`;
+      nf.querySelector("#nfSearch").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const sym = nf.querySelector("#nfTicker").value.trim().toUpperCase().replace(/[^A-Z0-9.\-^=]/g, "");
+        if (sym) location.hash = `#/research/${encodeURIComponent(sym)}`;
+      });
       focusHeading();
       return;
     }
@@ -154,7 +149,16 @@ export function initRouter(routeMap) {
     // Each render mounts into its own wrapper. A slow view from an earlier navigation keeps
     // writing into its (now detached) wrapper, so it can't overwrite the page now showing.
     const root = makeRoot();
-    view.replaceChildren(root);
+    // Research pages (lookup, Compare, Theses, Notes) share one tab strip, drawn here so the views stay as they were.
+    const stripHref = segments.length <= 1 || segments[0] === "compare" ? `#/${segments[0] || ""}` : "";
+    const strip = stripHref && tabsFor("research").some((t) => t[0] === stripHref)
+      ? tabsFor("research", { ai: can("ai") }) : null;
+    if (strip) {
+      const holder = document.createElement("div");
+      holder.className = "view-strip";
+      holder.innerHTML = subTabs(strip, stripHref);
+      view.replaceChildren(holder, root);
+    } else view.replaceChildren(root);
     view.setAttribute("aria-busy", "true");
     try {
       const handler = await loadHandler(match.handler);
@@ -165,7 +169,6 @@ export function initRouter(routeMap) {
       await handler.mount(root, match.params, { isCurrent: () => token === renderToken });
     } catch (err) {
       if (token !== renderToken) return;
-      view.replaceChildren(root);
       root.innerHTML = `<div class="page-head"><h2 tabindex="-1">Something went wrong</h2></div>
         <p class="error">Failed to load this page: ${String(err.message).replace(/[<>&]/g, "")}</p>`;
     }

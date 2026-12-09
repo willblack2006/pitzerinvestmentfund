@@ -185,13 +185,13 @@ let showingHistory = false;
 
 function panelHtml() {
   return `<div class="ask">
-    <header class="chat-head ask-head"><div class="ask-head-title"><h2 id="askTitle"><span id="askTitleText">Ask PIF</span></h2><span class="ask-context hidden" id="askContext"></span></div>
+    <header class="chat-head ask-head"><div class="ask-head-title"><h2 id="askTitle"><span id="askTitleText">Ask PIF (AI)</span></h2><span class="ask-context hidden" id="askContext"></span></div>
       <div class="ask-head-actions">
         <button type="button" class="icon-btn" id="askHistory" aria-pressed="false" aria-label="Past conversations" title="Past conversations">${icon("inbox", { size: 18 })}</button>
         <button type="button" class="icon-btn hidden" id="askShare" aria-label="Share with the team" title="Share with the team">${icon("users", { size: 18 })}</button>
         <button type="button" class="icon-btn hidden" id="askNew" aria-label="New conversation" title="New conversation">${icon("plus", { size: 18 })}</button>
-        <a class="icon-btn" id="askFull" href="#/agents/ask" aria-label="Open in the Agents page" title="Open full page">${icon("maximize", { size: 18 })}</a>
-        <button type="button" class="icon-btn" id="askClose" aria-label="Close Ask PIF">${icon("x")}</button></div></header>
+        <a class="btn btn-ghost btn-sm" id="askFull" href="#/agents/ask" title="Open the full page, with your conversation history">${icon("maximize", { size: 16 })} Open full page</a>
+        <button type="button" class="icon-btn" id="askClose" aria-label="Close Ask PIF (AI)">${icon("x")}</button></div></header>
     <div class="ask-history hidden" id="askHistoryList" aria-label="Past conversations"></div>
     <div class="ask-body" id="askBody"></div>
   </div>`;
@@ -200,7 +200,7 @@ function panelHtml() {
 function syncHead(st) {
   if (!panel) return;
   const t = st?.thread;
-  panel.querySelector("#askTitleText").textContent = t?.title ? t.title : "Ask PIF";
+  panel.querySelector("#askTitleText").textContent = t?.title ? t.title : "Ask PIF (AI)";
   panel.querySelector("#askNew").classList.toggle("hidden", !st?.turns.length || st.busy);
   const share = panel.querySelector("#askShare");
   share.classList.toggle("hidden", !(t && t.mine) || st.busy);

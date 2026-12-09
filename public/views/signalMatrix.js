@@ -1,7 +1,8 @@
 // #/signals/matrix (WS10): every holding (or watchlist name) against every signal the app
 // computes, as one heatmap. Green leans supportive, red is a warning, grey is neutral, blank is
 // no data. Sort by any column; a cell opens the Research tab that explains it.
-import { api, esc, pageHead, skeleton, errorState, bindRetry } from "../shared.js";
+import { api, esc, pageHead, skeleton, errorState, bindRetry, subTabs } from "../shared.js";
+import { tabsFor } from "../nav.js";
 import { divergingFill, tooltip } from "../viz/rv.js";
 
 export const title = "Signal matrix";
@@ -16,7 +17,7 @@ const cellText = (c) => (c.score === null ? "—" : `${c.score > 0.05 ? "+" : c.
 const word = (s) => (s === null ? "no data" : s >= 0.5 ? "strongly supportive" : s >= 0.15 ? "supportive" : s > -0.15 ? "neutral" : s > -0.5 ? "a warning" : "a strong warning");
 
 export async function mount(c) {
-  c.innerHTML = `${pageHead("Signal matrix", "Every holding against every signal the app tracks. Green leans supportive, red is a warning, grey is neutral. Hover or focus a cell for the reason; click it to open the detail.")}
+  c.innerHTML = `${subTabs(tabsFor("market"), "#/signals/matrix")}${pageHead("Signal matrix", "Every holding against every signal the app tracks. Green leans supportive, red is a warning, grey is neutral. Hover or focus a cell for the reason; click it to open the detail.")}
     <div id="smBody">${skeleton("rows", { rows: 8, label: "Scoring signals across holdings" })}</div>`;
   await load(c);
 }

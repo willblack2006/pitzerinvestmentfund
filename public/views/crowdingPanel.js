@@ -1,4 +1,4 @@
-// Shared "attention spike" panel for the Holdings, Watchlist and Discovery pages: volume
+// Shared "attention spike" panel for the Holdings, Watchlist and Related-to-our-holdings pages: volume
 // z-score, opening gap and a news-coverage spike. Barber, Huang, Odean & Schwarz find
 // attention-driven buying tends to underperform ~3% over the following week.
 import { esc, api, skeleton, errorState, bindRetry } from "../shared.js";
@@ -12,7 +12,7 @@ export function crowdingPanelHtml(id) {
 }
 
 // `scopeOrSymbols` is either "holdings"/"watchlist"/"all", or an array of tickers (e.g. the
-// Discovery page's peer-suggested candidates, which aren't on the watchlist yet).
+// related-to-holdings page's peer-suggested candidates, which aren't on the watchlist yet).
 export async function loadCrowdingPanel(id, scopeOrSymbols) {
   const box = document.getElementById(id);
   if (!box) return;

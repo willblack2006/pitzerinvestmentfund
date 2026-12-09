@@ -150,7 +150,7 @@ function updateBadge() {
   b.textContent = state.mentions ? "@" : n > 9 ? "9+" : String(n);
   b.classList.toggle("hidden", !n && !state.mentions);
   b.classList.toggle("icon-badge-mention", !!state.mentions);
-  el("chatBtn").setAttribute("aria-label", n ? `Club chat: ${n} unread${state.mentions ? ", you were mentioned" : ""}` : "Club chat");
+  el("chatBtn").setAttribute("aria-label", n ? `Club chat (members): ${n} unread${state.mentions ? ", you were mentioned" : ""}` : "Club chat (members)");
 }
 
 async function refreshUnread() {
@@ -465,7 +465,7 @@ export function initChat() {
     const on = can("member");
     // Always shown so people know the chat exists; visitors get the sign-in box.
     btn.classList.remove("hidden");
-    btn.title = on ? "Club chat" : "Club chat (sign in to join)";
+    btn.title = on ? "Club chat (members)" : "Club chat (sign in to join)";
     if (!on) { state.loaded = false; state.messages = []; state.members = []; state.open = false; panel?.close(); }
     else refreshUnread();
   };
