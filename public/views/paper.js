@@ -2,6 +2,7 @@ import { el, esc, api, fmtUSD, fmtPct, signed, pageHead, subTabs, toast, current
 import { lineChart } from "../charts.js";
 import { rulesExplainerHtml } from "../paperExplain.js";
 import { IDEAS_TABS } from "./screener.js";
+import { rfLabel } from "../riskFree.js";
 
 export const title = "Paper trading";
 
@@ -9,7 +10,7 @@ let seasonId = null;
 const pct = (v) => (Number.isFinite(v) ? signed(v * 100, fmtPct(v * 100)) : "—");
 const plainPct = (v, d = 1) => (Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : "—");
 const big = (n) => (n >= 1e9 ? `$${+(n / 1e9).toFixed(1)}B` : `$${Math.round(n / 1e6)}M`);
-const sharpeCell = (x) => (Number.isFinite(x) ? x.toFixed(2) : `<span class="muted" title="Needs 20 trading days of history">—</span>`);
+const sharpeCell = (x) => { const v = x && typeof x === "object" ? x.value : x; return Number.isFinite(v) ? `<span title="${esc(rfLabel(x))}">${v.toFixed(2)}</span>` : `<span class="muted" title="Needs 20 trading days of history">—</span>`; };
 
 function rulesText(rules) {
   return `Fee ${(rules.feeBps / 100).toFixed(2)}% a trade · at least ${rules.minHoldings} holdings to be ranked · no more than ${rules.maxPositionPct}% in one stock when you buy · stocks over $${rules.minPrice} and ${big(rules.minMarketCap)}`;
@@ -61,7 +62,7 @@ function portfolioPanel(r) {
     <section class="summary" aria-label="Your paper portfolio">
       <div class="stat"><div class="label">Total value</div><div class="value">${fmtUSD(m.totalValue)}</div><div class="sub">Return ${pct(m.returnPct)}${bench ? ` · vs ${esc(bench.label)} ${pct(m.returnPct - bench.returnPct)}` : ""}</div></div>
       <div class="stat"><div class="label">Cash</div><div class="value">${fmtUSD(m.cash)}</div><div class="sub">Dividends ${fmtUSD(m.dividends)} · fees ${fmtUSD(m.fees)}</div></div>
-      <div class="stat"><div class="label">Sharpe ratio</div><div class="value">${sharpeCell(m.risk.sharpe)}</div><div class="sub">${m.risk.days < 20 ? `After 20 trading days (${m.risk.days} so far)` : "Return per unit of risk"}</div></div>
+      <div class="stat"><div class="label">Sharpe ratio</div><div class="value">${sharpeCell(m.risk.sharpe)}</div><div class="sub">${m.risk.days < 20 ? `After 20 trading days (${m.risk.days} so far)` : `Return per unit of risk, ${esc(rfLabel(m.risk.sharpe) || "vs 3-mo T-bill")}`}</div></div>
       <div class="stat"><div class="label">Biggest drop</div><div class="value">${plainPct(m.risk.maxDrawdown)}</div><div class="sub">Largest peak-to-low fall</div></div>
     </section>
     ${m.curve.length > 1 ? `<div class="chart-box chart-sm"><canvas id="paperChart" role="img" aria-label="Your paper portfolio value compared with ${esc(bench?.label || "the benchmark")} since the season started"></canvas></div>` : ""}
@@ -97,7 +98,7 @@ function leaderboard(r) {
         <td class="num">${pct(x.returnPct)}</td><td class="num">${pct(x.excessPct)}</td><td class="num">${sharpeCell(x.sharpe)}</td>
         <td class="num">${plainPct(x.maxDrawdown)}</td><td class="num">${x.positions}</td><td class="num">${plainPct(x.biggestPositionPct, 0)}</td><td class="num">${x.tradeCount}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="muted small">Ranked by return among members holding at least ${r.rules.minHoldings} stocks. One semester is far too short to tell skill from luck, so look at risk too: the Sharpe ratio (return per unit of ups and downs, 0% risk-free rate) and the biggest drop. Practice only: fills ignore bid/ask spreads and how big orders move prices.</p>`;
+    <p class="muted small">Ranked by return among members holding at least ${r.rules.minHoldings} stocks. One semester is far too short to tell skill from luck, so look at risk too: the Sharpe ratio (return above the 3-month T-bill per unit of ups and downs, the same measure the fund uses${r.leaderboard.find((x) => Number.isFinite(x.sharpe?.rf)) ? `; ${esc(rfLabel(r.leaderboard.find((x) => Number.isFinite(x.sharpe?.rf)).sharpe))}` : ""}) and the biggest drop. Practice only: fills ignore bid/ask spreads and how big orders move prices.</p>`;
 }
 
 function newSeasonForm(r) {

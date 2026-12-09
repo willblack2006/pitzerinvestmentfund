@@ -2,6 +2,7 @@ import { el, esc, api, fmtPct, fmtRatio, fmtUSD, signed, pageHead, loading, subT
 import { lineChart, barChart, destroyAll } from "../charts.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { term } from "../glossary.js";
+import { sharpeValue, rfLabel } from "../riskFree.js";
 import { mountPerformanceExtras } from "./performanceExtras.js";
 
 // Server stats can be null (e.g. a flat price series has no volatility); never call toFixed on them.
@@ -57,12 +58,13 @@ export async function mount(container) {
 
     ${b ? `
     <section class="summary" aria-label="One-year statistics">
-      <div class="stat stat-lg"><div class="label">Holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div></div>
+      <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div></div>
       <div class="stat"><div class="label">${term("beta")}</div><div class="value">${f2(b.beta, 2)}</div><div class="sub">${b.beta > 1.1 ? "More volatile than the market" : b.beta < 0.9 ? "Less volatile than the market" : "In line with the market"}</div></div>
       <div class="stat"><div class="label">${term("volatility")}</div><div class="value">${fmtRatio(b.volatility, 0)}</div><div class="sub">${esc(d.benchmark)} ${fmtRatio(b.benchVolatility, 0)}</div></div>
-      <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${f2(b.sharpe, 2)}</div><div class="sub">${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div></div>
+      <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${sharpeValue(b.sharpe)}</div><div class="sub">${esc(rfLabel(b.sharpe))} · ${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div></div>
       <div class="stat"><div class="label">${term("maxDrawdown")}</div><div class="value">${pct(b.maxDrawdown)}</div><div class="sub">${esc(b.drawdownPeak)} → ${esc(b.drawdownTrough)}</div></div>
-    </section>` : ""}
+    </section>
+    <p class="muted small">Basis: ${esc(d.basis?.label || "whole fund incl. cash")} (cash earns 0 and dilutes moves, as it does on Risk and the Cockpit). ${esc(d.benchmark)} is a total return (dividends reinvested); holdings use plain closes, so their dividends show up in the fund return below, not here.</p>` : ""}
 
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="bt-h">
@@ -73,7 +75,7 @@ export async function mount(container) {
       </section>
 
       <section class="panel span-full" aria-labelledby="twr-h">
-        <div class="panel-head"><h3 id="twr-h">Fund return (time-weighted)</h3><span class="muted small">From daily valuation snapshots + the transaction ledger</span></div>
+        <div class="panel-head"><h3 id="twr-h">Fund return (time-weighted)</h3><span class="muted small">From daily valuation snapshots + the transaction ledger · total return (dividends land in cash)</span></div>
         ${twr ? `
           <div class="kv-grid kv-4">
             <div><span class="muted small">${term("twr", "Fund (TWR)")}</span><strong>${pct(twr.totalReturn)}</strong></div>
@@ -81,12 +83,13 @@ export async function mount(container) {
             <div><span class="muted small">Realized gains</span><strong>${fmtUSD(d.ledger.realizedGains)}</strong></div>
             <div><span class="muted small">Dividends received</span><strong>${fmtUSD(d.ledger.dividends)}</strong></div>
           </div>
+          <p class="muted small">Cash flows are treated as arriving at the end of their day: a deposit or trade dated on a snapshot day is taken out of that day's change. ${esc(d.benchmark)} uses adjusted closes, so both sides include dividends.</p>
           <div class="chart-box chart-sm"><canvas id="twrChart" role="img" aria-label="${esc(`Fund time-weighted return ${(twr.totalReturn * 100).toFixed(1)}% since ${twr.series[0].date}.`)}"></canvas></div>`
           : `<p class="muted">Building history: ${d.ledger.snapshots} daily snapshot${d.ledger.snapshots === 1 ? "" : "s"} so far. The server records one each weekday after the close; real time-weighted returns (the number to report to the board) appear once two exist. Record trades and cash movements under <a href="#/transactions">Transactions</a> so deposits don't count as gains.</p>`}
       </section>
 
       <section class="panel span-2" aria-labelledby="contrib-h">
-        <div class="panel-head"><h3 id="contrib-h">What drove the return</h3><span class="muted small">${term("contribution")} = 1Y return × starting weight</span></div>
+        <div class="panel-head"><h3 id="contrib-h">What drove the return</h3><span class="muted small">${term("contribution")} = dollar change ÷ starting fund value incl. cash, to ${esc(b?.end || "the series end")}; adds up to the fund's return</span></div>
         <div class="chart-box chart-tall"><canvas id="contribChart" role="img" aria-label="${esc(`Top contributors: ${d.contributions.slice(0, 3).map((c) => `${c.symbol} ${(c.contribution * 100).toFixed(1)} points`).join(", ")}. Biggest detractors: ${d.contributions.slice(-3).reverse().map((c) => `${c.symbol} ${(c.contribution * 100).toFixed(1)} points`).join(", ")}.`)}"></canvas></div>
       </section>
       <section class="panel" aria-labelledby="corr-sum-h">

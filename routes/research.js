@@ -20,6 +20,7 @@ const { extractSections } = require("../lib/filingText");
 const fundamentals = require("../lib/fundamentals");
 const { peHistory } = require("../lib/valuationHistory");
 const analytics = require("../lib/analytics");
+const { getRiskFree } = require("../lib/sources/fred");
 const benchmarks = require("../lib/benchmarks");
 const { benchmarkFor } = require("../lib/prefs");
 
@@ -468,14 +469,17 @@ router.get("/research/:symbol/risk", async (req, res) => {
   let sector = "";
   try { sector = (await yahoo.getSector(symbol)).sector; } catch { /* unknown */ }
   const sectorEtf = analytics.SECTOR_ETF[sector] || null;
-  const [a, b, s] = await Promise.allSettled([
+  const [a, b, s, rfS] = await Promise.allSettled([
     assetPromise,
     benchPromise,
     sectorEtf && sectorEtf !== symbol ? yahoo.getChart(sectorEtf, "2y", "1d") : Promise.resolve(null),
+    getRiskFree(),
   ]);
-  const asset = settledValue(a), bench = settledValue(b);
+  // Total return on every side (adjusted closes, D3): the stock, its sector ETF and the benchmark.
+  const asset = yahoo.totalReturn(settledValue(a)), bench = settledValue(b);
   if (!asset?.length || !bench?.length) return res.json({ symbol, error: "Not enough price history." });
-  const profile = analytics.riskProfile(asset, bench, settledValue(s));
+  const sectorSeries = settledValue(s);
+  const profile = analytics.riskProfile(asset, bench, sectorSeries ? yahoo.totalReturn(sectorSeries) : null, settledValue(rfS));
   const shortName = benchmarks.shortName(benchmark);
   // Rolling 3- and 6-month windows from the same 2y series (no extra fetches).
   const rolling = {};

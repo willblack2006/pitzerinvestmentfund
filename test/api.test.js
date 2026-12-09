@@ -598,7 +598,7 @@ test("paper trading: a reason is required; seasons carry their own rules", async
   const r = (await s.api("/api/paper", { member: tokens.Ben })).body;
   assert.deepEqual(r.rules, { feeBps: 5, minHoldings: 3, maxPositionPct: 30, minPrice: 2, minMarketCap: 1e8 });
   assert.deepEqual(Object.keys(r.horizons), ["weeks", "months", "year"]);
-  assert.equal(r.mine.risk.sharpe, null);
+  assert.equal(r.mine.risk.sharpe.value, null);
   assert.deepEqual(r.mine.pending, []);
 });
 

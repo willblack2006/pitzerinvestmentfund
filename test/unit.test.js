@@ -426,7 +426,7 @@ test("momentum backtest: rising names beat falling names, net of cost", () => {
   const { rows, summary } = backtestMomentum(universe, bench, { costBps: 20 });
   assert.ok(rows.length > 0);
   assert.ok(summary.topTotalReturn > summary.bottomTotalReturn, "rising names should beat falling names");
-  assert.ok(summary.longShortSpread > 0);
+  assert.ok(summary.topMinusBottomCumReturn > 0);
   assert.ok(rows.every((r) => r.topHoldings.includes("UP1") || r.topHoldings.includes("UP2")));
   assert.ok(rows.every((r) => r.bottomHoldings.includes("DOWN1") || r.bottomHoldings.includes("DOWN2")));
 

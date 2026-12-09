@@ -232,9 +232,9 @@ test("paper trading rules: fees, splits, dividends, fills at the open, risk, ran
   // Risk: drawdown always; Sharpe only after 20 daily returns.
   const r1 = P.riskStats([{ value: 100 }, { value: 120 }, { value: 90 }, { value: 110 }]);
   close(r1.maxDrawdown, 90 / 120 - 1);
-  assert.equal(r1.sharpe, null);
+  assert.equal(r1.sharpe.value, null);
   const many = Array.from({ length: 30 }, (_, i) => ({ value: 100 * (1 + 0.001 * i + (i % 2 ? 0.002 : 0)) }));
-  assert.ok(P.riskStats(many).sharpe > 0);
+  assert.ok(P.riskStats(many, { rf: 0 }).sharpe.value > 0);
   // Orders while the market is shut fill at the next session's open.
   const bars = [{ date: "2026-10-08", open: 10, close: 11 }, { date: "2026-10-09", open: 12, close: 13 }];
   assert.equal(P.pickFillBar(bars, "2026-10-08 23:00:00").date, "2026-10-09", "evening order → next day's open");
