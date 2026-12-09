@@ -7,7 +7,7 @@ const { compareCash } = require("../lib/trades");
 
 let s, trader;
 test.before(async () => {
-  s = await startServer({ shareDb: true }); // the test reads activity_log through s.dbOne (same Postgres database on the PG suite)
+  s = await startServer({ shareDb: true, env: { TRADE_GATE: "block" } }); // the test reads activity_log through s.dbOne (same Postgres database on the PG suite)
   trader = await s.createMember("Tess", { canTrade: true });
   await s.api("/api/settings", { method: "PUT", auth: true, body: { cash: 50000, voteQuorum: 1, voteThresholdPct: 50, maxPositionPct: null, maxSectorPct: null, minCashPct: null, maxPositions: null } });
 });
@@ -59,6 +59,17 @@ test("preview: cash, shares and weight before and after, nothing written", async
   assert.equal((await s.api("/api/transactions/preview", { method: "POST", auth: true, body: { type: "sell", symbol: "ZZP", shares: 11, price: 1 } })).status, 400);
   assert.equal((await s.api("/api/transactions/preview", { method: "POST", member: trader.cookie, body: { type: "deposit", amount: 5 } })).body.cash.after, c0 + 5);
   assert.equal((await s.api("/api/transactions/preview", { method: "POST", body: { type: "deposit", amount: 5 } })).status, 401);
+});
+
+test("gate: warn-only by default records the trade and logs the warnings", async () => {
+  const w = await startServer({});
+  try {
+    await w.ensureAdmin();
+    const r = await w.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZW", shares: 1, price: 10 } });
+    assert.equal(r.status, 201, r.text);
+    const p = await w.api("/api/transactions/preview", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZV", shares: 1, price: 10 } });
+    assert.ok(p.body.gate.reasons.some((x) => x.code === "no_pitch"), "the preview still shows the warning");
+  } finally { await w.stop(); }
 });
 
 test("gate: no approved pitch blocks; admin override needs a reason and is logged", async () => {
@@ -190,4 +201,19 @@ test("reconcile cash: ledger since the last manual cash setting vs stored cash",
   assert.equal(d.expected, 1149);
   assert.equal(d.difference, -49);
   assert.equal(d.matches, false);
+});
+
+test("13F: a filing under $1 per share overall reported in thousands", () => {
+  const { valuesInThousands } = require("../lib/thirteenFLive");
+  assert.equal(valuesInThousands([{ shares: 1000, value: 130 }, { shares: 500, value: 70 }]), true);
+  assert.equal(valuesInThousands([{ shares: 1000, value: 130000 }]), false);
+  assert.equal(valuesInThousands([]), false);
+});
+
+test("Finviz market cap (millions, no suffix) is stored in dollars", () => {
+  const finviz = require("../lib/data/finviz");
+  const rows = finviz.normalize('"No.","Ticker","Market Cap","P/E"\n"1","AAPL","5119251.46","39.25"\n"2","TINY","12.5","5"\n');
+  assert.ok(Math.abs(rows[0].marketCap - 5119251.46e6) < 1);
+  assert.equal(rows[1].marketCap, 12.5e6);
+  assert.equal(finviz.capToDollars(3e12), 3e12, "already dollars stays");
 });
