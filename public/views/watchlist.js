@@ -90,7 +90,7 @@ function emptyHtml() {
   const k = current.list.kind;
   if (k === "holdings") return `<p class="muted page-pad">The fund doesn't own anything yet.</p>`;
   if (k === "following") return emptyState({ icon: "eye", title: "You're not following anything yet", body: "Add a ticker above, or use Follow on any company's research page. Followed tickers show up in \"For you\" on Today." });
-  if (k === "fund") return emptyState({ icon: "star", title: "Nothing on the fund watchlist yet", body: "Add candidates from Discovery or any research page, then build the thesis before pitching.", action: { label: "Find ideas in Discovery", href: "#/screener" } });
+  if (k === "fund") return emptyState({ icon: "star", title: "Nothing on the fund watchlist yet", body: "Add candidates from the Screener or any research page, then build the thesis before pitching.", action: { label: "Find ideas in the Screener", href: "#/screen" } });
   return emptyState({ icon: "star", title: "This list is empty", body: "Add a ticker above, or use \"Lists\" on any company's research page." });
 }
 

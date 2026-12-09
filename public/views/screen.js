@@ -4,7 +4,7 @@
 import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, sortHeader, bindSort, fmtMoneyCompact } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 
-export const title = "Stock screener";
+export const title = "Screener";
 
 // ---- Formatting by the field's unit ----
 const money = (n) => fmtMoneyCompact(n);
@@ -277,7 +277,7 @@ export async function mount(container) {
     cols: COLSETS.some((c) => c[0] === params.get("cols")) ? params.get("cols") : "overview",
     limit: 100, editing: null, draftField: null,
   };
-  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Stock screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
+  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
     + `<div class="page-pad">${nlBox()}<div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
     <div class="screen-templates" id="screen-templates"></div>
     <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>

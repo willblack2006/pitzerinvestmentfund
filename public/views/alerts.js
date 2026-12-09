@@ -43,7 +43,6 @@ async function loadBrief() {
       <li><strong>Earnings in the next 2 weeks:</strong> ${b.earnings.map((e) => `<a href="#/research/${encodeURIComponent(e.symbol)}/street">${esc(e.symbol)}</a> ${esc(e.date.slice(5))}`).join(", ") || "none"}</li>
     </ul>`;
 }
-import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 
 export const title = "Alerts";
 
@@ -90,12 +89,12 @@ function signalsStatus(asOf) {
 }
 
 export async function mount(container) {
-  container.innerHTML = subTabs(PORTFOLIO_TABS, "#/alerts") + skeleton("rows", { rows: 5, label: "Checking prices, policy limits, earnings dates and insider filings" });
+  container.innerHTML = skeleton("rows", { rows: 5, label: "Checking prices, policy limits, earnings dates and insider filings" });
   let alerts, earnings;
   try {
     [alerts, earnings] = await Promise.all([api("/api/alerts"), api("/api/portfolio/earnings")]);
   } catch (err) {
-    container.innerHTML = subTabs(PORTFOLIO_TABS, "#/alerts") + pageHead("Alerts") + errorState({ title: "Couldn't load alerts.", detail: err.message, retryId: "page" });
+    container.innerHTML = pageHead("Alerts") + errorState({ title: "Couldn't load alerts.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
     return;
   }
@@ -103,7 +102,6 @@ export async function mount(container) {
   const watch = alerts.alerts.filter((a) => a.level === "watch");
 
   container.innerHTML = `
-    ${subTabs(PORTFOLIO_TABS, "#/alerts")}
     ${pageHead("Alerts", "Everything that needs the fund's attention: price targets hit, policy breaches, open votes, upcoming earnings and insider buying.")}
     ${staleLine(alerts)}
     ${signalsStatus(alerts.signalsAsOf)}

@@ -440,3 +440,23 @@ details[open] > .cm-sum { background: var(--surface-2); }
 
 /* V3 sweep: a money value must not break mid-number in a two-column stat grid at 390px. */
 @media (max-width: 560px) { .summary .stat .value { white-space: nowrap; font-size: clamp(18px, 6vw, 24px); } }
+
+/* PR-11 navigation: phone More button, segmented section headers, 404 page, bell menu */
+.nav-more { display: none; font-family: inherit; background: transparent; border: 0; cursor: pointer; }
+@media (max-width: 719.98px) {
+  .nav-link[data-phone="more"] { display: none; }
+  .nav-more { display: flex; }
+  .nav-more[aria-expanded="true"], .nav-link.nav-more.active { color: var(--text); font-weight: 500; }
+}
+.subtabs-seg { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px var(--gutter) 0; padding: 2px; width: fit-content; max-width: calc(100% - 2 * var(--gutter)); background: var(--surface-2); border-radius: 8px; }
+.subtabs-seg .seg-btn { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; text-decoration: none; white-space: nowrap; }
+.subtabs-seg .seg-btn[aria-current="page"] { background: var(--surface-1); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+@media (max-width: 719.98px) { .subtabs-seg { overflow-x: auto; flex-wrap: nowrap; } }
+.subtabs-desc { margin: 6px var(--gutter) 0; }
+.account-group { margin: 8px 0 2px; padding: 0 8px; font-size: 12px; color: var(--text-3); text-transform: none; }
+.inbox-fund { display: block; padding: 8px 12px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border); }
+.inbox-fund:hover { background: var(--surface-2); }
+.nf-search { display: flex; gap: 8px; max-width: 420px; margin: 12px 0; }
+.nf-search input { flex: 1; min-width: 0; }
+.nf-links { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; margin: 12px 0; }
+.nf-links a { display: inline-block; padding: 6px 0; }

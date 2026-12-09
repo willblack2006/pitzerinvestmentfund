@@ -36,7 +36,10 @@ router.put("/settings", requireSignedIn, async (req, res) => {
     try { patch.benchmark = benchmarks.normalize(patch.benchmark); } catch (e) { return res.status(400).json({ error: e.message }); }
   }
   const out = await setSettings(patch);
-  await logActivity(req, "settings.update", patch);
+  // A cash setting records the last ledger id, so "Reconcile cash" counts exactly the entries after it
+  // (timestamps have 1 s resolution and can tie with an entry written in the same second).
+  const detail = patch.cash !== undefined ? { ...patch, ledgerTxId: (await adb.one("SELECT MAX(id) AS id FROM transactions"))?.id || 0 } : patch;
+  await logActivity(req, "settings.update", detail);
   res.json(out);
 });
 

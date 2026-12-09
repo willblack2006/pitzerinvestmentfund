@@ -1,7 +1,9 @@
 const express = require("express");
 const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
-const { requireSignedIn, requireTrader } = require("../middleware/auth");
+const { requireSignedIn, requireTrader, logActivity } = require("../middleware/auth");
+const trades = require("../lib/trades");
+const rules = require("../lib/tradeRules");
 const { fundChanged } = require("../lib/events");
 const portfolio = require("../lib/portfolio");
 const analytics = require("../lib/analytics");
@@ -43,34 +45,51 @@ router.get("/transactions", async (req, res) => {
   res.json(await adb.many("SELECT * FROM transactions ORDER BY date DESC, id DESC"));
 });
 
-router.post("/transactions", requireTrader, async (req, res) => {
-  const b = req.body || {};
+// Body -> a transaction. Garbage numbers become NaN (not 0), so validation names the field.
+const num = (v) => (v === undefined || v === null || v === "" ? 0 : Number(v));
+function txFromBody(b, member) {
   const type = b.type;
-  const t = {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : marketDate(),
+  return {
+    date: b.date === undefined || b.date === "" ? marketDate() : String(b.date),
     type,
     symbol: String(b.symbol || "").toUpperCase().trim(),
-    shares: Number(b.shares) || 0,
-    price: Number(b.price) || 0,
-    amount: Number(b.amount) || 0,
+    shares: num(b.shares),
+    price: num(b.price),
+    amount: num(b.amount),
     note: String(b.note || "").slice(0, 500),
     pitchId: b.pitchId ? Number(b.pitchId) : null,
-    createdBy: req.member.name,
+    createdBy: member.name,
   };
-  if (!["buy", "sell", "dividend", "deposit", "withdrawal", "fee"].includes(type)) return res.status(400).json({ error: "Unknown transaction type." });
-  if ((type === "buy" || type === "sell") && (!t.symbol || !(t.shares > 0) || !(t.price > 0))) {
-    return res.status(400).json({ error: "Buys and sells need a ticker, a positive share count and a price." });
-  }
-  if (type === "dividend" && (!t.symbol || !(t.amount > 0))) return res.status(400).json({ error: "Dividends need a ticker and an amount." });
-  if (["deposit", "withdrawal", "fee"].includes(type) && !(t.amount > 0)) return res.status(400).json({ error: "Enter a positive amount." });
+}
+const fail = (res, e) => res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.reasons ? { reasons: e.reasons, canOverride: e.canOverride } : {}), ...(e.row ? { row: e.row } : {}) });
+const overrideOf = (req) => (req.body?.override && typeof req.body.override === "object" ? req.body.override.reason : req.body?.overrideReason) || "";
+
+// Effect of a trade without writing it: cash, shares, weight, sector, policy checks, pitch, gate.
+router.post("/transactions/preview", requireTrader, async (req, res) => {
   try {
-    const saved = await portfolio.recordTransaction(t);
+    const t = txFromBody(req.body || {}, req.member);
+    const held = t.symbol ? (await adb.one("SELECT shares FROM positions WHERE symbol = ?", [t.symbol]))?.shares || 0 : 0;
+    rules.validate(t, { held });
+    const ctx = await trades.loadContext([t.symbol]);
+    const preview = await trades.previewTrade(t, ctx);
+    const pitch = await trades.findPitch(t);
+    const reasons = trades.gateReasons(t, pitch, preview);
+    res.json({ ...preview, pitch: t.type === "buy" ? pitch || { missing: true } : null, gate: { blocked: reasons.length > 0, reasons, canOverride: !!req.member.isAdmin } });
+  } catch (e) { fail(res, e); }
+});
+
+router.post("/transactions", requireTrader, async (req, res) => {
+  try {
+    const t = txFromBody(req.body || {}, req.member);
+    const overrides = [];
+    const gated = t.type === "buy" || t.type === "sell";
+    const gate = gated ? trades.makeGate({ ctx: await trades.loadContext([t.symbol]), isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) }) : undefined;
+    const saved = await portfolio.recordTransaction(t, { gate });
+    for (const o of overrides) await logActivity(req, "trade.override", { transactionId: saved.id, type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, gate: o.reasons.map((r) => r.text) });
     await fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
     portfolio.snapshot().catch(() => {}); // keep today's valuation current
     res.status(201).json(saved);
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
-  }
+  } catch (e) { fail(res, e); }
 });
 
 router.delete("/transactions/:id", requireTrader, async (req, res) => {
@@ -79,9 +98,58 @@ router.delete("/transactions/:id", requireTrader, async (req, res) => {
     if (!t) return res.status(404).json({ error: "Transaction not found." });
     await fundChanged(req, "transaction.delete", { id: t.id, type: t.type, symbol: t.symbol, shares: t.shares, amount: t.amount });
     res.status(204).end();
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
+  } catch (e) { fail(res, e); }
+});
+
+// ---- Paste import (TX4): date, type, symbol, shares, price, fees ----
+// /import/preview parses and checks every row (including overselling, in order, against the current
+// holdings); /import records them all in ONE database transaction, each through the same validation
+// and pre-trade gate as a single entry, or none if any fails.
+async function checkRows(text) {
+  const rows = rules.parsePaste(text);
+  const held = Object.fromEntries((await adb.many("SELECT symbol, shares FROM positions")).map((p) => [p.symbol, p.shares]));
+  for (const r of rows) {
+    if (!r.tx) continue;
+    const t = r.tx;
+    if (t.type === "buy") held[t.symbol] = (held[t.symbol] || 0) + t.shares;
+    else if (t.type === "sell") {
+      try { rules.validate(t, { held: held[t.symbol] || 0 }); held[t.symbol] -= t.shares; } catch (e) { r.errors.push(e.message); r.tx = null; }
+    }
+    if (r.tx && t.type === "buy" && !(await trades.findPitch(t))) r.warnings = [`No approved pitch for ${t.symbol}.`];
   }
+  return rows;
+}
+
+router.post("/transactions/import/preview", requireTrader, async (req, res) => {
+  try {
+    const rows = await checkRows(req.body?.text);
+    if (!rows.length) return res.status(400).json({ error: "Paste at least one row: date, type, symbol, shares, price, fees." });
+    if (rows.length > 500) return res.status(400).json({ error: "Import up to 500 rows at a time." });
+    res.json({ rows, valid: rows.filter((r) => r.tx).length, invalid: rows.filter((r) => !r.tx).length });
+  } catch (e) { fail(res, e); }
+});
+
+router.post("/transactions/import", requireTrader, async (req, res) => {
+  try {
+    const rows = await checkRows(req.body?.text);
+    if (!rows.length) return res.status(400).json({ error: "Nothing to import." });
+    if (rows.length > 500) return res.status(400).json({ error: "Import up to 500 rows at a time." });
+    const badRow = rows.find((r) => !r.tx);
+    if (badRow) return res.status(400).json({ error: `Row ${badRow.line}: ${badRow.errors[0]}`, row: badRow.line });
+    const list = rows.map((r) => ({ ...r.tx, createdBy: req.member.name }));
+    const overrides = [];
+    const ctx = await trades.loadContext(list.map((t) => t.symbol));
+    const gate = trades.makeGate({ ctx, isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) });
+    const saved = await portfolio.recordMany(list, { gate });
+    for (const o of overrides) await logActivity(req, "trade.override", { type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, import: true, gate: o.reasons.map((r) => r.text) });
+    await fundChanged(req, "transaction.import", { count: saved.length });
+    portfolio.snapshot().catch(() => {});
+    res.status(201).json({ count: saved.length, transactions: saved });
+  } catch (e) { fail(res, e); }
+});
+
+router.get("/transactions/reconcile", requireTrader, async (req, res) => {
+  try { res.json(await trades.reconcileCash()); } catch (e) { fail(res, e); }
 });
 
 // ---- Allocation & investment policy ----

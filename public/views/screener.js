@@ -1,8 +1,9 @@
 import { esc, fmtCompact, fmtPct, api, can, toast, lockedHint, signed, sortHeader, sortRows, bindSort, pageHead, loading, subTabs, invalidateContext, errorState, bindRetry } from "../shared.js";
+import { tabsFor } from "../nav.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
 
-export const title = "Discovery";
-export const IDEAS_TABS = [["#/screen", "Stock screener"], ["#/screener", "Discovery"], ["#/watchlist", "Watchlist"], ["#/pitches", "Pitches"], ["#/track-record", "Track record"], ["#/forced-sellers", "Forced sellers"], ["#/paper", "Paper trading"]];
+export const title = "Related to our holdings";
+export const IDEAS_TABS = tabsFor("ideas");
 
 const state = { rows: [], sort: { key: "suggestedBy", dir: -1 }, peer: null, growthOnly: false };
 
@@ -65,7 +66,7 @@ async function addToWatchlist(btn) {
   try {
     await api("/api/watchlist", {
       method: "POST",
-      body: JSON.stringify({ symbol: row.symbol, sourcedFrom: `Discovery: peer of ${row.sourcedFrom.join(", ")}` }),
+      body: JSON.stringify({ symbol: row.symbol, sourcedFrom: `Screener (related to holdings): peer of ${row.sourcedFrom.join(", ")}` }),
     });
     row.watched = true;
     invalidateContext();
@@ -91,7 +92,7 @@ export async function mount(container) {
   try {
     data = await api("/api/screener");
   } catch (err) {
-    container.innerHTML = subTabs(IDEAS_TABS, "#/screener") + pageHead("Discovery") + errorState({ title: "Couldn't load ideas.", detail: err.message, retryId: "page" });
+    container.innerHTML = subTabs(IDEAS_TABS, "#/screener") + pageHead("Related to our holdings") + errorState({ title: "Couldn't load ideas.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
     return;
   }
@@ -99,7 +100,7 @@ export async function mount(container) {
 
   container.innerHTML = `
     ${subTabs(IDEAS_TABS, "#/screener")}
-    ${pageHead("Discovery", `Companies that show up as competitors of our ${data.holdingsCount} holdings but that we don't own. The more holdings that point to a company, the higher it ranks.`)}
+    ${pageHead("Related to our holdings", `Companies that show up as competitors of our ${data.holdingsCount} holdings but that we don't own. The more holdings that point to a company, the higher it ranks. A screener preset: ${data.asOf ? `scanned ${new Date(data.asOf).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, kept for 6 hours.` : "kept for 6 hours."}`)}
     <section class="toolbar">
       <span class="muted small" id="scrCount" aria-live="polite">${state.rows.length} candidates · click any ticker for full research</span>
       ${can("member") ? "" : lockedHint("Sign in to add ideas to the watchlist.")}

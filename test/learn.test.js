@@ -9,7 +9,7 @@ const { startServer } = require("./helpers");
 test("Learn content: every lesson term is in the glossary and every link is a real route", async () => {
   const { LESSONS, ACTION_KEYS, learnSummary } = await import("../public/learnContent.js");
   const { GLOSSARY } = await import("../public/glossary.js");
-  const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../public/routeMap.js"), "utf8");
   for (const l of LESSONS) {
     for (const t of l.terms) assert.ok(GLOSSARY[t], `${l.id}: glossary has no "${t}"`);
     for (const a of l.actions) {

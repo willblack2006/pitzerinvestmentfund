@@ -1,4 +1,5 @@
 import { esc, fmtUSD, fmtNum, api, signed, pageHead, loading, subTabs, errorState, bindRetry } from "../shared.js";
+import { tabsFor } from "../nav.js";
 import { sourceLine, outage, notAvailable } from "../ui/states.js";
 import { scoreMeter, signalBadge } from "./insiderSignal.js";
 
@@ -72,11 +73,7 @@ export function insiderShares(t) {
   return `<span class="muted">${t.change > 0 ? "+" : ""}${fmtNum(t.change)}</span>`;
 }
 
-export const MARKET_TABS = [
-  ["#/market", "Market overview", "Backdrop"], ["#/macro", "Macro backdrop", "Backdrop"], ["#/calendar", "Calendar", "Backdrop"],
-  ["#/insiders", "Insider activity", "Signals"], ["#/short-interest", "Short interest", "Signals"], ["#/13f", "13F tracker", "Signals"], ["#/congress", "Congress trades", "Signals"], ["#/signals/matrix", "Signal matrix", "Signals"],
-  ["#/index-radar", "Index radar", "Tools"], ["#/backtest", "Backtester", "Tools"], ["#/compare", "Compare", "Tools"],
-];
+export const MARKET_TABS = tabsFor("market");
 
 const state = { data: null, symbol: "", signalsOnly: true };
 

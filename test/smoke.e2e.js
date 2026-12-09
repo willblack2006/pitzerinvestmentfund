@@ -11,7 +11,7 @@ function loadPlaywright() {
   return require(require("node:path").join(root, "playwright"));
 }
 
-const ROUTES = ["", "today", "cockpit", "performance", "risk", "allocation", "alerts", "screener", "research", "research/AAPL", "13f", "macro", "calendar", "paper", "settings"];
+const ROUTES = ["", "today", "briefing", "cockpit", "performance", "risk", "allocation", "alerts", "screen", "screener", "research", "research/AAPL", "compare", "notes", "market", "insiders", "13f", "macro", "calendar", "paper", "settings", "no-such-page"];
 const SIZES = [[390, 844], [1280, 800]];
 
 (async () => {
@@ -50,6 +50,8 @@ const SIZES = [[390, 844], [1280, 800]];
         await page.waitForSelector("#view .view-root", { timeout: 15000 });
         await page.waitForTimeout(1200);
         const h1s = await page.locator("#view h1, #view [aria-level='1']").count();
+        const broken = await page.locator("#view").getByText("Something went wrong").count();
+        if (broken) failures.push(`${width}px ${where}: view failed to load ("Something went wrong")`);
         if (h1s !== 1) failures.push(`${width}px ${where}: expected one h1, found ${h1s}`);
       }
       await ctx.close();

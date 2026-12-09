@@ -116,7 +116,7 @@ function renderSummary(rows) {
       pending ? `<span class="muted">${state.basesError ? "Unavailable" : "…"}</span>` : signed(totalGain, fmtUSD(totalGain)),
       pending ? (state.basesError ? esc(state.basesError) : "Fetching price history") : gainSub) +
     fig("Cash", cash == null ? "…" : fmtUSD(cash), cash == null ? "" : share(cash)) +
-    fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">${state.dividendsFailed ? "Unavailable" : "…"}</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} received so far</a>` : "");
+    fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">${state.dividendsFailed ? "Unavailable" : "…"}</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} in the ledger since tracking began</a> · ${fmtUSD(div.totals.importedBeforeTracking)} imported (before tracking, not in that total)` : "");
   el("summaryMore").innerHTML = `
     <span>${rows.length} positions · ${share(totalValue).replace(" of portfolio", "")} invested</span>
     <span>${pending ? "…" : `${winners} up, ${losers} down`} ${state.period === "all" ? "vs cost" : esc(periodLabel(state.period))}</span>
@@ -156,7 +156,7 @@ const COLS = [
   { key: "marketValue", label: "Market value", cell: (r) => `<td>${fmtUSD(r.marketValue)}</td>` },
   { key: "gain", label: () => (state.period === "all" ? "Gain $" : `Gain $ (${periodShort()})`), cell: (r) => `<td>${r.gain == null ? `<span class="muted">—</span>` : signed(r.gain, fmtUSD(r.gain))}</td>` },
   { key: "gainPct", label: () => (state.period === "all" ? "Gain %" : `Gain % (${periodShort()})`), cell: (r) => `<td>${r.gainPct == null ? `<span class="muted">—</span>` : signed(r.gainPct, fmtPct(r.gainPct))}${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}</td>` },
-  { key: "divIncome", label: "Div. received", empty: (rows) => !rows.some((r) => r.divIncome), cell: (r) => `<td>${fmtUSD(r.divIncome)}</td>` },
+  { key: "divIncome", label: "Div. imported (before tracking)", empty: (rows) => !rows.some((r) => r.divIncome), cell: (r) => `<td>${fmtUSD(r.divIncome)}</td>` },
 ];
 const colLabel = (c) => (typeof c.label === "function" ? c.label() : c.label);
 const savedCols = () => { const v = getPref("holdingsColumns", {}); return v && typeof v === "object" ? v : {}; };
@@ -299,7 +299,7 @@ function renderInspector() {
     ${r.notes ? `<div class="hold-insp-sec"><div class="hold-aside-title">Note</div><div class="small">${esc(r.notes)}</div></div>` : ""}
     <div class="hold-insp-actions">
       ${can("ai") ? `<button type="button" class="btn btn-sm" data-ask="What's the latest on ${esc(s)}, and does it change our thesis?">Ask about ${esc(s)}</button>` : ""}
-      ${can("trade") ? `<button type="button" class="btn btn-sm" data-edit="${r.id}">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-delete="${r.id}">Delete</button>` : ""}
+      ${can("trade") ? `<button type="button" class="btn btn-sm" data-edit="${r.id}">Correct a position</button><a class="btn btn-ghost btn-sm" href="#/transactions?symbol=${encodeURIComponent(r.symbol)}">Record trade</a><button type="button" class="btn btn-ghost btn-sm" data-delete="${r.id}">Delete</button>` : ""}
     </div>`;
 }
 async function inspect(symbol) {
@@ -459,12 +459,29 @@ async function loadAlertPreview() {
 
 // ---- Add / edit dialog ----
 
+// Adding a holding is recording a buy (one write path: it moves cash and the ledger too). Editing a row
+// is "Correct a position": it fixes the holding only and never touches cash or the ledger.
+export function recordBuyLink(prefill = {}) {
+  const q = new URLSearchParams({ type: "buy" });
+  if (prefill.symbol) q.set("symbol", String(prefill.symbol).toUpperCase());
+  if (prefill.lastPrice) q.set("price", prefill.lastPrice);
+  return `#/transactions?${q}`;
+}
+
 export function openPositionDialog(position, prefill = {}) {
+  if (!position) { location.hash = recordBuyLink(prefill); return; }
   wireGlobalOnce();
   const form = el("posForm");
   form.reset();
   clearErrors(form);
-  el("dialogTitle").textContent = position ? `Edit ${position.symbol}` : "Add position";
+  el("dialogTitle").textContent = `Correct ${position.symbol}`;
+  if (!el("posCorrectNote")) {
+    const note = document.createElement("p");
+    note.id = "posCorrectNote";
+    note.className = "muted small";
+    note.textContent = "Fixes this holding only (shares, cost, dividends imported from Schwab). It does not change cash or the ledger. To record a purchase or sale, use Record a buy or Transactions.";
+    el("dialogTitle").after(note);
+  }
   form.id.value = position?.id || "";
   const src = position || prefill;
   for (const key of ["symbol", "shares", "lastPrice", "avgCost", "totalCost", "marketValue", "divIncome", "notes"]) {
@@ -594,7 +611,7 @@ export async function mount(container) {
     ${pageHead(
       "Portfolio",
       `The fund's current holdings, valued at live prices. <span id="marketLine" class="market-line" role="status">${marketLine()}</span>`,
-      unlocked ? `<button id="addBtn" class="btn btn-primary">Add position</button>` : ""
+      unlocked ? `<a id="addBtn" class="btn btn-primary" href="#/transactions?type=buy">Record a buy</a>` : ""
     )}
     <div class="period-bar">
       <span class="muted small" id="periodLabel">Gains for</span>
@@ -614,7 +631,7 @@ export async function mount(container) {
             <span id="filterCount" class="muted small" role="status"></span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="columnsBtn" aria-haspopup="dialog" aria-expanded="false"></button>
-          ${unlocked ? "" : lockedHint("Sign in to add, edit, or delete positions.", "trade")}
+          ${unlocked ? "" : lockedHint("Sign in to record trades or correct positions.", "trade")}
         </section>
         <section class="table-wrap">
           <table id="table">
@@ -669,7 +686,6 @@ export async function mount(container) {
     renderTable();
     loadBases();
   }));
-  el("addBtn")?.addEventListener("click", () => openPositionDialog(null));
   bindSort(el("table"), state.sort, renderTable);
   el("search").addEventListener("input", (e) => {
     state.filter = e.target.value.trim();

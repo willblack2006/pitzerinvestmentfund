@@ -1,4 +1,4 @@
-import { el, esc, api, fmtUSD, can, toast, confirmAction, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon } from "../shared.js";
+import { el, esc, api, fmtUSD, can, currentMember, toast, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { mountTransactionsViz } from "./transactionsViz.js";
 
@@ -8,16 +8,128 @@ const TYPES = {
   buy: "Buy", sell: "Sell", dividend: "Dividend", deposit: "Deposit", withdrawal: "Withdrawal", fee: "Fee",
 };
 
-function formFields(type) {
+const err = (n) => `<span class="field-error" id="err-${n}" role="alert"></span>`;
+function formFields(type, pre = {}) {
   const trade = type === "buy" || type === "sell";
+  const v = (k) => (pre[k] !== undefined && pre[k] !== null ? ` value="${esc(String(pre[k]))}"` : "");
   return `
-    ${trade || type === "dividend" ? `<label>Ticker <input name="symbol" data-ticker required maxlength="10" autocapitalize="characters" /></label>` : ""}
-    ${trade ? `<label>Shares <input name="shares" type="number" step="any" min="0" required inputmode="decimal" /></label>
-      <label>Price per share ($) <input name="price" type="number" step="any" min="0" required inputmode="decimal" /></label>
-      <label>Commission / fees ($) <input name="amount" type="number" step="any" min="0" value="0" inputmode="decimal" /></label>
+    ${trade || type === "dividend" ? `<label>Ticker <input name="symbol" data-ticker required maxlength="10" autocapitalize="characters" aria-describedby="err-symbol"${v("symbol")} />${err("symbol")}</label>` : ""}
+    ${trade ? `<label>Shares <input name="shares" type="number" step="any" min="0.0001" required inputmode="decimal" aria-describedby="err-shares"${v("shares")} />${err("shares")}</label>
+      <label>Price per share ($) <input name="price" type="number" step="any" min="0.0001" required inputmode="decimal" aria-describedby="err-price"${v("price")} />${err("price")}</label>
+      <label>Commission / fees ($) <input name="amount" type="number" step="any" min="0" value="0" inputmode="decimal" aria-describedby="hint-fees" /><span class="field-hint" id="hint-fees">Added to a buy's cost basis</span></label>
       <div id="execHint" class="field-block small muted"></div>`
-      : `<label>Amount ($) <input name="amount" type="number" step="any" min="0" required inputmode="decimal" /></label>`}
+      : `<label>Amount ($) <input name="amount" type="number" step="any" min="0.01" required inputmode="decimal" aria-describedby="err-amount" />${err("amount")}</label>`}
   `;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const todayEt = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+const fmtSh = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 4 });
+
+// Reads the form into an API body (numbers as numbers).
+function readForm(form) {
+  const body = Object.fromEntries(new FormData(form).entries());
+  for (const k of ["shares", "price", "amount"]) if (body[k] !== undefined) body[k] = body[k] === "" ? NaN : Number(body[k]);
+  if (body.symbol) body.symbol = body.symbol.trim().toUpperCase();
+  return body;
+}
+
+// Client-side mirror of the server rules (lib/tradeRules.js); the server stays the authority.
+// Returns { field: message }.
+function localErrors(b) {
+  const e = {};
+  const trade = b.type === "buy" || b.type === "sell";
+  if ((trade || b.type === "dividend") && !/^[A-Z0-9.\-]{1,10}$/.test(b.symbol || "")) e.symbol = "Enter a ticker like AAPL or BRK.B.";
+  if (trade) {
+    if (!(b.shares > 0)) e.shares = "Shares must be greater than 0.";
+    if (!(b.price > 0)) e.price = "Price must be greater than 0.";
+  } else if (!(b.amount > 0)) e.amount = "Amount must be greater than 0.";
+  if (b.date && b.date > todayEt()) e.date = "The date is in the future.";
+  return e;
+}
+
+function showErrors(form, errors) {
+  form.querySelectorAll(".field-error").forEach((n) => (n.textContent = ""));
+  form.querySelectorAll("[aria-invalid]").forEach((n) => n.removeAttribute("aria-invalid"));
+  for (const [k, m] of Object.entries(errors)) {
+    const input = form.elements[k];
+    if (input) input.setAttribute("aria-invalid", "true");
+    const slot = form.querySelector(`#err-${k}`);
+    if (slot) slot.textContent = m;
+  }
+  const first = form.querySelector("[aria-invalid]");
+  if (first) first.focus();
+}
+
+// "Cash $33,239 → $31,100 · GOOGL 80 → 90 sh · 15.9% of fund (limit 15%)"
+export function previewHtml(p) {
+  const parts = [`Cash ${fmtUSD(p.cash.before, 0)} → ${fmtUSD(p.cash.after, 0)}`];
+  if (p.shares) parts.push(`${esc(p.symbol)} ${fmtSh(p.shares.before)} → ${fmtSh(p.shares.after)} sh`);
+  if (p.weight) parts.push(`${p.weight.after.toFixed(1)}% of fund${p.weight.limit != null ? ` (limit ${p.weight.limit}%)` : ""}`);
+  if (p.sector && p.sector.name !== "Unclassified") parts.push(`${esc(p.sector.name)} ${p.sector.after.toFixed(1)}%${p.sector.limit != null ? ` (limit ${p.sector.limit}%)` : ""}`);
+  if (p.cashPct.min != null) parts.push(`cash ${p.cashPct.after.toFixed(1)}% (min ${p.cashPct.min}%)`);
+  const issues = p.gate?.reasons || [];
+  return `<span>${parts.join(" · ")}</span>${issues.length ? `<ul class="tx-issues">${issues.map((r) => `<li>${icon("alert", { size: 14 })} ${esc(r.text)}</li>`).join("")}</ul>` : p.pitch && !p.pitch.missing ? `<span class="muted"> · Pitch #${p.pitch.id} ${esc(p.pitch.status)}</span>` : ""}`;
+}
+
+let prevTimer = null, prevSeq = 0;
+function refreshPreview(form) {
+  const box = el("txPreview");
+  if (!box) return;
+  const body = readForm(form);
+  clearTimeout(prevTimer);
+  if (Object.keys(localErrors(body)).length) { box.textContent = ""; return; }
+  prevTimer = setTimeout(async () => {
+    const seq = ++prevSeq;
+    try {
+      const p = await api("/api/transactions/preview", { method: "POST", body: JSON.stringify(body) });
+      if (seq === prevSeq && el("txPreview")) box.innerHTML = previewHtml(p);
+    } catch (e) {
+      if (seq === prevSeq && el("txPreview")) box.innerHTML = `<span class="tx-bad">${esc(e.message)}</span>`;
+    }
+  }, 300);
+}
+
+// The pre-trade gate warning. Resolves with an override reason (admins), "" (cancel) .
+function gateDialog(container, err) {
+  return new Promise((resolve) => {
+    const admin = !!currentMember()?.isAdmin;
+    const d = document.createElement("dialog");
+    d.setAttribute("aria-labelledby", "gateTitle");
+    d.innerHTML = `<form method="dialog" class="gate-form">
+      <h2 id="gateTitle">Pre-trade check</h2>
+      <ul class="tx-issues">${(err.reasons || []).map((r) => `<li>${icon("alert", { size: 14 })} ${esc(r.text)}</li>`).join("")}</ul>
+      ${admin ? `<label>Override reason (recorded in the activity log)<textarea name="reason" rows="2" maxlength="500" required placeholder="e.g. Executed at Schwab before the vote was logged"></textarea></label>
+        <p class="field-error" id="gateErr" role="alert"></p>`
+        : `<p class="muted small">Only an admin can record this anyway. Get the pitch approved or bring the trade within policy first.</p>`}
+      <div class="dialog-actions"><button type="button" class="btn" data-cancel>${admin ? "Cancel" : "Close"}</button>${admin ? `<button type="submit" class="btn btn-danger-solid">Record anyway</button>` : ""}</div>
+    </form>`;
+    container.append(d);
+    let result = "";
+    d.addEventListener("close", () => { d.remove(); resolve(result); });
+    d.querySelector("[data-cancel]").addEventListener("click", () => d.close());
+    d.querySelector("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const r = d.querySelector("textarea").value.trim();
+      if (r.length < 3) { d.querySelector("#gateErr").textContent = "Enter a reason."; return; }
+      result = r;
+      d.close();
+    });
+    d.showModal();
+    (d.querySelector("textarea") || d.querySelector("[data-cancel]")).focus();
+  });
+}
+
+// POST with the gate flow: a 409 gate_blocked asks (admins can override with a reason) and retries.
+async function postWithGate(container, path, body) {
+  try {
+    return await api(path, { method: "POST", body: JSON.stringify(body) });
+  } catch (e) {
+    if (e.code !== "gate_blocked" && e.payload?.code !== "gate_blocked") throw e;
+    const reason = await gateDialog(container, e.payload || e);
+    if (!reason) return null;
+    return api(path, { method: "POST", body: JSON.stringify({ ...body, override: { reason } }) });
+  }
 }
 
 let execTimer = null;
@@ -40,18 +152,87 @@ function refreshExecHint(form) {
   }, 350);
 }
 
+const PRESETS = [["all", "All dates"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["ytd", "This year"], ["1y", "Last 12 months"]];
+const presetFrom = (k) => {
+  const t = todayEt();
+  if (k === "ytd") return `${t.slice(0, 4)}-01-01`;
+  const days = { 30: 30, 90: 90, "1y": 365 }[k];
+  return days ? new Date(Date.parse(`${t}T12:00:00Z`) - days * 864e5).toISOString().slice(0, 10) : "";
+};
+const cashOf = (r) => (r.type === "buy" ? -(r.shares * r.price + r.amount) : r.type === "sell" ? r.shares * r.price - r.amount : r.type === "withdrawal" || r.type === "fee" ? -r.amount : r.amount);
+
+function tableHtml(rows, total, unlocked) {
+  if (!rows.length) return total ? `<p class="muted pad-sm">No entries match these filters.</p>` : emptyState({ icon: "briefcase", title: "No transactions yet", body: "Start with a deposit for the fund's current cash, then record trades as they happen. Existing holdings stay as they are.", action: unlocked ? { label: "Record a deposit", id: "txEmptyStart" } : null });
+  return `<table>
+    <caption class="sr-only">Transaction ledger, newest first</caption>
+    <thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Type</th><th scope="col" class="left">Ticker</th>
+      <th scope="col">Shares</th><th scope="col">Price</th><th scope="col">Cash effect</th><th scope="col">Realized</th><th scope="col" class="left">Note</th>
+      ${unlocked ? `<th scope="col"><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
+    <tbody>${rows.map((r) => {
+      const cash = cashOf(r);
+      return `<tr>
+        <td class="left">${esc(r.date)}</td>
+        <td class="left"><span class="tx-type tx-${esc(r.type)}">${TYPES[r.type]}</span></td>
+        <td class="left">${r.symbol ? `<a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>` : ""}</td>
+        <td>${r.shares ? r.shares.toLocaleString() : ""}</td>
+        <td>${r.price ? fmtUSD(r.price) : ""}</td>
+        <td>${signed(cash, fmtUSD(cash))}</td>
+        <td>${r.realizedGain != null ? signed(r.realizedGain, fmtUSD(r.realizedGain)) : ""}</td>
+        <td class="left small muted">${esc(r.note)}${r.createdBy ? ` <span>(${esc(r.createdBy)})</span>` : ""}</td>
+        ${unlocked ? `<td><button class="btn btn-danger btn-sm" data-del="${r.id}" aria-label="Delete ${TYPES[r.type]} ${esc(r.symbol)} on ${esc(r.date)}">Delete</button></td>` : ""}
+      </tr>`;
+    }).join("")}</tbody>
+  </table>`;
+}
+
+function importHtml() {
+  return `<details class="panel page-pad-panel tx-import" id="txImport">
+    <summary><h3 id="imp-h">Paste import</h3></summary>
+    <p class="muted small">Paste rows from a spreadsheet or a Schwab export: <code>date, type, symbol, shares, price, fees</code> (comma or tab separated; a header row is skipped). Dates as 2026-11-02 or 11/2/2026. For dividends, deposits, withdrawals and fees, put the dollar amount in the price column. Nothing is recorded until you press Record.</p>
+    <label class="sr-only" for="impText">Rows to import</label>
+    <textarea id="impText" rows="5" spellcheck="false" placeholder="2026-11-02	buy	NVDA	10	182.40	0"></textarea>
+    <div class="tx-import-bar"><button type="button" class="btn" id="impPreview">Preview rows</button></div>
+    <div id="impOut" aria-live="polite"></div>
+  </details>`;
+}
+
+function importTable(r) {
+  return `<div class="table-scroll"><table class="mini-table">
+    <caption class="sr-only">Parsed rows</caption>
+    <thead><tr><th scope="col" class="left">Row</th><th scope="col" class="left">Date</th><th scope="col" class="left">Type</th><th scope="col" class="left">Ticker</th><th scope="col">Shares</th><th scope="col">Price</th><th scope="col">Fees</th><th scope="col" class="left">Check</th></tr></thead>
+    <tbody>${r.rows.map((x) => {
+      const t = x.tx || {};
+      const cells = x.raw.split(x.raw.includes("\t") ? "\t" : ",");
+      return `<tr class="${x.tx ? "" : "tx-row-bad"}"><td class="left">${x.line}</td>
+        <td class="left">${esc(t.date || cells[0] || "")}</td><td class="left">${esc(t.type || cells[1] || "")}</td><td class="left">${esc(t.symbol || cells[2] || "")}</td>
+        <td>${t.shares ? fmtSh(t.shares) : ""}</td><td>${t.price ? fmtUSD(t.price) : t.amount && t.type !== "buy" && t.type !== "sell" ? fmtUSD(t.amount) : ""}</td><td>${(t.type === "buy" || t.type === "sell") && t.amount ? fmtUSD(t.amount) : ""}</td>
+        <td class="left small">${x.errors.length ? `<span class="tx-bad">${esc(x.errors.join(" "))}</span>` : `<span class="tx-ok">OK</span>`}${(x.warnings || []).map((w) => ` <span class="muted">${esc(w)}</span>`).join("")}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+
 export async function mount(container) {
   container.innerHTML = subTabs(PORTFOLIO_TABS, "#/transactions") + skeleton("rows", { label: "Loading the ledger" });
-  let rows, settings;
+  const unlocked = can("trade");
+  let rows, settings, recon = null;
   try {
     [rows, settings] = await Promise.all([api("/api/transactions"), api("/api/settings")]);
+    if (unlocked) recon = await api("/api/transactions/reconcile").catch(() => null);
   } catch (err) {
     container.innerHTML = subTabs(PORTFOLIO_TABS, "#/transactions") + pageHead("Transactions") + errorState({ title: "Couldn't load transactions.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
     return;
   }
-  const unlocked = can("trade");
   const realized = rows.filter((r) => r.type === "sell").reduce((s, r) => s + (r.realizedGain || 0), 0);
+  // ?symbol=&type=&shares=&price= (from Holdings, Research, the watchlist) prefill the form.
+  const qs = new URLSearchParams(location.hash.split("?")[1] || "");
+  const startType = TYPES[qs.get("type")] ? qs.get("type") : "buy";
+  const pre = { symbol: (qs.get("symbol") || "").toUpperCase(), price: Number(qs.get("price")) > 0 ? qs.get("price") : "" };
+  const filt = { type: "", symbol: "", preset: "all", q: "" };
+  const reconHtml = recon?.available
+    ? recon.matches
+      ? `<p class="small muted" id="reconNote">Cash matches the ledger since the balance was last set (${esc(recon.baseline.at.slice(0, 10))}).</p>`
+      : `<p class="tx-recon small" id="reconNote" role="note">${icon("alert", { size: 14 })} <strong>Cash doesn't reconcile.</strong> Cash was ${fmtUSD(recon.baseline.cash)} when last set (${esc(recon.baseline.at.slice(0, 10))}); ${recon.entriesSince} ledger ${recon.entriesSince === 1 ? "entry" : "entries"} since move it by ${fmtUSD(recon.ledgerChange)}, so it should be ${fmtUSD(recon.expected)}. Stored cash is ${fmtUSD(recon.stored)} (${signed(recon.difference, fmtUSD(recon.difference))}). Check for a missing deposit, dividend or fee, or a cash edit made outside the ledger.</p>`
+    : recon ? `<p class="small muted" id="reconNote">${esc(recon.reason)}</p>` : "";
 
   container.innerHTML = `
     ${subTabs(PORTFOLIO_TABS, "#/transactions")}
@@ -61,93 +242,140 @@ export async function mount(container) {
       <div class="stat"><div class="label">Realized gains</div><div class="value">${signed(realized, fmtUSD(realized))}</div><div class="sub">From recorded sells</div></div>
       <div class="stat"><div class="label">Entries</div><div class="value">${rows.length}</div></div>
     </section>
+    ${reconHtml}
 
     ${unlocked ? `
     <section class="panel page-pad-panel" aria-labelledby="new-h">
       <h3 id="new-h">Record a transaction</h3>
       <form id="txForm" class="tx-form" novalidate>
         <label>Type
-          <select name="type" id="txType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+          <select name="type" id="txType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === startType ? " selected" : ""}>${v}</option>`).join("")}</select>
         </label>
-        <label>Date <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" required /></label>
-        <div id="txFields" class="tx-fields">${formFields("buy")}</div>
+        <label>Date <input name="date" type="date" value="${todayEt()}" max="${todayEt()}" required aria-describedby="err-date" /><span class="field-error" id="err-date" role="alert"></span></label>
+        <div id="txFields" class="tx-fields">${formFields(startType, pre)}</div>
         <label class="tx-note">Note <input name="note" maxlength="500" placeholder="e.g. Approved pitch #4, Q3 rebalance" /></label>
         <div class="tx-submit"><button class="btn btn-primary">Record</button></div>
       </form>
-      <p class="muted small">Sells use average cost basis. Deleting an entry reverses its effect on holdings and cash.</p>
-    </section>` : `<section class="toolbar">${lockedHint("Sign in to record trades, dividends and cash movements.", "trade")}</section>`}
+      <div id="txPreview" class="tx-preview small" role="status" aria-live="polite"></div>
+      <p class="muted small">Sells use average cost basis. Buy fees are added to the cost basis. Deleting an entry reverses its effect on holdings and cash, unless later trades in that ticker depend on it. Buys need an approved pitch and must stay inside the fund's limits; an admin can override with a reason.</p>
+    </section>
+    ${importHtml()}` : `<section class="toolbar">${lockedHint("Sign in to record trades, dividends and cash movements.", "trade")}</section>`}
 
     <div id="txViz"></div>
     <section class="table-wrap" id="txTableSection">
-      ${rows.length ? `
-      <table>
-        <caption class="sr-only">Transaction ledger, newest first</caption>
-        <thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Type</th><th scope="col" class="left">Ticker</th>
-          <th scope="col">Shares</th><th scope="col">Price</th><th scope="col">Cash effect</th><th scope="col">Realized</th><th scope="col" class="left">Note</th>
-          ${unlocked ? `<th scope="col"><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
-        <tbody>${rows.map((r) => {
-          const cash = r.type === "buy" ? -(r.shares * r.price + r.amount) : r.type === "sell" ? r.shares * r.price - r.amount : r.type === "withdrawal" || r.type === "fee" ? -r.amount : r.amount;
-          return `<tr>
-            <td class="left">${esc(r.date)}</td>
-            <td class="left"><span class="tx-type tx-${esc(r.type)}">${TYPES[r.type]}</span></td>
-            <td class="left">${r.symbol ? `<a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>` : ""}</td>
-            <td>${r.shares ? r.shares.toLocaleString() : ""}</td>
-            <td>${r.price ? fmtUSD(r.price) : ""}</td>
-            <td>${signed(cash, fmtUSD(cash))}</td>
-            <td>${r.realizedGain != null ? signed(r.realizedGain, fmtUSD(r.realizedGain)) : ""}</td>
-            <td class="left small muted">${esc(r.note)}${r.createdBy ? ` <span>(${esc(r.createdBy)})</span>` : ""}</td>
-            ${unlocked ? `<td><button class="btn btn-danger btn-sm" data-del="${r.id}" aria-label="Delete ${TYPES[r.type]} ${esc(r.symbol)} on ${esc(r.date)}">Delete</button></td>` : ""}
-          </tr>`;
-        }).join("")}</tbody>
-      </table>` : emptyState({ icon: "briefcase", title: "No transactions yet", body: "Start with a deposit for the fund's current cash, then record trades as they happen. Existing holdings stay as they are.", action: unlocked ? { label: "Record a deposit", id: "txEmptyStart" } : null })}
+      <form class="toolbar tx-filters" id="txFilters" role="search" aria-label="Filter the ledger">
+        <label class="sr-only" for="fType">Type</label>
+        <select id="fType"><option value="">All types</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <label class="sr-only" for="fSym">Ticker</label>
+        <input id="fSym" placeholder="Ticker" maxlength="10" autocapitalize="characters" size="8" />
+        <label class="sr-only" for="fRange">Dates</label>
+        <select id="fRange">${PRESETS.map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <label class="sr-only" for="fQ">Search notes</label>
+        <input id="fQ" type="search" placeholder="Search notes, people" />
+        <span id="fCount" class="muted small" role="status"></span>
+      </form>
+      <div id="txTable"></div>
     </section>`;
+
+  const view = () => {
+    const from = presetFrom(filt.preset), q = filt.q.toLowerCase();
+    return rows.filter((r) => (!filt.type || r.type === filt.type) && (!filt.symbol || r.symbol.startsWith(filt.symbol)) && (!from || r.date >= from)
+      && (!q || `${r.note} ${r.createdBy} ${r.symbol} ${r.type} ${r.date}`.toLowerCase().includes(q)));
+  };
+  const renderTable = () => {
+    const v = view();
+    el("txTable").innerHTML = tableHtml(v, rows.length, unlocked);
+    el("fCount").textContent = v.length === rows.length ? "" : `${v.length} of ${rows.length} entries`;
+    el("txEmptyStart")?.addEventListener("click", () => { const t = el("txType"); t.value = "deposit"; t.dispatchEvent(new Event("change")); t.focus(); });
+  };
+  renderTable();
+  el("txFilters").addEventListener("submit", (e) => e.preventDefault());
+  el("fType").addEventListener("change", (e) => { filt.type = e.target.value; renderTable(); });
+  el("fSym").addEventListener("input", (e) => { filt.symbol = e.target.value.trim().toUpperCase(); renderTable(); });
+  el("fRange").addEventListener("change", (e) => { filt.preset = e.target.value; renderTable(); });
+  el("fQ").addEventListener("input", (e) => { filt.q = e.target.value.trim(); renderTable(); });
 
   mountTransactionsViz(el("txViz"), el("txTableSection"), rows);
   if (!unlocked) return;
-  el("txEmptyStart")?.addEventListener("click", () => { const t = el("txType"); t.value = "deposit"; t.dispatchEvent(new Event("change")); t.focus(); });
 
-  el("txType").addEventListener("change", (e) => { el("txFields").innerHTML = formFields(e.target.value); });
+  const form = el("txForm");
+  if (pre.symbol) refreshPreview(form);
+  el("txType").addEventListener("change", (e) => { el("txFields").innerHTML = formFields(e.target.value); showErrors(form, {}); el("txPreview").textContent = ""; refreshPreview(form); });
   el("txFields").addEventListener("input", (e) => {
-    if (e.target.name === "symbol" || e.target.name === "shares") refreshExecHint(el("txForm"));
+    e.target.removeAttribute("aria-invalid");
+    const slot = form.querySelector(`#err-${e.target.name}`);
+    if (slot) slot.textContent = "";
+    if (e.target.name === "symbol" || e.target.name === "shares") refreshExecHint(form);
+    refreshPreview(form);
   });
-  el("txForm").addEventListener("submit", async (e) => {
+  form.elements.date.addEventListener("change", () => refreshPreview(form));
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    const body = Object.fromEntries(f.entries());
-    for (const k of ["shares", "price", "amount"]) if (body[k] !== undefined) body[k] = Number(body[k]);
-    if (body.symbol) body.symbol = body.symbol.trim().toUpperCase();
-    const invalid = [...e.target.querySelectorAll("input[required]")].find((i) => !i.value || (i.type === "number" && !(Number(i.value) > 0)));
-    if (invalid) {
-      invalid.setAttribute("aria-invalid", "true");
-      invalid.focus();
-      toast("Fill in the highlighted field with a positive value.", { type: "error" });
-      return;
-    }
+    const body = readForm(form);
+    const errors = localErrors(body);
+    if (Object.keys(errors).length) { showErrors(form, errors); return; }
     try {
-      await api("/api/transactions", { method: "POST", body: JSON.stringify(body) });
+      const saved = await postWithGate(container, "/api/transactions", body);
+      if (!saved) return;
       invalidateContext();
-      toast(`${TYPES[body.type]} recorded.`, { type: "success" });
+      toast(`${TYPES[body.type]} recorded.${saved.warning ? ` ${saved.warning}` : ""}`, { type: "success" });
+      if (location.hash.includes("?")) history.replaceState(null, "", "#/transactions");
       mount(container);
     } catch (err) {
+      if (err.status === 400) {
+        const m = /ticker|hold/i.test(err.message) ? "symbol" : /Shares/.test(err.message) ? "shares" : /Price/.test(err.message) ? "price" : /future|YYYY/.test(err.message) ? "date" : /Amount|amount/.test(err.message) ? "amount" : "";
+        if (m && form.elements[m]) { showErrors(form, { [m]: err.message }); return; }
+      }
       toast(err.message, { type: "error" });
     }
   });
-  container.querySelector("tbody")?.addEventListener("click", async (e) => {
+
+  // Paste import: preview parses and checks every row; Record sends them all in one database transaction.
+  let impText = "";
+  el("impPreview").addEventListener("click", async () => {
+    impText = el("impText").value;
+    const out = el("impOut");
+    try {
+      const r = await api("/api/transactions/import/preview", { method: "POST", body: JSON.stringify({ text: impText }) });
+      out.innerHTML = `${importTable(r)}
+        <p class="small">${r.valid} ready${r.invalid ? `, <span class="tx-bad">${r.invalid} with problems</span> (fix them in the box above and preview again)` : ""}.</p>
+        <button type="button" class="btn btn-primary" id="impGo" ${r.invalid || !r.valid ? "disabled" : ""}>Record ${r.valid} ${r.valid === 1 ? "trade" : "trades"}</button>`;
+      el("impGo")?.addEventListener("click", async () => {
+        try {
+          const done = await postWithGate(container, "/api/transactions/import", { text: impText });
+          if (!done) return;
+          invalidateContext();
+          toast(`${done.count} ${done.count === 1 ? "entry" : "entries"} recorded.`, { type: "success" });
+          mount(container);
+        } catch (err) { toast(err.message, { type: "error" }); }
+      });
+    } catch (err) { out.innerHTML = `<p class="tx-bad">${esc(err.message)}</p>`; }
+  });
+
+  // Delete with Undo (no confirm): the server reverses the entry; Undo records it again.
+  el("txTable").addEventListener("click", async (e) => {
     const id = e.target.closest("[data-del]")?.dataset.del;
     if (!id) return;
     const r = rows.find((x) => String(x.id) === id);
-    const ok = await confirmAction({
-      title: "Delete this transaction?",
-      body: `${TYPES[r.type]} ${r.symbol || ""} on ${r.date}. Its effect on holdings and cash will be reversed.`,
-      confirmLabel: "Delete and reverse",
-      danger: true,
-    });
-    if (!ok) return;
     try {
       await api(`/api/transactions/${id}`, { method: "DELETE" });
       invalidateContext();
-      toast("Transaction deleted and reversed.");
-      mount(container);
+      await mount(container);
+      toast(`${TYPES[r.type]} ${r.symbol || ""} on ${r.date} deleted and reversed.`, {
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            const { type, date, symbol, shares, price, amount, note, pitchId } = r;
+            try {
+              // The same entry again; an admin's override covers the gate for a buy that was already cleared.
+              await api("/api/transactions", { method: "POST", body: JSON.stringify({ type, date, symbol, shares, price, amount, note, pitchId, override: { reason: "Undo of a deleted entry" } }) });
+              invalidateContext();
+              toast(`${TYPES[type]} ${symbol || ""} restored.`, { type: "success" });
+              if (location.hash.startsWith("#/transactions")) mount(container);
+            } catch (err) { toast(`Couldn't restore it: ${err.message}`, { type: "error" }); }
+          },
+        },
+      });
     } catch (err) {
       toast(err.message, { type: "error" });
     }

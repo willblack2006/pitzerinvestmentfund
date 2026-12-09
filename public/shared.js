@@ -157,7 +157,7 @@ export async function api(path, options = {}) {
         setSession({ member: null });
         window.dispatchEvent(new CustomEvent("pif:auth-expired"));
       }
-      throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { code: body.code, status: res.status });
+      throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { code: body.code, status: res.status, payload: body });
     }
     return res.status === 204 ? null : res.json();
   })();
@@ -388,9 +388,18 @@ export function icon(name, { size = 18, label } = {}) {
 // Items are [href, label] or [href, label, group]; a group name is shown once, before the
 // first tab in that group, so long tab bars read as a few clusters.
 export function subTabs(items, activeHref) {
+  // Items may come from the nav manifest: [href, label, group, desc, also[], segments[]]. A tab is
+  // current on its own page and on pages listed in `also`/`segments`; its segments (e.g. Insiders /
+  // Short interest / 13F) show as a segmented header, and its one-line description under the strip.
+  const isCur = (it) => it[0] === activeHref || (it[4] || []).includes(activeHref);
+  const cur = items.find((it) => it[0] === activeHref) || items.find(isCur);
+  const segs = cur?.[5];
+  const seg = segs?.length > 1 ? `<div class="subtabs-seg seg" role="group" aria-label="${esc(cur[1])} views">${segs.map((g) => `<a class="seg-btn" href="${g.href}" ${g.desc ? `title="${esc(g.desc)}"` : ""} ${g.href === activeHref ? 'aria-current="page"' : ""}>${esc(g.label)}</a>`).join("")}</div>` : "";
+  const curSeg = segs?.find((g) => g.href === activeHref);
+  const desc = curSeg?.desc || cur?.[3];
   return `<nav class="subtabs" aria-label="Section">
-    ${items.map(([href, label, group], i) => `${group && group !== items[i - 1]?.[2] ? `<span class="subtab-group">${esc(group)}</span>` : ""}<a href="${href}" class="subtab" ${href === activeHref ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
-  </nav>`;
+    ${items.map((it, i) => { const [href, label, group, tip] = it; return `${group && group !== items[i - 1]?.[2] ? `<span class="subtab-group">${esc(group)}</span>` : ""}<a href="${href}" class="subtab" ${tip ? `title="${esc(tip)}"` : ""} ${it === cur ? 'aria-current="page"' : ""}>${label}</a>`; }).join("")}
+  </nav>${seg}${desc ? `<p class="subtabs-desc muted small">${esc(desc)}</p>` : ""}`;
 }
 
 // Minimal, safe Markdown → HTML for AI summaries: text is escaped FIRST, then only headings,

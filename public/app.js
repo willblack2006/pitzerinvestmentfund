@@ -1,5 +1,6 @@
-import { el, esc, api, toast, icon, currentMember, sessionInfo, setSession, sessionReady, invalidateContext } from "./shared.js";
+import { el, esc, api, toast, icon, can, currentMember, sessionInfo, setSession, sessionReady, invalidateContext } from "./shared.js";
 import { initRouter } from "./router.js";
+import { ROUTES } from "./routeMap.js";
 import { initNotes } from "./notes.js";
 import { initSelection } from "./selection.js";
 import { initChat } from "./chat.js";
@@ -9,62 +10,21 @@ import { initTickerPicker } from "./tickerPicker.js";
 import { initCommandPalette } from "./commandPalette.js";
 import { togglePopover } from "./ui/popover.js";
 import { setSideRunsMember } from "./sideRuns.js";
+import { primaryNavHtml, moreSheetHtml, ACCOUNT_ITEMS } from "./nav.js";
+
+// The primary nav (and its phone "More" button) is generated from the nav manifest.
+el("primaryNav").innerHTML = primaryNavHtml();
 
 // Each page's code only downloads when the user actually navigates there, instead of every
 // view in the app loading up front (the old eager imports were the biggest contributor to
 // slow first loads, especially on phones).
-const router = initRouter({
-  "/": () => import("./views/holdings.js"),
-  "/today": () => import("./views/today.js"),
-  "/performance": () => import("./views/performance.js"),
-  "/risk": () => import("./views/risk.js"),
-  "/allocation": () => import("./views/allocation.js"),
-  "/transactions": () => import("./views/transactions.js"),
-  "/dividends": () => import("./views/dividends.js"),
-  "/alerts": () => import("./views/alerts.js"),
-  "/factors": () => import("./views/factors.js"),
-  "/research": () => import("./views/researchHome.js"),
-  "/research/:symbol": () => import("./views/research.js"),
-  "/research/:symbol/:tab": () => import("./views/research.js"),
-  "/screener": () => import("./views/screener.js"),
-  "/watchlist": () => import("./views/watchlist.js"),
-  "/watchlist/:key": () => import("./views/watchlist.js"),
-  "/pitches": () => import("./views/pitches.js"),
-  "/pitches/new": () => import("./views/pitch.js"),
-  "/pitches/new/:symbol": () => import("./views/pitch.js"),
-  "/pitches/:id": () => import("./views/pitch.js"),
-  "/track-record": () => import("./views/trackRecord.js"),
-  "/forced-sellers": () => import("./views/forcedSellers.js"),
-  "/paper": () => import("./views/paper.js"),
-  "/macro": () => import("./views/macro.js"),
-  "/insiders": () => import("./views/insiders.js"),
-  "/short-interest": () => import("./views/shortInterest.js"),
-  "/backtest": () => import("./views/backtest.js"),
-  "/13f": () => import("./views/thirteenF.js"),
-  "/calendar": () => import("./views/calendar.js"),
-  "/index-radar": () => import("./views/indexRadar.js"),
-  "/congress": () => import("./views/congressTrades.js"),
-  "/settings": () => import("./views/settings.js"),
-  "/account": () => import("./views/account.js"),
-  "/account/:section": () => import("./views/account.js"),
-  "/notes": () => import("./views/notes.js"),
-  "/chat": () => import("./views/chat.js"),
-  "/inbox": () => import("./views/inbox.js"),
-  "/members/:id": () => import("./views/profile.js"),
-  "/welcome/:token": () => import("./views/welcome.js"),
-  "/join/:token": () => import("./views/join.js"),
-  "/learn": () => import("./views/learn.js"),
-  "/glossary": () => import("./views/glossary.js"),
-  "/agents": () => import("./views/agents.js"),
-  "/agents/:tab": () => import("./views/agents.js"),
-  "/agents/runs/:id": () => import("./views/agents.js"),
-});
+const router = initRouter(ROUTES);
 
 // Instant navigation: start downloading a page's code the moment a finger or pointer lands on its
 // link (it takes ~100ms to finish a tap), and warm the main tabs once the first screen is idle.
 const routeLoaders = Object.fromEntries(Object.entries({
   today: () => import("./views/today.js"), research: () => import("./views/researchHome.js"),
-  screener: () => import("./views/screener.js"), macro: () => import("./views/macro.js"),
+  screen: () => import("./views/screen.js"), macro: () => import("./views/macro.js"),
   performance: () => import("./views/performance.js"), agents: () => import("./views/agents.js"),
   watchlist: () => import("./views/watchlist.js"), pitches: () => import("./views/pitches.js"),
 }));
@@ -82,7 +42,7 @@ document.addEventListener("pointerdown", warmFromEvent, { passive: true });
 document.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") warmFromEvent(e); }, { passive: true });
 document.addEventListener("focusin", warmFromEvent);
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
-idle(() => { if (!navigator.connection?.saveData) ["today", "research", "screener", "macro"].forEach(warm); }, { timeout: 4000 });
+idle(() => { if (!navigator.connection?.saveData) ["today", "research", "screen", "macro"].forEach(warm); }, { timeout: 4000 });
 
 // Home-screen app / offline-first shell. A new deploy installs in the background; say so, so
 // nobody runs half old, half new code for long.
@@ -111,7 +71,7 @@ function updateAuthUI() {
   el("accountInitials").innerHTML = m ? esc(initials(m.name)) : GUEST_ICON;
   el("accountLabel").textContent = m ? `Menu for ${m.name}` : "Menu";
   // Research agents are only for members an admin gave AI access.
-  el("agentsNav")?.classList.toggle("hidden", !(m && (m.canUseAi || m.isAdmin)));
+  document.querySelectorAll("[data-requires=ai]").forEach((a) => a.classList.toggle("hidden", !(m && (m.canUseAi || m.isAdmin))));
   setSideRunsMember(m);
   accountPop?.close({ returnFocus: false });
 }
@@ -123,20 +83,25 @@ function accountMenuHtml() {
   const link = (name, label, href) => `<a class="account-item" href="${href}">${icon(name)}<span>${label}</span></a>`;
   const act = (name, label, key) => `<button type="button" class="account-item" data-act="${key}">${icon(name)}<span>${label}</span></button>`;
   const who = m ? `<p class="account-who"><strong>${esc(m.name)}</strong><span class="muted small">${esc([m.title, m.isAdmin ? "Admin" : "", m.canTrade ? "Can trade" : ""].filter(Boolean).join(" · "))}</span></p>` : "";
+  // Items come from the nav manifest; admin tools sit under their own subgroup.
+  const items = ACCOUNT_ITEMS.filter((a) => a.group !== "admin" && (m || a.guest));
+  const admin = m?.isAdmin ? ACCOUNT_ITEMS.filter((a) => a.group === "admin") : [];
   return `<div class="account-menu-body" data-account-menu>
     ${who}
-    ${m ? link("user", "My profile", "#/members/me") + link("doc", "My notes", "#/notes") + link("inbox", "Notifications", "#/inbox") : ""}
-    ${m && (m.canUseAi || m.isAdmin) ? link("flask", "Agents", "#/agents") : ""}
-    ${m && (m.canUseAi || m.isAdmin) ? link("target", "Theses", "#/theses") : ""}
-    ${m?.isAdmin ? link("percent", "AI spending", "#/ai-spend") : ""}
-    ${m?.isAdmin ? link("check-circle", "Data health", "#/data-health") : ""}
-    ${act("chat", "Club chat", "chat")}
-    ${m ? link("flag", "Start here", "#/learn") : ""}
-    ${link("help", "Glossary", "#/glossary")}
-    ${link("gear", "Settings", "#/settings")}
-    ${m ? link("sliders", "Account &amp; preferences", "#/account") + `<hr class="account-sep" />` + act("x", "Sign out", "signout") : `<hr class="account-sep" />` + act("user", "Sign in", "signin")}
+    ${m ? act("message", "Club chat (members)", "chat") : ""}
+    ${items.map((a) => link(a.icon, a.label, a.href)).join("")}
+    ${admin.length ? `<p class="account-group" role="presentation">Admin</p>${admin.map((a) => link(a.icon, a.label, a.href)).join("")}` : ""}
+    ${m ? `<hr class="account-sep" />` + act("x", "Sign out", "signout") : `<hr class="account-sep" />` + act("user", "Sign in", "signin")}
   </div>`;
 }
+
+// Phone: the bottom bar's last slot opens a sheet with everything that doesn't fit in the bar.
+let morePop = null;
+el("navMore").addEventListener("click", () => {
+  morePop = togglePopover({ anchor: el("navMore"), content: moreSheetHtml({ ai: can("ai") }), label: "More", placement: "top-end", width: 260, onClose: () => { morePop = null; el("navMore").setAttribute("aria-expanded", "false"); } });
+  el("navMore").setAttribute("aria-expanded", String(!!morePop));
+  morePop?.el.addEventListener("click", (e) => { if (e.target.closest("a")) morePop.close({ returnFocus: false }); });
+});
 
 el("accountBtn").addEventListener("click", () => {
   accountPop = togglePopover({ anchor: el("accountBtn"), content: accountMenuHtml(), label: "Menu", placement: "bottom-end", width: 260, onClose: () => { accountPop = null; } });
@@ -276,9 +241,6 @@ async function refreshAlertBadge() {
   try {
     const { alerts: list } = await api("/api/alerts");
     const n = list.filter((a) => a.level === "action").length;
-    el("alertCount").textContent = n > 9 ? "9+" : String(n);
-    el("alertCount").classList.toggle("hidden", !n);
-    el("alertsLink").setAttribute("aria-label", n ? `Alerts: ${n} need action` : "Alerts");
     setFundAlertCount(n);
   } catch { /* badge is best-effort */ }
 }

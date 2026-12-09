@@ -1,49 +1,12 @@
 // Command palette: Cmd/Ctrl+K from anywhere. Jump to a page, one of the fund's holdings, or any ticker.
 import { api, esc, can } from "./shared.js";
+import { paletteEntries } from "./nav.js";
 
-const PAGES = [
-  ["Today", "#/today", "briefing news markets"],
-  ["Portfolio: Holdings", "#/", "positions gains"],
-  ["Portfolio: Performance", "#/performance", "returns benchmark"],
-  ["Portfolio: Risk", "#/risk", "drawdown beta var"],
-  ["Portfolio: Allocation & policy", "#/allocation", "sectors limits"],
-  ["Portfolio: Factors", "#/factors", "style"],
-  ["Portfolio: Dividends", "#/dividends", "income"],
-  ["Portfolio: Transactions", "#/transactions", "trades cash"],
-  ["Alerts", "#/alerts", "needs attention"],
-  ["Research", "#/research", "ticker lookup"],
-  ["Ideas: Discovery", "#/screener", "screener"],
-  ["Screener: all stocks", "#/screen", "screen"],
-  ["Market overview: sectors and movers", "#/market", "market"],
-  ["Daily briefing: fund movers, new events, what is waiting", "#/briefing", "briefing daily today movers"],
-  ["Ideas: Watchlist", "#/watchlist", "lists"],
-  ["Ideas: Pitches", "#/pitches", "votes"],
-  ["Ideas: Track record", "#/track-record", ""],
-  ["Ideas: Paper trading", "#/paper", "season"],
-  ["Market: Macro", "#/macro", "rates fed"],
-  ["Market: Insiders", "#/insiders", "form 4"],
-  ["Market: 13F tracker", "#/13f", "managers"],
-  ["Market: Calendar", "#/calendar", "earnings"],
-  ["Market: Signal matrix", "#/signals/matrix", "signals heatmap holdings"],
-  ["Compare tickers", "#/compare", "side by side peers chart"],
-  ["Settings", "#/settings", "policy members"],
-  ["Notes", "#/notes", ""],
-  ["Portfolio: Cockpit", "#/cockpit", "attribution dashboard"],
-];
-// Agents (members with AI access): pages and actions (WS11).
-const AGENT_PAGES = [
-  ["Agents: Home", "#/agents", "agents running needs approvals"],
-  ["Create agent", "#/agents/new", "new agent build automation"],
-  ["Open feed", "#/feed", "team feed activity"],
-  ["Agents: Ask PIF conversations", "#/agents/ask", "chat history threads"],
-  ["Agents: Approvals", "#/agents/approvals", "proposals"],
-  ["Agents: Activity and cost", "#/agents/activity", "runs spend"],
-  ["Theses", "#/theses", "thesis pillars tracking"],
-  ["Shared memory", "#/memory", "dossier notes remembered"],
-  ["AI spending (admins)", "#/ai-spend", "budget cost cap"],
-  ["Data health (admins)", "#/data-health", "collectors sources warehouse status"],
-  ["Name matches", "#/name-matches", "security master ticker alias review queue"],
-];
+// Pages are generated from the nav manifest (nav.js), so the palette can't drift from the nav.
+// Entries gated "ai" are only offered to members with AI access (and only once you type); "admin" ones to admins.
+const ENTRIES = paletteEntries();
+export const PAGES = ENTRIES.filter(([, , , gate]) => !gate);
+export const AGENT_PAGES = ENTRIES.filter(([, , , gate]) => gate === "ai" || gate === "admin");
 
 // Agents, runs and conversations matching the text (fetched as you type, cached per query).
 const agentHits = new Map();
@@ -70,7 +33,7 @@ function results(q) {
   for (const [name, href, kw] of PAGES) if (match(`${name} ${kw}`)) out.push({ group: "Go to", label: name, href });
   if (can("ai")) {
     if (t && !/^[a-z0-9.\-^=]{1,6}$/i.test(q.trim())) out.unshift({ group: "Ask", label: `Ask PIF: ${q.trim()}`, ask: q.trim() });
-    for (const [name, href, kw] of AGENT_PAGES) if (t && match(`${name} ${kw}`)) out.push({ group: "Agents", label: name, href });
+    for (const [name, href, kw, gate] of AGENT_PAGES) if (t && can(gate) && match(`${name} ${kw}`)) out.push({ group: "Agents", label: name, href });
     const hits = agentHits.get(t.slice(0, 60));
     for (const a of hits?.agents || []) {
       out.push({ group: "Agents", label: `Ask ${a.name}…`, hint: `@${a.slug}`, askFill: `@${a.slug} ` });

@@ -64,3 +64,20 @@
 .signals-stale .btn { margin-left: var(--sp-2); }
 .brief-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 .brief-controls .seg-btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+/* Transactions: preview line, gate dialog, filters, paste import (PR-12) */
+.tx-preview { margin-top: 10px; min-height: 1.4em; color: var(--text); }
+.tx-preview:empty { display: none; }
+.tx-issues { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; color: var(--red); }
+.tx-bad { color: var(--red); }
+.tx-ok { color: var(--green, var(--muted)); }
+.tx-row-bad td { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.tx-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tx-filters input[type="search"] { min-width: 0; flex: 1 1 160px; }
+.tx-import summary { cursor: pointer; }
+.tx-import summary h3 { display: inline; }
+.tx-import textarea { width: 100%; font-family: var(--mono, monospace); font-size: var(--fs-sm); box-sizing: border-box; }
+.tx-import-bar { margin: 8px 0; }
+.gate-form textarea { width: 100%; box-sizing: border-box; }
+.tx-recon { border-left: 3px solid var(--red); padding: 8px 12px; background: color-mix(in srgb, var(--red) 6%, transparent); border-radius: 4px; margin: 0 0 12px; }
+#reconNote:not(.tx-recon) { margin: 0 4px 12px; }
