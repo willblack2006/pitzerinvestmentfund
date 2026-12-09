@@ -24,6 +24,22 @@ services:
         value: "false"
       - key: DB_PATH
         value: /data/pif.db
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: FMP_API_KEY
+        sync: false
+      - key: OFFSITE_BACKUP_ENDPOINT
+        sync: false
+      - key: OFFSITE_BACKUP_BUCKET
+        sync: false
+      - key: OFFSITE_BACKUP_ACCESS_KEY_ID
+        sync: false
+      - key: OFFSITE_BACKUP_SECRET_ACCESS_KEY
+        sync: false
+      - key: REQUEST_DEADLINE_MS
+        sync: false
+      - key: JOB_LOCKS
+        sync: false
     disk:
       name: pif-data
       mountPath: /data
