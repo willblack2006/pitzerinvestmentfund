@@ -1153,7 +1153,8 @@ test("chart indicators: SMA, EMA, Bollinger, RSI, MACD, ATR, VWAP, Heikin Ashi",
   assert.ok(ha.every((b) => b.high >= Math.max(b.open, b.close) && b.low <= Math.min(b.open, b.close)));
 });
 
-test("backup: daily snapshot, newest few kept, hand-made backups untouched", async () => {
+// SQLite-only: lib/backup.js uses VACUUM INTO and only runs when the app is on SQLite (Postgres has lib/backupPg.js).
+test("backup: daily snapshot, newest few kept, hand-made backups untouched", { skip: process.env.DB_DRIVER === "postgres" && "SQLite-only feature" }, async () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const Database = require("libsql");
   const adb = require("../lib/db");
