@@ -527,3 +527,10 @@ Format:
 - New agent tools in `lib/agents/dataTools.js`: `get_red_flags`, `get_estimate_revisions` (per symbol), `screen_stocks` (same registry and validator as the plain-English screener; returns a `#/screen?...` link). Ask PIF picks these up automatically.
 - Screener "Start from" screens (Value, Quality compounders, Dividend income, Momentum, Small-cap growth, Beaten down, Short squeeze watch) in `public/views/screen.js`.
 - Not built (need a new table + migration, so a separate lane-A change): saved-screen alerts when names enter or leave a view, custom formula fields, point-in-time backtest.
+
+## 2026-12-09 — Claude (E1 Reporting: FD-29 report, FD-30 one-pager, FD-31 review pack)
+- `lib/reports.js` + `routes/reports.js` (auto-mounted, all `requireSignedIn`): `GET /api/reports/fund` (+ `.csv`), `/reports/position/:symbol`, `/reports/pack`; `?from=&to=` default last 90 days. Holdings, weights (NAV incl. cash, cash a row), gain come from `lib/metrics` (`portfolio.currentValuation`); return from `portfolio.twr` over `nav_history` (with the last snapshot before the period as baseline); Sharpe from `lib/metrics/risk` vs FRED DTB3, shown only with 20+ daily returns. Missing data is null with a `missing` note.
+- UI: `public/views/reports.js` (`#/reports`, `#/reports/pack`, `#/reports/position/:symbol`), print CSS in `public/css/reports.css` (browser Print > Save as PDF; one page per one-pager in the pack). Nav: Holdings > Reports segment. Smoke ROUTES includes `reports`.
+- Holdings in a report are as of today's prices, not period end (stated on the page); there is no historical position snapshot per date beyond `nav_history.positions`.
+- One-pager key stats come from the stored Finviz screener snapshot; news from `tickerLatest` (briefs, alt events, Finviz headlines when keyed); only club-visible notes are printed.
+- Not done: AI summary (optional), pack CSV, attribution/calibration/learn-progress sections of FD-31, slides outline. Test: `test/e1Reporting.test.js`.

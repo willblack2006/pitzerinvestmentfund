@@ -23,6 +23,7 @@ export const SECTIONS = [
           { href: "#/", label: "Positions" },
           { href: "#/cockpit", label: "Cockpit summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "attribution dashboard fund summary" },
           { href: "#/dividends", label: "Dividends", desc: "Dividend income received and expected for the next 12 months.", kw: "income yield payout" },
+          { href: "#/reports", label: "Reports", desc: "Printable fund report, a one-pager per holding, and the semester or annual review pack.", kw: "report pdf print csv export one-pager pack semester annual" },
         ],
       }),
       T("Performance", "#/performance", "Fund return against benchmarks, with rolling windows and attribution.", "returns benchmark twr", {
