@@ -8,7 +8,7 @@ import { noteCounts, noteMarker } from "../notes.js";
 
 export const title = "Portfolio";
 
-const state = { positions: [], quotes: {}, market: null, sort: { key: "marketValue", dir: -1 }, filter: "", signals: {}, signalsLoaded: false, period: "all", bases: null, basesError: null, cash: null, dividends: null, selected: null, bars: {}, theses: {} };
+const state = { positions: [], quotes: {}, market: null, sort: { key: "marketValue", dir: -1 }, filter: "", signals: {}, signalsLoaded: false, period: "all", bases: null, basesError: null, cash: null, summary: null, dividends: null, selected: null, bars: {}, theses: {} };
 
 // Time frames for the gain columns and summary. "all" = since purchase (vs cost basis);
 // "1d" = live day change; the rest compare the live price with the close before the frame
@@ -51,79 +51,82 @@ function signalBadges(symbol) {
     : chip(b, `href="#/research/${encodeURIComponent(symbol)}${TAB[b.type] || ""}"`)).join("");
 }
 
-// Overlay live quotes on the stored positions: price, market value and today's move. The
-// stored price/value remain the fallback when a quote is unavailable.
-function withLive(positions) {
+// Value, price, weight (of NAV incl. cash) and the day's move all come from the server
+// (lib/metrics via /api/positions/summary), so this page shows the same numbers as Cockpit and
+// Allocation. Weights arrive as fractions and are shown as percent.
+function withDerived(positions) {
   return positions.map((p) => {
-    const q = state.quotes[p.symbol];
-    if (!q) return { ...p, live: false, dayChange: null, dayChangePct: null };
-    return {
+    const r = {
       ...p,
-      live: true,
-      lastPrice: q.price,
-      marketValue: q.price * p.shares,
-      dayChange: q.change != null ? q.change * p.shares : null,
-      dayChangePct: q.changePct ?? null,
-      prevValue: q.previousClose != null ? q.previousClose * p.shares : null,
+      live: p.priceSource === "live",
+      lastPrice: p.price ?? p.lastPrice,
+      marketValue: p.value ?? p.marketValue,
+      dayChange: p.dayChange ?? null,
+      dayChangePct: p.dayReturn == null ? null : p.dayReturn * 100,
+      prevValue: p.previousClose != null ? p.previousClose * p.shares : null,
+      weight: p.weight == null ? null : p.weight * 100,
     };
+    return { ...r, ...periodFigures(r) };
   });
 }
 
-function withDerived(positions) {
-  positions = withLive(positions);
-  const totalValue = positions.reduce((s, p) => s + p.marketValue, 0);
-  return positions.map((p) => ({
-    ...p,
-    ...periodFigures(p),
-    weight: totalValue ? (p.marketValue / totalValue) * 100 : 0,
-  }));
+// Position cap from the policy settings (percent), or null when none is set: no cap label then.
+const cap = () => state.summary?.maxPositionPct ?? null;
+const overCap = (w) => cap() != null && w != null && Math.round(w * 10) / 10 > cap();
+// Share classes of one company (GOOG + GOOGL) are checked against the cap together.
+function capGroupNote(symbol) {
+  const g = (state.summary?.shareClassGroups || []).find((x) => x.symbols.includes(symbol));
+  if (!g) return "";
+  const w = g.weight * 100;
+  return ` <span class="muted small">${esc(g.label)}: ${w.toFixed(1)}% combined${overCap(w) ? ` <span class="hold-cap">above ${cap()}% cap</span>` : ""}</span>`;
 }
 
 function renderSummary(rows) {
   const totalCost = rows.reduce((s, r) => s + r.totalCost, 0);
   const totalValue = rows.reduce((s, r) => s + r.marketValue, 0);
-  const cash = Number.isFinite(state.cash) ? state.cash : 0;
-  const portfolioTotal = totalValue + cash;
+  // NAV needs cash; until it's known show "…" rather than a total without it (N-13).
+  const sum = state.summary;
+  const cash = sum ? sum.cash : null;
+  const portfolioTotal = sum ? sum.nav : null;
   const share = (v) => (portfolioTotal ? `${((v / portfolioTotal) * 100).toFixed(1)}% of portfolio` : "");
   const div = state.dividends;
   // Gain for the selected frame, over the positions that have a figure for it.
   const known = rows.filter((r) => r.gain != null && r.baseValue);
   const totalGain = known.reduce((s, r) => s + r.gain, 0);
   const totalBase = known.reduce((s, r) => s + r.baseValue, 0);
-  const totalGainPct = totalBase ? (totalGain / totalBase) * 100 : 0;
+  const totalGainPct = totalBase ? (totalGain / totalBase) * 100 : null;
   const winners = known.filter((r) => r.gain > 0).length;
   const losers = known.filter((r) => r.gain < 0).length;
   const pending = !["all", "1d"].includes(state.period) && !state.bases;
   const since = state.bases?.starts?.[state.period];
   const gainSub = state.period === "all"
-    ? `${signed(totalGainPct, fmtPct(totalGainPct))} on ${fmtUSD(totalCost)} cost`
-    : `${signed(totalGainPct, fmtPct(totalGainPct))}${since ? ` since the ${since} close` : ""} · today's shares, price only${known.length < rows.length ? ` · ${rows.length - known.length} without data` : ""}`;
-  const liveRows = rows.filter((r) => r.dayChange != null && r.prevValue);
-  const dayChange = liveRows.reduce((s, r) => s + r.dayChange, 0);
-  const dayBase = liveRows.reduce((s, r) => s + r.prevValue, 0);
-  // Day change as a share of the whole portfolio (cash included), the way Schwab reports it.
-  const dayPct = dayBase ? (dayChange / (dayBase + cash)) * 100 : null;
+    ? `${totalGainPct == null ? "—" : signed(totalGainPct, fmtPct(totalGainPct))} on ${fmtUSD(totalCost)} cost`
+    : `${totalGainPct == null ? "—" : signed(totalGainPct, fmtPct(totalGainPct))}${since ? ` since the ${since} close` : ""} · today's shares, price only${known.length < rows.length ? ` · ${rows.length - known.length} without data` : ""}`;
+  // Day change as a share of yesterday's NAV (cash included), the same fundDay() as Today and Cockpit.
+  const fd = sum?.fundDay;
+  const dayChange = fd?.change ?? null;
+  const dayPct = fd?.pctOfNAV == null ? null : fd.pctOfNAV * 100;
 
-  const topFive = [...rows].sort((a, b) => b.weight - a.weight).slice(0, 5).reduce((t, r) => t + r.weight, 0);
+  const topFive = [...rows].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)).slice(0, 5).reduce((t, r) => t + (r.weight ?? 0), 0);
 
   const fig = (label, value, sub = "") => `<div class="hold-fig"><div class="hold-fig-label">${label}</div><div class="hold-fig-value">${value}</div>${sub ? `<div class="hold-fig-sub">${sub}</div>` : ""}</div>`;
   el("summary").innerHTML =
-    fig("Net asset value", fmtUSD(portfolioTotal), liveRows.length ? `${dayLabel()} ${signed(dayChange, fmtUSD(dayChange))} (${fmtPct(dayPct)})` : "Invested + cash") +
+    fig("Net asset value", portfolioTotal == null ? `<span class="muted">…</span>` : fmtUSD(portfolioTotal), dayChange != null ? `${dayLabel()} ${signed(dayChange, fmtUSD(dayChange))}${dayPct != null ? ` (${fmtPct(dayPct)})` : ""}${fd.covered < fd.total ? ` · ${fd.covered} of ${fd.total} priced` : ""}` : "Invested + cash") +
     fig(state.period === "all" ? "Total gain" : `Gain, ${esc(periodLabel(state.period))}`,
       pending ? `<span class="muted">${state.basesError ? "Unavailable" : "…"}</span>` : signed(totalGain, fmtUSD(totalGain)),
       pending ? (state.basesError ? esc(state.basesError) : "Fetching price history") : gainSub) +
-    fig("Cash", state.cash == null ? "…" : fmtUSD(cash), share(cash)) +
+    fig("Cash", cash == null ? "…" : fmtUSD(cash), cash == null ? "" : share(cash)) +
     fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">…</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} received so far</a>` : "");
   el("summaryMore").innerHTML = `
     <span>${rows.length} positions · ${share(totalValue).replace(" of portfolio", "")} invested</span>
     <span>${pending ? "…" : `${winners} up, ${losers} down`} ${state.period === "all" ? "vs cost" : esc(periodLabel(state.period))}</span>
-    <span>Top 5 are ${topFive.toFixed(1)}% of invested</span>`;
+    <span>Top 5 are ${portfolioTotal == null ? "…" : `${topFive.toFixed(1)}%`} of the fund</span>`;
 }
 
 // Concentration view: the biggest weights as labelled bars (a list, so it reads fine
-// without the visual), with a gentle flag on any single name above 10%.
+// without the visual), with a gentle flag on any name above the policy cap (when one is set).
 function renderConcentration(rows) {
-  const top = [...rows].sort((a, b) => b.weight - a.weight).slice(0, 8);
+  const top = [...rows].filter((r) => r.weight != null).sort((a, b) => b.weight - a.weight).slice(0, 8);
   const max = top[0]?.weight || 1;
   if (!el("concentration")) return;
   el("concentration").innerHTML = `
@@ -132,10 +135,11 @@ function renderConcentration(rows) {
       ${top.map((r) => `
         <li>
           <a href="#/research/${encodeURIComponent(r.symbol)}" class="bar-label">${esc(r.symbol)}</a>
-          <span class="bar-track" aria-hidden="true"><span class="bar-fill ${r.weight > 10 ? "bar-warn" : ""}" style="width:${(r.weight / max) * 100}%"></span></span>
+          <span class="bar-track" aria-hidden="true"><span class="bar-fill ${overCap(r.weight) ? "bar-warn" : ""}" style="width:${(r.weight / max) * 100}%"></span></span>
           <span class="bar-value">${r.weight.toFixed(1)}%</span>
         </li>`).join("")}
-    </ol>`;
+    </ol>
+    ${state.summary?.cashWeight != null ? `<p class="muted small">Cash ${(state.summary.cashWeight * 100).toFixed(1)}% · weights are of fund value incl. cash${cap() != null ? ` · cap ${cap()}%` : ""}</p>` : ""}`;
 }
 
 // Table columns the member can show or hide (the ticker always shows). A column with
@@ -144,9 +148,9 @@ const periodShort = () => PERIODS.find(([p]) => p === state.period)[1];
 const COLS = [
   { key: "signals", label: "Signals", plain: true, empty: (rows) => state.signalsLoaded && !rows.some((r) => state.signals[r.symbol]?.badges?.length),
     cell: (r) => `<td class="signals-cell">${signalBadges(r.symbol)}</td>` },
-  { key: "weight", label: "Weight", cell: (r) => `<td>${r.weight.toFixed(1)}%</td>` },
+  { key: "weight", label: "Weight", cell: (r) => `<td>${r.weight == null ? `<span class="muted">—</span>` : `${r.weight.toFixed(1)}%`}</td>` },
   { key: "shares", label: "Shares", cell: (r) => `<td>${r.shares.toLocaleString()}</td>` },
-  { key: "lastPrice", label: "Price", cell: (r) => `<td>${fmtUSD(r.lastPrice)}${r.live ? "" : `<span class="stale-dot" title="Live price unavailable, showing the last saved price" aria-label="saved price, not live">*</span>`}</td>` },
+  { key: "lastPrice", label: "Price", cell: (r) => `<td>${fmtUSD(r.lastPrice)}${r.live ? "" : `<span class="stale-dot" title="Live price unavailable, showing the last saved price${r.asOf ? ` (${esc(String(r.asOf).slice(0, 10))})` : ""}" aria-label="saved price, not live">*</span>`}</td>` },
   { key: "dayChangePct", label: "Day", cell: (r) => `<td>${r.dayChangePct == null ? `<span class="muted">—</span>` : signed(r.dayChangePct, fmtPct(r.dayChangePct))}</td>` },
   { key: "avgCost", label: "Avg cost", cell: (r) => `<td>${fmtUSD(r.avgCost)}</td>` },
   { key: "marketValue", label: "Market value", cell: (r) => `<td>${fmtUSD(r.marketValue)}</td>` },
@@ -225,7 +229,7 @@ function renderTable() {
       </th>
       ${cols.map((c) => c.cell(r)).join("")}
     </tr>
-  `).join("");
+  `).join("") + cashRowHtml(cols);
 
   el("tableEmpty").innerHTML = rows.length
     ? ""
@@ -240,6 +244,14 @@ function renderTable() {
   });
   el("filterCount").textContent = state.filter ? `${rows.length} of ${all.length} positions shown` : "";
   if (state.selected) renderInspector();
+}
+
+// Cash pinned under the holdings, so the Weight column totals 100%.
+function cashRowHtml(cols) {
+  const sum = state.summary;
+  if (!sum || state.filter) return "";
+  const cell = (c) => c.key === "weight" ? `<td>${sum.cashWeight == null ? "—" : `${(sum.cashWeight * 100).toFixed(1)}%`}</td>` : c.key === "marketValue" ? `<td>${fmtUSD(sum.cash)}</td>` : `<td></td>`;
+  return `<tr class="cash-row"><th scope="row" class="left sticky-col">Cash</th>${cols.map(cell).join("")}</tr>`;
 }
 
 // ---- Inspector: the selected holding's details beside the table (a bottom sheet on phones) ----
@@ -276,7 +288,7 @@ function renderInspector() {
       <dt>Shares</dt><dd>${r.shares.toLocaleString()}</dd>
       <dt>Value</dt><dd>${fmtUSD(r.marketValue)}</dd>
       <dt>Avg cost</dt><dd>${fmtUSD(r.avgCost)}</dd>
-      <dt>Weight</dt><dd>${r.weight.toFixed(1)}%${r.weight > 10 ? ` <span class="hold-cap">above 10% cap</span>` : ""}</dd>
+      <dt>Weight</dt><dd>${r.weight == null ? "—" : `${r.weight.toFixed(1)}% of fund`}${overCap(r.weight) ? ` <span class="hold-cap">above ${cap()}% cap</span>` : ""}${capGroupNote(r.symbol)}</dd>
       <dt>${state.period === "all" ? "Gain" : `Gain, ${esc(periodLabel(state.period))}`}</dt><dd>${r.gain == null ? "—" : `${signed(r.gain, fmtUSD(r.gain))} <span class="small">${signed(r.gainPct, fmtPct(r.gainPct))}</span>`}</dd>
     </dl></div>
     ${th ? `<div class="hold-insp-sec"><div class="hold-aside-title">Thesis</div>
@@ -302,8 +314,15 @@ async function inspect(symbol) {
   if (can("ai") && !(s in state.theses)) api(`/api/theses/${encodeURIComponent(s)}`).then((r) => { state.theses[s] = r?.summary || null; }).catch(() => { state.theses[s] = null; }).then(() => state.selected === s && renderInspector());
 }
 
+async function loadSummary() {
+  const sum = await api("/api/positions/summary");
+  state.summary = sum;
+  state.positions = sum.positions;
+  state.cash = sum.cash;
+}
+
 async function loadPositions() {
-  state.positions = await api("/api/positions");
+  await loadSummary();
   state.bases = null; // a new or removed position changes the symbol list
   renderTable();
   loadBases();
@@ -332,12 +351,13 @@ function marketLine() {
 async function refreshQuotes() {
   const symbols = state.positions.map((p) => p.symbol);
   if (!symbols.length) return;
-  try {
-    const r = await api(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
-    state.quotes = r.quotes;
-    state.market = { marketState: r.marketState, asOf: r.asOf };
-  } catch (err) {
-    state.market = { error: err.message };
+  // Quotes give the market state line; the numbers come from the server summary.
+  const [q] = await Promise.allSettled([api(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`), loadSummary()]);
+  if (q.status === "fulfilled") {
+    state.quotes = q.value.quotes;
+    state.market = { marketState: q.value.marketState, asOf: q.value.asOf };
+  } else {
+    state.market = { error: q.reason?.message || "unavailable" };
   }
   if (!el("tbody")) return; // navigated away
   // Re-render without losing the user's place: keep focus on the same control.
@@ -548,7 +568,7 @@ export async function mount(container) {
   state.bases = null; // re-fetched per visit (server caches the histories for 6h)
   state.period = getPref("holdingsPeriod", "all");
   try {
-    state.positions = await api("/api/positions");
+    await loadSummary();
   } catch (err) {
     container.innerHTML = subTabs(PORTFOLIO_TABS, "#/") + pageHead("Portfolio") + errorState({ title: "Couldn't load holdings.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
@@ -619,7 +639,6 @@ export async function mount(container) {
   const loadNoteMarkers = () => noteCounts().then((m) => { state.noteCounts = m; if (el("tbody")) renderTable(); });
   loadNoteMarkers();
   window.addEventListener("pif:notes-changed", loadNoteMarkers, { once: true });
-  api("/api/settings").then((s) => { state.cash = Number(s.cash) || 0; if (el("tbody")) renderTable(); }).catch(() => { /* cash card shows … */ });
   api("/api/dividends").then((d) => { state.dividends = d; if (el("tbody")) renderTable(); }).catch(() => { /* card stays loading */ });
   container.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
     state.period = b.dataset.period;

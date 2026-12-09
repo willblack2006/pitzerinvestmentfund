@@ -19,6 +19,9 @@ export async function mount(container) {
   const breaches = a.checks.filter((c) => c.level === "breach");
   const watches = a.checks.filter((c) => c.level === "watch");
   const sectors = a.sectors.filter((r) => r.weight > 0 || (r.benchmarkWeight ?? 0) > 0);
+  // Cash is pinned as its own row so the fund column totals 100% (weights are of NAV incl. cash).
+  const cashRow = a.cashSector || { sector: "Cash", weight: a.cashPct, value: a.cash };
+  const withCash = [...sectors, { ...cashRow, isCash: true, symbols: [], benchmarkWeight: null, active: null }];
 
   container.innerHTML = `
     ${subTabs(PORTFOLIO_TABS, "#/allocation")}
@@ -46,13 +49,14 @@ export async function mount(container) {
       <div class="stat"><div class="label">Total fund value</div><div class="value">${fmtUSD(a.total)}</div></div>
       <div class="stat"><div class="label">Invested</div><div class="value">${fmtUSD(a.invested)}</div></div>
       <div class="stat"><div class="label">Cash</div><div class="value">${fmtUSD(a.cash)}</div><div class="sub">${a.cashPct.toFixed(1)}% of fund${a.cash === 0 ? " · record deposits under Transactions" : ""}</div></div>
-      <div class="stat"><div class="label">Sectors held</div><div class="value">${a.sectors.filter((r) => r.weight > 0).length}</div><div class="sub">of 11 GICS sectors</div></div>
+      <div class="stat"><div class="label">Sectors held</div><div class="value">${a.sectors.filter((r) => r.weight > 0 && r.checkable !== false).length}</div><div class="sub">of 11 GICS sectors</div></div>
     </section>
 
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="sec-h">
         <div class="panel-head"><h3 id="sec-h">Sector weights vs ${esc(a.sectorBenchmarkLabel)}</h3><span class="muted small">${a.sectorBenchmark !== a.benchmark ? `Fund benchmark (${esc(a.benchmarkLabel)}) has no sector breakdown, so the S&amp;P 500 is shown. ` : ""}${a.sectorCoverage > 0 && a.sectorCoverage < 0.999 ? `Sectors of the blend's equity part (${(a.sectorCoverage * 100).toFixed(0)}% of it), scaled to 100%. ` : ""}<a href="#/settings">Change benchmark</a></span></div>
-        <div class="chart-box chart-tall"><canvas id="secChart" role="img" aria-label="${esc(sectors.map((r) => `${r.sector}: fund ${r.weight.toFixed(1)}%, benchmark ${r.benchmarkWeight?.toFixed(1) ?? "n/a"}%`).join("; "))}"></canvas></div>
+        ${a.sectorDataUnavailable ? `<p class="small tone-warn">Sector data unavailable for some holdings right now, so they show as "Unclassified". That bucket isn't checked against the sector limit.</p>` : ""}
+        <div class="chart-box chart-tall"><canvas id="secChart" role="img" aria-label="${esc(withCash.map((r) => `${r.sector}: fund ${r.weight.toFixed(1)}%, benchmark ${r.benchmarkWeight?.toFixed(1) ?? "n/a"}%`).join("; "))}"></canvas></div>
       </section>
       <section class="panel span-full" aria-labelledby="sectbl-h">
         <h3 id="sectbl-h">Over- and underweights</h3>
@@ -60,12 +64,12 @@ export async function mount(container) {
           <table class="mini-table">
             <caption class="sr-only">Sector weights, benchmark weights and active weight</caption>
             <thead><tr><th scope="col">Sector</th><th scope="col" class="num">Fund</th><th scope="col" class="num">${esc(a.sectorBenchmark)}</th><th scope="col" class="num">Active</th><th scope="col">Holdings</th></tr></thead>
-            <tbody>${sectors.map((r) => `<tr>
+            <tbody>${withCash.map((r) => `<tr${r.isCash ? ` class="cash-row"` : ""}>
               <th scope="row">${esc(r.sector)}</th>
               <td class="num">${r.weight.toFixed(1)}%</td>
               <td class="num">${r.benchmarkWeight != null ? r.benchmarkWeight.toFixed(1) + "%" : "—"}</td>
               <td class="num">${r.active == null ? "—" : `<span class="${Math.abs(r.active) > 10 ? (r.active > 0 ? "tone-bad" : "tone-warn") : ""}">${r.active > 0 ? "+" : ""}${r.active.toFixed(1)} pts</span>`}</td>
-              <td class="small">${r.symbols.map((sym) => `<a href="#/research/${encodeURIComponent(sym)}">${esc(sym)}</a>`).join(", ") || `<span class="muted">none: <a href="#/screener">find ideas</a></span>`}</td>
+              <td class="small">${r.symbols.map((sym) => `<a href="#/research/${encodeURIComponent(sym)}">${esc(sym)}</a>`).join(", ") || (r.isCash ? "" : `<span class="muted">none: <a href="#/screener">find ideas</a></span>`)}</td>
             </tr>`).join("")}</tbody>
           </table>
         </div>
@@ -74,10 +78,10 @@ export async function mount(container) {
     </div>`;
 
   barChart(el("secChart"), {
-    labels: sectors.map((r) => r.sector),
+    labels: withCash.map((r) => r.sector),
     datasets: [
-      { label: "Fund", data: sectors.map((r) => r.weight), color: "--s1" },
-      { label: a.sectorBenchmark, data: sectors.map((r) => r.benchmarkWeight ?? 0), color: "--s2" },
+      { label: "Fund", data: withCash.map((r) => r.weight), color: "--s1" },
+      { label: a.sectorBenchmark, data: withCash.map((r) => r.benchmarkWeight ?? 0), color: "--s2" },
     ],
     yFormat: (v) => `${Number(v).toFixed(0)}%`,
     horizontal: true,

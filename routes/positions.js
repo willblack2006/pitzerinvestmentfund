@@ -3,12 +3,39 @@ const adb = require("../lib/db");
 const { sqlNow } = require("../lib/db/time");
 const { requireTrader } = require("../middleware/auth");
 const { fundChanged } = require("../lib/events");
+const { currentValuation } = require("../lib/portfolio");
+const M = require("../lib/metrics");
 
 const router = express.Router();
 
+// Stored rows plus the lib/metrics valuation (value, price, priceSource, asOf, stale, weight
+// of NAV incl. cash, gainPct from total cost), so no page recomputes them.
+async function valued() {
+  const { rows, v, settings } = await currentValuation();
+  return { rows, v, s: settings };
+}
+const merge = (rows, v) => rows.map((r, i) => {
+  const m = v.rows[i];
+  return { ...r, value: m.value, price: m.price, priceSource: m.priceSource, asOf: m.asOf, stale: m.stale, weight: m.weight, gainPct: m.gainPct,
+    dayChange: m.dayChange, dayReturn: m.dayReturn, previousClose: m.previousClose };
+});
+
 router.get("/positions", async (req, res) => {
-  const rows = await adb.many("SELECT * FROM positions ORDER BY symbol ASC");
-  res.json(rows);
+  const { rows, v } = await valued();
+  res.json(merge(rows, v));
+});
+
+// Everything the Holdings page needs in one read: rows, the pinned Cash row, NAV, the day's
+// move (fundDay), the position cap from settings and share-class groups checked against it.
+router.get("/positions/summary", async (req, res) => {
+  const { rows, v, s } = await valued();
+  const positions = merge(rows, v);
+  res.json({
+    positions, nav: v.nav, invested: v.invested, cash: v.cash, cashWeight: v.cashWeight,
+    cashRow: M.cashRow(v), fundDay: M.fundDay(v.rows, v.cash),
+    maxPositionPct: s.maxPositionPct ?? null, shareClassGroups: M.shareClassGroups(v.rows),
+    priceCoverage: v.coverage, pricesAsOf: v.asOf,
+  });
 });
 
 router.post("/positions", requireTrader, async (req, res) => {

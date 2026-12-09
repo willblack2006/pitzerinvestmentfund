@@ -263,7 +263,7 @@ function portfolioSection() {
     <section class="panel pf-panel" aria-labelledby="pf-h">
       <div class="panel-head"><h3 id="pf-h" class="sec-title">Our portfolio</h3><a class="small" href="#/">Holdings →</a></div>
       <div class="pf-big">${change(p.dayPct, "market")}<span class="pf-dollars">${money(p.dayChange)}</span></div>
-      <p class="muted small">${live.marketState === "REGULAR" ? "So far today" : "Last session"} · ${p.covered} of ${p.total} holdings priced</p>
+      <p class="muted small">${live.marketState === "REGULAR" ? "So far today" : "Last session"} · ${p.covered} of ${p.total} holdings priced · % of fund value, cash included</p>
       <div class="pf-bar" role="img" aria-label="${p.up} holdings up, ${p.down} down"><span class="pf-up" style="width:${(p.up / total) * 100}%"></span><span class="pf-down" style="width:${(p.down / total) * 100}%"></span></div>
       <div class="pf-bar-legend small"><span>${p.up} up</span><span>${p.down} down</span></div>
       <div class="pf-movers">
