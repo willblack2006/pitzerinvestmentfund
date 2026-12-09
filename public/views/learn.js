@@ -58,9 +58,11 @@ export async function mount(container) {
           <p class="small">${sum.finished ? "You've been through the whole path. Keep going with real pitches and votes." : `${sum.count} of ${sum.total} steps done${sum.next ? `. Next: <strong>${esc(sum.next.title)}</strong>` : ""}.`}
             <a href="#/glossary">Glossary</a></p>
         </div>
+        <div id="learnPaths"></div>
         ${LESSONS.map((l) => lessonHtml(l, done, read, l.id === openId)).join("")}
         <p class="muted small">Educational material, not investment advice. Paper trades use virtual money.</p>
       </div>`;
+    import("./learnPaths.js").then((m) => m.mountPaths(container.querySelector("#learnPaths"))).catch(() => {});
     container.querySelectorAll(".learn-opt").forEach((b) => b.addEventListener("click", () => {
       const f = b.closest(".learn-q");
       const item = QUIZ[f.dataset.lesson][+f.dataset.q];

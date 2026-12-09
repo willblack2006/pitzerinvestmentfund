@@ -595,7 +595,7 @@ export async function mount(container, params, opts = {}) {
       </div>
     </div>
     ${partial.length ? `<p class="notice" role="note">Some data couldn't be loaded because the data source was unreachable (${partial.map(esc).join(", ")}). Fund data on this page is unaffected.</p>` : ""}
-    ${tab === "overview" && unlocked ? `<div id="universeCard"></div>` : ""}
+    ${tab === "overview" && unlocked ? `<div id="trustStrip"></div><div id="universeCard"></div><div id="peerStrip"></div>` : ""}
     <div class="rdoc">
       <nav class="rdoc-outline" aria-label="${esc(symbol)} research sections">
         ${TABS.map(([k, label]) => `<a class="rdoc-link" data-sec="${k}" href="${k === "overview" ? base : `${base}/${k}`}"${k === tab ? ' aria-current="true"' : ""}>${label}</a>`).join("")}
@@ -603,6 +603,10 @@ export async function mount(container, params, opts = {}) {
       <div class="rdoc-body" id="tabBody"></div>
     </div>`;
 
+  if (tab === "overview" && unlocked) {
+    import("../ui/trust.js").then((m) => m.mountTrustStrip(el("trustStrip"), api, ["prices", "screener", "insiders", "congress", "thirteenf"])).catch(() => {});
+    import("./research/peerStrip.js").then((m) => m.mountPeerStrip(el("peerStrip"), symbol)).catch(() => {});
+  }
   if (tab === "overview" && unlocked) import("./research/universeCard.js").then((m) => m.mountUniverseCard(el("universeCard"), symbol)).catch(() => {});
   const body = el("tabBody");
   const tctx = { symbol, data, fund, price, unlocked, isFinancial: isFinancialSector(data) };

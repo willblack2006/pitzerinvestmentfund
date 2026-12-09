@@ -144,6 +144,7 @@ app.use("/api", portfolioRouter);
 app.use("/api", require("./routes/rebalance")); // E2: targets, drift calendar, what-if, liquidity
 app.use("/api", require("./routes/meetings")); // E4: meetings, idea pipeline, coverage, rubric, journal
 app.use("/api", require("./routes/earningsReview")); // E5: earnings-week pack, reaction history, sizing helper, review queue, bear-case batch
+app.use("/api", require("./routes/e6")); // E6: peers, convergence, KPI drift, Fama-French, memory browser, learning paths
 app.use("/api", todayRouter);
 app.use("/api", dividendsRouter);
 app.use("/api", pitchesRouter);

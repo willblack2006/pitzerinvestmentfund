@@ -69,6 +69,7 @@ export async function mount(container) {
        ${d.benchmarkValue !== d.fundBenchmark ? `<button type="button" class="btn-link small" id="resetBench">Use the fund's benchmark</button>` : ""}`)}
 
     ${staleLine(d)}
+    <div id="trustStrip"></div>
     <div class="range-bar" role="group" aria-label="Date range for the charts">
       <span class="muted small">Range</span>
       <div class="seg seg-sm">${RANGES.map(([k, l]) => `<button type="button" class="seg-btn" data-range="${k}" aria-pressed="${!rb.custom && rv.range === k}">${l}</button>`).join("")}</div>
@@ -124,6 +125,7 @@ export async function mount(container) {
       </section>
     </div>
     <div class="tab-grid" id="perfExtras"></div>`;
+  import("../ui/trust.js").then((m) => m.mountTrustStrip(container.querySelector("#trustStrip"), api, ["prices", "nav", "factors"])).catch(() => {});
   mountPerformanceExtras(el("perfExtras"));
 
   // Your pick is saved as your default "Compare with" everywhere (Allocation, Risk, Backtester…).

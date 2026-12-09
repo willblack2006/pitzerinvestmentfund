@@ -23,6 +23,7 @@ export const SECTIONS = [
           { href: "#/", label: "Positions" },
           { href: "#/cockpit", label: "Cockpit summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "attribution dashboard fund summary" },
           { href: "#/dividends", label: "Dividends", desc: "Dividend income received and expected for the next 12 months.", kw: "income yield payout" },
+          { href: "#/data-trust", label: "Data trust", desc: "Where each key number comes from, when it is from, and whether it is fresh, stale or missing.", kw: "freshness stale source as of provenance badges" },
           { href: "#/reports", label: "Reports", desc: "Printable fund report, a one-pager per holding, and the semester or annual review pack.", kw: "report pdf print csv export one-pager pack semester annual" },
           { href: "#/review-queue", label: "Review queue", desc: "Holdings ordered by how much they need a review: time since review, drawdown, thesis staleness and upcoming earnings.", kw: "review stale drawdown queue coverage" },
         ],
@@ -31,6 +32,7 @@ export const SECTIONS = [
         segments: [
           { href: "#/performance", label: "Returns" },
           { href: "#/factors", label: "Factors", desc: "Style exposures (value, growth, momentum, size) of the holdings.", kw: "style exposure value growth momentum" },
+          { href: "#/fama-french", label: "Fama-French", desc: "Regress the fund's returns on market, size, value and momentum factors: betas, alpha and R-squared.", kw: "regression alpha beta factor model french" },
         ],
       }),
       T("Risk", "#/risk", "Drawdown, beta, volatility and how much the fund could lose.", "drawdown beta var volatility"),
@@ -51,7 +53,13 @@ export const SECTIONS = [
     tabs: [
       T("Lookup", "#/research", "Open any ticker: price, financials, filings, valuation and the fund's own notes.", "ticker lookup company search"),
       T("Compare", "#/compare", "Two to five tickers side by side: price, valuation and quality.", "side by side peers chart"),
-      T("Theses", "#/theses", "The fund's investment theses, each with the pillars it depends on.", "thesis pillars tracking", { ai: true, more: true }),
+      T("Theses", "#/theses", "The fund's investment theses, each with the pillars it depends on.", "thesis pillars tracking", {
+        ai: true, more: true,
+        segments: [
+          { href: "#/theses", label: "Theses" },
+          { href: "#/thesis-drift", label: "KPI drift", desc: "Each thesis KPI's latest value against what the thesis expected, with drift flags.", kw: "kpi drift expected thesis metric breach" },
+        ],
+      }),
       T("Notes", "#/notes", "Your private notes and the ones shared with the club.", "notes memo journal", { more: true }),
     ],
   },
@@ -101,6 +109,7 @@ export const SECTIONS = [
           { href: "#/short-interest", label: "Short interest", desc: "Crowded shorts: high days-to-cover and rising short interest.", kw: "shorts days to cover squeeze" },
           { href: "#/13f", label: "13F tracker", desc: "What large managers bought and sold last quarter (SEC 13F filings).", kw: "managers funds holdings 13f" },
           { href: "#/congress", label: "Congress trades", desc: "Stock trades disclosed by members of Congress (weak evidence, for research only).", kw: "senate house politicians" },
+          { href: "#/convergence", label: "Convergence", desc: "Tickers where insiders, Congress and 13F filers moved the same way, ranked with the evidence.", kw: "smart money agree overlap insiders congress 13f" },
           { href: "#/signals/matrix", label: "Signal matrix", desc: "Holdings by signals in one heatmap.", kw: "signals heatmap holdings" },
         ],
       }),
@@ -131,6 +140,7 @@ export const SECTIONS = [
           { href: "#/agents/stats", label: "Stats", desc: "How often each agent runs, and how good its answers are.", kw: "stats metrics quality" },
           { href: "#/feed", label: "Team feed", desc: "Activity from agents and members.", kw: "team feed activity" },
           { href: "#/memory", label: "Shared memory", desc: "What the agents remember about each name.", kw: "dossier remembered" },
+          { href: "#/agent-memory", label: "Memory browser", desc: "Read-only list of everything agents stored, plus the blackboard. Admins can delete an entry.", kw: "memory blackboard stored delete audit" },
         ],
       }),
       T("Approvals", "#/agents/approvals", "Agent proposals waiting for a member's decision.", "proposals approve", { ai: true }),

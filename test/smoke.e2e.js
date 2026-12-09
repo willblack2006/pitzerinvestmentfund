@@ -11,7 +11,7 @@ function loadPlaywright() {
   return require(require("node:path").join(root, "playwright"));
 }
 
-const ROUTES = ["", "today", "briefing", "cockpit", "performance", "risk", "allocation", "rebalance", "rebalance/calendar", "rebalance/whatif", "rebalance/liquidity", "reports", "pitches", "meetings", "pipeline", "coverage", "journal", "alerts", "screen", "screen-watch", "screen-watch/alerts", "screen-watch/heatmap", "screen-watch/backtest", "screener", "research", "research/AAPL", "compare", "notes", "market", "insiders", "13f", "macro", "calendar", "earnings-week", "review-queue", "paper", "settings", "no-such-page"];
+const ROUTES = ["", "today", "briefing", "cockpit", "performance", "risk", "allocation", "rebalance", "rebalance/calendar", "rebalance/whatif", "rebalance/liquidity", "reports", "pitches", "meetings", "pipeline", "coverage", "journal", "convergence", "thesis-drift", "fama-french", "agent-memory", "data-trust", "alerts", "screen", "screen-watch", "screen-watch/alerts", "screen-watch/heatmap", "screen-watch/backtest", "screener", "research", "research/AAPL", "compare", "notes", "market", "insiders", "13f", "macro", "calendar", "earnings-week", "review-queue", "paper", "settings", "no-such-page"];
 const SIZES = [[390, 844], [1280, 800]];
 
 (async () => {
