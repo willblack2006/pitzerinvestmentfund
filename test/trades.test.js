@@ -7,7 +7,7 @@ const { compareCash } = require("../lib/trades");
 
 let s, trader;
 test.before(async () => {
-  s = await startServer();
+  s = await startServer({ shareDb: true }); // the test reads activity_log through s.dbOne (same Postgres database on the PG suite)
   trader = await s.createMember("Tess", { canTrade: true });
   await s.api("/api/settings", { method: "PUT", auth: true, body: { cash: 50000, voteQuorum: 1, voteThresholdPct: 50, maxPositionPct: null, maxSectorPct: null, minCashPct: null, maxPositions: null } });
 });
