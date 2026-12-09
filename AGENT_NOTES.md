@@ -590,3 +590,9 @@ Format:
 - Root cause of the "first read misses a row written by s.dbRun" flakes (e1Reporting, e6NextTier, E4 gotcha): the test process and the server process both wrote the same libsql file, and `PRAGMA integrity_check` then showed "wrong # of entries in index transactions_type/transactions_symbol". Indexes fell out of step with their tables.
 - Fix: on SQLite, `s.dbRun`/`s.dbOne` now run inside the server over a Node IPC channel (server.js listens only when PIF_TEST_IPC=1 and it was spawned with IPC; no network route). Falls back to a direct connection after the server exits.
 - Production gotcha: never write `data/pif.db` from a second process (seed.js, ad-hoc scripts) while the server is running. Stop the server first.
+
+## 2026-12-09 — PR-06 (from diagnostics) + warn-only trade gate (Claude, repolish thread)
+- Finviz exports Market Cap in millions with no suffix (AAPL 5119251.46). `lib/data/finviz.js` now stores dollars (`capToDollars`); old snapshots are read as dollars; old `screen_history` rows are scaled once (lib/schema/zDataUnits.js + pg 0021, idempotent). The Finnhub-backed `/api/screener` view still uses millions on purpose.
+- 13F: filings whose total value is under $1/share reported in thousands; `thirteenFLive` scales them on ingest (`valuesInThousands`) and the same one-time fix scales stored rows.
+- Trade gate is warn-only by default (Will, 2026-12-09): trades record, warnings show in the preview and land in activity_log as trade.override. `TRADE_GATE=block` restores blocking with admin override.
+- Not done from PR-06: DCF debt/securities tags, TTM EPS rework, percentiles, congress bounds, Form 4 grouping, options IV, short-interest naming.
