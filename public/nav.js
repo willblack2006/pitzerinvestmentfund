@@ -70,7 +70,15 @@ export const SECTIONS = [
         ],
       }),
       T("Watchlists", "#/watchlist", "The fund's lists and your own: follow tickers and see how they move.", "lists follow watch"),
-      T("Pitches", "#/pitches", "Stock pitches the club is voting on, and the decisions made.", "votes pitch proposals"),
+      T("Pitches", "#/pitches", "Stock pitches the club is voting on, and the decisions made.", "votes pitch proposals", {
+        segments: [
+          { href: "#/pitches", label: "Pitches" },
+          { href: "#/meetings", label: "Meetings", desc: "Weekly meeting agenda built from pitches to vote on, earnings, policy breaches and open actions, with minutes, votes and action items. Printable.", kw: "meeting agenda minutes actions weekly" },
+          { href: "#/pipeline", label: "Idea pipeline", desc: "Ideas move from idea to researching, pitch drafted, voted, then owned or passed. Every move is logged.", kw: "kanban stages funnel ideas" },
+          { href: "#/coverage", label: "Coverage", desc: "Who covers which holding and when it was last reviewed. Uncovered and stale holdings are highlighted.", kw: "analyst coverage matrix stale reviewed sector" },
+          { href: "#/journal", label: "Decision journal", desc: "What we expected when we traded or voted, the review date, and what actually happened.", kw: "decisions expected outcome review results" },
+        ],
+      }),
       T("Track record", "#/track-record", "How past pitches did against what actually happened.", "scorecard results"),
       T("Paper trading", "#/paper", "The paper-trading season: practice portfolios and the leaderboard.", "season leaderboard practice"),
     ],

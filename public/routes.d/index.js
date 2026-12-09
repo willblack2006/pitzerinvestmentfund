@@ -25,4 +25,5 @@ export const ROUTE_FILES = [
   "reports.js", // E1 reporting
   "rebalance.js", // E2: portfolio management
   "screenWatch.js", // E3: screen history features
+  "meetings.js", // E4: meetings, pipeline, coverage, journal
 ];

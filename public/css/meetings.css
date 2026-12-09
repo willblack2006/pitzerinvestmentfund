@@ -1,0 +1,32 @@
+/* E4: meetings, idea pipeline, coverage matrix, decision journal, pitch rubric. Includes the print sheet for minutes. */
+.e4-wrap { padding: 0 var(--gutter) 24px; display: grid; gap: 12px; }
+.e4-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.e4-form label { display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--muted); }
+.e4-item { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.e4-item h4 { margin: 0; }
+.e4-item textarea { width: 100%; min-height: 4.5rem; }
+.e4-kind { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.e4-votes input { width: 4rem; }
+.e4-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: start; }
+.e4-col { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+.e4-col h3 { margin: 0; font-size: var(--fs-sm, .9rem); }
+.e4-card { border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 6px 8px; display: grid; gap: 4px; }
+.e4-card select { max-width: 100%; }
+.e4-flag { font-weight: 600; }
+.e4-cov-bad { background: color-mix(in srgb, #d33 14%, transparent); }
+.e4-cov-stale { background: color-mix(in srgb, #e9a800 16%, transparent); }
+.e4-rubric-grid { display: grid; gap: 6px; }
+.e4-rubric-grid label { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.print-only { display: none; white-space: pre-wrap; }
+.e4-late { color: var(--bad, #b3261e); }
+@media print {
+  @page { margin: 14mm; }
+  .no-print, .page-head .page-actions, .bottom-nav, nav, header.topbar, .subtabs, .subtabs-seg, .subtabs-desc { display: none !important; }
+  body, .e4-item { background: #fff !important; color: #000 !important; }
+  .e4-wrap { padding: 0; }
+  .e4-item { break-inside: avoid; border-color: #888; }
+  .e4-item textarea, .e4-item .e4-edit { display: none !important; }
+  .print-only { display: block; }
+  a { color: inherit; text-decoration: none; }
+  .muted { color: #444 !important; }
+}
