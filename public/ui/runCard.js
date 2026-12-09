@@ -41,7 +41,8 @@ export function nowLine(steps = []) {
 //        summary, steps, text, error, shared }
 // opts: { body: html for the finished output, feedback: html, share: bool, compact, member: name }
 export function runCard(run = {}, { body = "", feedback = "", share = false, compact = false, member = null } = {}) {
-  const [label, tone] = STATUS[run.status] || [run.status || "", ""];
+  const shown = run.status === "failed" && run.error === "Stopped." ? "cancelled" : run.status; // stored as failed + "Stopped."
+  const [label, tone] = STATUS[shown] || [shown || "", ""];
   const running = run.status === "running";
   const who = run.agent ? agentChip({ ...run.agent, running }, { compact: true }) : `<span class="agent-chip-name">${esc(run.label || run.workflow || "Agent run")}</span>`;
   const live = running ? `<div class="run-live" aria-live="polite">${liveSteps(run.steps || [], { now: nowLine(run.steps || []) })}${run.text ? `<div class="run-text agent-answer-text is-streaming">${esc(run.text)}</div>` : ""}</div>` : "";

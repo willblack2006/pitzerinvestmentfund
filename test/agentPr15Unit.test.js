@@ -21,8 +21,10 @@ test("cancel: the run ends cancelled, cost so far is kept, others can't cancel i
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(await runs.cancelRun(runId), "cancelled");
   await done;
-  const row = await adb.one("SELECT status, costUsd FROM agent_runs WHERE id = ?", [runId]);
-  assert.equal(row.status, "cancelled");
+  const row = await adb.one("SELECT status, error, costUsd FROM agent_runs WHERE id = ?", [runId]);
+  assert.equal(row.status, "failed"); // stored as failed + "Stopped.", reported as cancelled
+  assert.equal(row.error, "Stopped.");
+  assert.equal(runs.runStatusOf(row), "cancelled");
   assert.ok(Math.abs(row.costUsd - 0.0123) < 1e-9);
   assert.ok(ctx.cancelled);
 });

@@ -57,9 +57,9 @@ router.get("/agents/overview", requireAi, async (req, res) => {
 
 // Stop a run that is working. The owner or an admin; the run ends as "cancelled" with the cost so far kept.
 router.post("/agents/runs/:id/cancel", requireAi, async (req, res) => {
-  const row = await adb.one("SELECT id, memberId, status FROM agent_runs WHERE id = ?", [Number(req.params.id)]);
+  const row = await adb.one("SELECT id, memberId, status, error FROM agent_runs WHERE id = ?", [Number(req.params.id)]);
   if (!row || (row.memberId !== req.member.id && !req.member.isAdmin)) return res.status(404).json({ error: "No such run." });
-  if (row.status !== "running") return res.json({ runId: row.id, status: row.status });
+  if (row.status !== "running") return res.json({ runId: row.id, status: runs.runStatusOf(row) });
   const status = await runs.cancelRun(row.id);
   res.json({ runId: row.id, status });
 });
