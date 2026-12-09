@@ -1,6 +1,8 @@
 import { el, esc, fmtUSD, fmtPct, lowBasisBadge, api, can, toast, getPref, setPref, confirmAction, lockedHint, signed, sortHeader, sortRows, bindSort, pageHead, invalidateContext, subTabs, icon, errorState, bindRetry, skeleton } from "../shared.js";
 import { askChips, suggestionsFor } from "../ai.js";
 import { openPopover } from "../ui/popover.js";
+import { bindTableTools, htmlText, copyLinkHtml, bindCopyLink, setView } from "../ui/table.js";
+import { readViewState } from "../ui/tableData.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { alertHref, ICON, TAB } from "./alerts.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
@@ -209,6 +211,7 @@ function renderTable() {
     rows = rows.filter((r) => r.symbol.toUpperCase().includes(f) || (r.notes || "").toUpperCase().includes(f));
   }
   rows = sortRows(rows, state.sort);
+  if (/^#\/?(\?|$)/.test(location.hash)) setView({ period: state.period, sort: `${state.sort.dir === -1 ? "-" : ""}${state.sort.key}`, q: state.filter }, { period: "all", sort: "-marketValue", q: "" });
 
   renderSummary(all);
   renderConcentration(all);
@@ -596,7 +599,11 @@ async function deletePosition(p) {
 export async function mount(container) {
   container.innerHTML = subTabs(PORTFOLIO_TABS, "#/") + skeleton("rows", { label: "Loading holdings" });
   state.bases = null; // re-fetched per visit (server caches the histories for 6h)
-  state.period = getPref("holdingsPeriod", "all");
+  // View state: #/?period=ytd&sort=-gain&q=tech (URL first, then the saved period, then the default)
+  const v0 = readViewState(location.hash, { period: "all", sort: "-marketValue", q: "" }, { period: getPref("holdingsPeriod", "all") });
+  state.period = PERIODS.some(([k]) => k === v0.period) ? v0.period : "all";
+  state.sort.dir = v0.sort.startsWith("-") ? -1 : 1; state.sort.key = v0.sort.replace(/^-/, "") || "marketValue";
+  state.filter = v0.q;
   try {
     await loadSummary();
   } catch (err) {
@@ -611,7 +618,7 @@ export async function mount(container) {
     ${pageHead(
       "Portfolio",
       `The fund's current holdings, valued at live prices. <span id="marketLine" class="market-line" role="status">${marketLine()}</span>`,
-      unlocked ? `<a id="addBtn" class="btn btn-primary" href="#/transactions?type=buy">Record a buy</a>` : ""
+      `${copyLinkHtml()}${unlocked ? ` <a id="addBtn" class="btn btn-primary" href="#/transactions?type=buy">Record a buy</a>` : ""}`
     )}
     <div class="period-bar">
       <span class="muted small" id="periodLabel">Gains for</span>
@@ -627,10 +634,11 @@ export async function mount(container) {
         <section class="toolbar hold-toolbar">
           <div class="field-inline">
             <label for="search" class="sr-only">Filter holdings</label>
-            <input id="search" type="search" placeholder="Filter" autocomplete="off" />
+            <input id="search" type="search" placeholder="Filter" autocomplete="off" value="${esc(state.filter)}" />
             <span id="filterCount" class="muted small" role="status"></span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="columnsBtn" aria-haspopup="dialog" aria-expanded="false"></button>
+          <span class="table-tools" role="group" aria-label="Export"><button type="button" class="btn btn-ghost btn-sm" data-tt="csv" title="Download the holdings shown as a CSV file">CSV</button><button type="button" class="btn btn-ghost btn-sm" data-tt="tsv" title="Copy the holdings shown, ready to paste into Sheets">Copy as TSV</button></span>
           ${unlocked ? "" : lockedHint("Sign in to record trades or correct positions.", "trade")}
         </section>
         <section class="table-wrap">
@@ -686,6 +694,15 @@ export async function mount(container) {
     renderTable();
     loadBases();
   }));
+  bindCopyLink(container);
+  bindTableTools(container.querySelector(".hold-toolbar"), {   // the existing column chooser stays; export follows it
+    id: "holdings", filename: "pif-holdings", columns: () => [],
+    shown: () => [{ key: "symbol", label: "Ticker", value: (r) => r.symbol }, ...COLS.filter((c) => !hiddenReason(c, withDerived(state.positions))).map((c) => ({ key: c.key, label: colLabel(c), value: (r) => htmlText(c.cell(r)) }))],
+    rows: () => {
+      const all = withDerived(state.positions), f = state.filter.toUpperCase();
+      return sortRows(f ? all.filter((r) => r.symbol.toUpperCase().includes(f) || (r.notes || "").toUpperCase().includes(f)) : all, state.sort);
+    },
+  });
   bindSort(el("table"), state.sort, renderTable);
   el("search").addEventListener("input", (e) => {
     state.filter = e.target.value.trim();

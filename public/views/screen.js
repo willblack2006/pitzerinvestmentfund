@@ -3,6 +3,7 @@
 // holds the screen (f=field:op:value, sort, cols) so a link or a saved view reopens it. Rows link to research.
 import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, sortHeader, bindSort, fmtMoneyCompact } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
+import { tableToolsHtml, bindTableTools, visibleColumns, copyLinkHtml, bindCopyLink } from "../ui/table.js";
 
 export const title = "Screener";
 
@@ -58,6 +59,7 @@ function queryOf(st, { forUrl = false } = {}) {
   for (const f of st.filters) q.append("f", toParam(f));
   if (st.sort && st.sort !== "-marketCap") q.set("sort", st.sort);
   if (forUrl && st.cols !== "overview") q.set("cols", st.cols);
+  if (st.offset) q.set("offset", st.offset);
   if (!forUrl && st.legacy) for (const [k, v] of Object.entries(st.legacy)) q.set(k, v);
   if (!forUrl && st.limit !== 100) q.set("limit", st.limit);
   return q.toString();
@@ -182,7 +184,7 @@ function results(st, meta, out) {
     const def = meta.byKey[st.filters[killer]?.field];
     return `<div class="empty-state"><p class="muted">No stocks match all of these filters.${def ? ` The list empties at <strong>${esc(chipText(st.filters[killer], def))}</strong>.` : ""}</p>${def ? `<button class="btn btn-sm btn-ghost" type="button" data-remove="${killer}">Remove that filter</button>` : ""}</div>`;
   }
-  const cols = columnsFor(st, meta);
+  const cols = visibleColumns("screen", columnsFor(st, meta));
   const sortState = { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 };
   const ai = can("ai");
   const head = `<tr>${sortHeader("symbol", "Ticker", sortState, { align: "left" })}${cols.map((f) => sortHeader(f.key, esc(f.label), sortState, { align: f.type === "number" ? "num" : "left" })).join("")}${ai ? `<th scope="col" class="left"><span class="sr-only">Investigate</span></th>` : ""}</tr>`;
@@ -191,15 +193,17 @@ function results(st, meta, out) {
     ${cols.map((f) => `<td class="${f.type === "number" ? "num" : "left"}" data-label="${esc(f.label)}">${cellHtml(f, r[f.key])}</td>`).join("")}
     ${ai ? `<td class="left"><a class="small nowrap" href="#/why-cheap/${encodeURIComponent(r.symbol)}" title="Is ${esc(r.symbol)} a real discount or a value trap?">Why cheap?</a></td>` : ""}
   </tr>`).join("");
-  const more = out.matched > out.rows.length && st.limit < 500 ? `<p><button class="btn btn-sm btn-ghost" type="button" data-more>Show ${Math.min(100, out.matched - out.rows.length)} more</button></p>` : "";
-  return `<div class="table-wrap"><table class="data-table screen-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>${more}`;
+  const from = out.offset + 1, to = out.offset + out.rows.length;
+  const pager = out.matched > st.limit ? `<nav class="screen-pager" aria-label="Pages of results"><button class="btn btn-sm btn-ghost" type="button" data-page="prev" ${out.offset <= 0 ? "disabled" : ""}>Previous ${st.limit}</button><span role="status">Showing ${from.toLocaleString()}\u2013${to.toLocaleString()} of ${out.matched.toLocaleString()}</span><button class="btn btn-sm btn-ghost" type="button" data-page="next" ${to >= out.matched ? "disabled" : ""}>Next ${st.limit}</button></nav>` : "";
+  const more = pager;
+  return `<div class="table-head-tools"><span class="muted small">${out.rows.length ? `Showing ${from.toLocaleString()}\u2013${to.toLocaleString()} of ${out.matched.toLocaleString()}` : ""}</span>${tableToolsHtml()}</div><div class="table-wrap"><table class="data-table screen-table kit-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>${more}`;
 }
 
 function summary(st, out) {
   if (!out.total) return "";
   const when = out.as_of ? new Date(out.as_of).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
   const count = st.filters.length ? `<strong>${out.matched.toLocaleString()}</strong> of ${out.total.toLocaleString()} stocks match.` : `All ${out.total.toLocaleString()} stocks.`;
-  const shown = out.matched > out.rows.length ? ` Showing ${out.rows.length.toLocaleString()}.` : "";
+  const shown = "";
   return `<p class="screen-count" role="status">${count}${shown} <span class="muted small">${when ? `Prices and data as of ${esc(when)}${out.stale ? " (older than usual: the daily pull may have failed)" : ""}. ` : ""}For PIF members only.</span></p>
     ${out.errors?.length ? `<p class="muted small">Skipped: ${esc(out.errors.join(" "))}</p>` : ""}`;
 }
@@ -275,9 +279,9 @@ export async function mount(container) {
     legacy: Object.keys(legacy).length ? legacy : null,
     sort: params.get("sort") || "-marketCap",
     cols: COLSETS.some((c) => c[0] === params.get("cols")) ? params.get("cols") : "overview",
-    limit: 100, editing: null, draftField: null,
+    limit: 100, offset: Math.max(0, Number(params.get("offset")) || 0), editing: null, draftField: null,
   };
-  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.")
+  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.", copyLinkHtml())
     + `<div class="page-pad">${nlBox()}<div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
     <div class="screen-templates" id="screen-templates"></div>
     <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>
@@ -299,14 +303,16 @@ export async function mount(container) {
     run();
   });
   const paintFilters = () => {
-    tplEl.innerHTML = st.filters.length ? "" : `<span class="muted small">Start from:</span> ${TEMPLATES.map(([name], i) => `<button type="button" class="btn-link small" data-tpl="${i}">${esc(name)}</button>`).join(" · ")}`;
+    const lists = `<a class="small" href="#/screener" title="Companies that competitors-of-holdings lists point to">Related to our holdings</a> · <a class="small" href="#/forced-sellers" title="Stocks under pressure from index changes, spin-offs or redemptions">Forced sellers</a>`;
+    tplEl.innerHTML = st.filters.length ? `<span class="muted small">Other lists:</span> ${lists}` : `<span class="muted small">Start from:</span> ${TEMPLATES.map(([name], i) => `<button type="button" class="btn-link small" data-tpl="${i}">${esc(name)}</button>`).join(" · ")} · ${lists}`;
     chipsEl.innerHTML = chips(st, meta, out);
     slot.innerHTML = editor(st, meta);
     const form = slot.querySelector("#screen-editor");
     if (form) (form.querySelector("input[name=lo], .screen-enum-search, input[name=v]") || form.querySelector("select[name=field]"))?.focus();
   };
   const sortState = { key: "", dir: -1 };
-  const run = async () => {
+  const run = async ({ keepOffset = false } = {}) => {
+    if (!keepOffset) st.offset = 0;   // any change to the screen starts again at the first page
     const my = ++seq;
     Object.assign(sortState, { key: st.sort.replace(/^-/, ""), dir: st.sort.startsWith("-") ? -1 : 1 });
     const q = queryOf(st, { forUrl: true });
@@ -316,6 +322,7 @@ export async function mount(container) {
       const res = await api(`/api/data/screen?${queryOf(st)}`);
       if (my !== seq) return;
       out = res;
+      if (!res.rows.length && res.matched && st.offset) { st.offset = 0; return run({ keepOffset: true }); }   // a stale ?offset= past the end
       if (st.legacy) { st.filters = res.filters; st.legacy = null; history.replaceState(null, "", `#/screen?${queryOf(st, { forUrl: true })}`); }
       outEl.innerHTML = summary(st, out) + results(st, meta, out);
       bindPullNow(outEl, run);
@@ -358,7 +365,16 @@ export async function mount(container) {
   outEl.addEventListener("click", (e) => {
     const rm = e.target.closest("[data-remove]");
     if (rm) { st.filters.splice(Number(rm.dataset.remove), 1); run(); }
-    if (e.target.closest("[data-more]")) { st.limit = Math.min(500, st.limit + 100); run(); }
+    const pg = e.target.closest("[data-page]");
+    if (pg) { st.offset = Math.max(0, st.offset + (pg.dataset.page === "next" ? st.limit : -st.limit)); run({ keepOffset: true }).then(() => outEl.scrollIntoView({ block: "start", behavior: "smooth" })); }
+  });
+  bindCopyLink(container);
+  bindTableTools(outEl, {
+    id: "screen", filename: "pif-screen",
+    columns: () => columnsFor(st, meta).map((f) => ({ key: f.key, label: f.label })),
+    shown: () => [{ key: "symbol", label: "Ticker" }, ...visibleColumns("screen", columnsFor(st, meta)).map((f) => ({ key: f.key, label: f.label }))],   // only fields already on screen
+    rows: () => out?.rows || [],
+    onChange: () => { outEl.innerHTML = summary(st, out) + results(st, meta, out); },
   });
   bindSort(outEl, sortState, () => { st.sort = `${sortState.dir === -1 ? "-" : ""}${sortState.key}`; run(); });
   container.querySelector(".screen-tools .seg").addEventListener("click", (e) => {
@@ -389,5 +405,5 @@ export async function mount(container) {
     nlNoteEl.addEventListener("click", (e) => { const ex = e.target.closest("[data-example]"); if (ex) { nlForm.text.value = ex.dataset.example; ask(ex.dataset.example); } });
   }
   views(container, st, run);
-  await run();
+  await run({ keepOffset: true });
 }

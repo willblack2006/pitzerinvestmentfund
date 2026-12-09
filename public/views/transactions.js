@@ -1,3 +1,4 @@
+import { tableToolsHtml, bindTableTools, visibleColumns, copyLinkHtml, bindCopyLink, getView, setView } from "../ui/table.js";
 import { el, esc, api, fmtUSD, can, currentMember, toast, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { mountTransactionsViz } from "./transactionsViz.js";
@@ -161,27 +162,28 @@ const presetFrom = (k) => {
 };
 const cashOf = (r) => (r.type === "buy" ? -(r.shares * r.price + r.amount) : r.type === "sell" ? r.shares * r.price - r.amount : r.type === "withdrawal" || r.type === "fee" ? -r.amount : r.amount);
 
+// Columns of the ledger table (also what the column chooser and CSV/TSV export use; plain values only).
+const TX_COLS = [
+  { key: "date", label: "Date", always: true, value: (r) => r.date, cell: (r) => `<td class="left">${esc(r.date)}</td>`, left: true },
+  { key: "type", label: "Type", value: (r) => TYPES[r.type], cell: (r) => `<td class="left"><span class="tx-type tx-${esc(r.type)}">${TYPES[r.type]}</span></td>`, left: true },
+  { key: "symbol", label: "Ticker", value: (r) => r.symbol, cell: (r) => `<td class="left">${r.symbol ? `<a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>` : ""}</td>`, left: true },
+  { key: "shares", label: "Shares", value: (r) => r.shares || null, cell: (r) => `<td>${r.shares ? r.shares.toLocaleString() : ""}</td>` },
+  { key: "price", label: "Price", value: (r) => r.price || null, cell: (r) => `<td>${r.price ? fmtUSD(r.price) : ""}</td>` },
+  { key: "cash", label: "Cash effect", value: (r) => cashOf(r), cell: (r) => { const c = cashOf(r); return `<td>${signed(c, fmtUSD(c))}</td>`; } },
+  { key: "realized", label: "Realized", value: (r) => r.realizedGain, cell: (r) => `<td>${r.realizedGain != null ? signed(r.realizedGain, fmtUSD(r.realizedGain)) : ""}</td>` },
+  { key: "note", label: "Note", value: (r) => r.note, cell: (r) => `<td class="left small muted">${esc(r.note)}${r.createdBy ? ` <span>(${esc(r.createdBy)})</span>` : ""}</td>`, left: true },
+];
+
 function tableHtml(rows, total, unlocked) {
   if (!rows.length) return total ? `<p class="muted pad-sm">No entries match these filters.</p>` : emptyState({ icon: "briefcase", title: "No transactions yet", body: "Start with a deposit for the fund's current cash, then record trades as they happen. Existing holdings stay as they are.", action: unlocked ? { label: "Record a deposit", id: "txEmptyStart" } : null });
-  return `<table>
+  const cols = visibleColumns("transactions", TX_COLS);
+  return `<table class="kit-table">
     <caption class="sr-only">Transaction ledger, newest first</caption>
-    <thead><tr><th scope="col" class="left">Date</th><th scope="col" class="left">Type</th><th scope="col" class="left">Ticker</th>
-      <th scope="col">Shares</th><th scope="col">Price</th><th scope="col">Cash effect</th><th scope="col">Realized</th><th scope="col" class="left">Note</th>
+    <thead><tr>${cols.map((c) => `<th scope="col"${c.left ? ` class="left"` : ""}>${c.label}</th>`).join("")}
       ${unlocked ? `<th scope="col"><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
-    <tbody>${rows.map((r) => {
-      const cash = cashOf(r);
-      return `<tr>
-        <td class="left">${esc(r.date)}</td>
-        <td class="left"><span class="tx-type tx-${esc(r.type)}">${TYPES[r.type]}</span></td>
-        <td class="left">${r.symbol ? `<a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>` : ""}</td>
-        <td>${r.shares ? r.shares.toLocaleString() : ""}</td>
-        <td>${r.price ? fmtUSD(r.price) : ""}</td>
-        <td>${signed(cash, fmtUSD(cash))}</td>
-        <td>${r.realizedGain != null ? signed(r.realizedGain, fmtUSD(r.realizedGain)) : ""}</td>
-        <td class="left small muted">${esc(r.note)}${r.createdBy ? ` <span>(${esc(r.createdBy)})</span>` : ""}</td>
+    <tbody>${rows.map((r) => `<tr>${cols.map((c) => c.cell(r)).join("")}
         ${unlocked ? `<td><button class="btn btn-danger btn-sm" data-del="${r.id}" aria-label="Delete ${TYPES[r.type]} ${esc(r.symbol)} on ${esc(r.date)}">Delete</button></td>` : ""}
-      </tr>`;
-    }).join("")}</tbody>
+      </tr>`).join("")}</tbody>
   </table>`;
 }
 
@@ -227,7 +229,10 @@ export async function mount(container) {
   const qs = new URLSearchParams(location.hash.split("?")[1] || "");
   const startType = TYPES[qs.get("type")] ? qs.get("type") : "buy";
   const pre = { symbol: (qs.get("symbol") || "").toUpperCase(), price: Number(qs.get("price")) > 0 ? qs.get("price") : "" };
-  const filt = { type: "", symbol: "", preset: "all", q: "" };
+  // Filters live in the URL (ftype, fsym, range, q; "type", "symbol" and "price" already prefill the form).
+  const FDEF = { ftype: "", fsym: "", range: "all", q: "" };
+  const v0 = getView(FDEF);
+  const filt = { type: TYPES[v0.ftype] ? v0.ftype : "", symbol: v0.fsym.toUpperCase(), preset: PRESETS.some(([k]) => k === v0.range) ? v0.range : "all", q: v0.q };
   const reconHtml = recon?.available
     ? recon.matches
       ? `<p class="small muted" id="reconNote">Cash matches the ledger since the balance was last set (${esc(recon.baseline.at.slice(0, 10))}).</p>`
@@ -236,7 +241,7 @@ export async function mount(container) {
 
   container.innerHTML = `
     ${subTabs(PORTFOLIO_TABS, "#/transactions")}
-    ${pageHead("Transactions", "The fund's ledger. Recording trades here updates holdings, cost basis and cash automatically, and lets performance exclude deposits and withdrawals.")}
+    ${pageHead("Transactions", "The fund's ledger. Recording trades here updates holdings, cost basis and cash automatically, and lets performance exclude deposits and withdrawals.", copyLinkHtml())}
     <section class="summary" aria-label="Ledger summary">
       <div class="stat"><div class="label">Cash balance</div><div class="value">${fmtUSD(settings.cash)}</div></div>
       <div class="stat"><div class="label">Realized gains</div><div class="value">${signed(realized, fmtUSD(realized))}</div><div class="sub">From recorded sells</div></div>
@@ -265,14 +270,15 @@ export async function mount(container) {
     <section class="table-wrap" id="txTableSection">
       <form class="toolbar tx-filters" id="txFilters" role="search" aria-label="Filter the ledger">
         <label class="sr-only" for="fType">Type</label>
-        <select id="fType"><option value="">All types</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <select id="fType"><option value="">All types</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${filt.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>
         <label class="sr-only" for="fSym">Ticker</label>
-        <input id="fSym" placeholder="Ticker" maxlength="10" autocapitalize="characters" size="8" />
+        <input id="fSym" value="${esc(filt.symbol)}" placeholder="Ticker" maxlength="10" autocapitalize="characters" size="8" />
         <label class="sr-only" for="fRange">Dates</label>
-        <select id="fRange">${PRESETS.map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+        <select id="fRange">${PRESETS.map(([k, v]) => `<option value="${k}"${filt.preset === k ? " selected" : ""}>${v}</option>`).join("")}</select>
         <label class="sr-only" for="fQ">Search notes</label>
-        <input id="fQ" type="search" placeholder="Search notes, people" />
+        <input id="fQ" type="search" value="${esc(filt.q)}" placeholder="Search notes, people" />
         <span id="fCount" class="muted small" role="status"></span>
+        ${tableToolsHtml()}
       </form>
       <div id="txTable"></div>
     </section>`;
@@ -284,11 +290,14 @@ export async function mount(container) {
   };
   const renderTable = () => {
     const v = view();
+    setView({ ftype: filt.type, fsym: filt.symbol, range: filt.preset, q: filt.q }, FDEF);
     el("txTable").innerHTML = tableHtml(v, rows.length, unlocked);
     el("fCount").textContent = v.length === rows.length ? "" : `${v.length} of ${rows.length} entries`;
     el("txEmptyStart")?.addEventListener("click", () => { const t = el("txType"); t.value = "deposit"; t.dispatchEvent(new Event("change")); t.focus(); });
   };
   renderTable();
+  bindCopyLink(container);
+  bindTableTools(el("txFilters"), { id: "transactions", filename: "pif-transactions", columns: () => TX_COLS, rows: view, onChange: renderTable });
   el("txFilters").addEventListener("submit", (e) => e.preventDefault());
   el("fType").addEventListener("change", (e) => { filt.type = e.target.value; renderTable(); });
   el("fSym").addEventListener("input", (e) => { filt.symbol = e.target.value.trim().toUpperCase(); renderTable(); });

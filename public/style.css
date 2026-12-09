@@ -1578,3 +1578,12 @@ body.ct-max-open { overflow: hidden; }
 .learn-q .learn-why { margin: 8px 0 0; }
 .learn-opt.is-right { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .learn-opt.is-wrong { border-style: dashed; opacity: .75; }
+
+/* Table kit (public/ui/table.js): toolbar, and the first column stays put while the rest scrolls on phones. */
+.table-tools { display: inline-flex; gap: var(--sp-2, 8px); flex-wrap: wrap; align-items: center; }
+.table-head-tools { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3, 12px); flex-wrap: wrap; padding: 0 var(--gutter) var(--sp-2, 8px); }
+.screen-pager { display: flex; gap: var(--sp-2, 8px); align-items: center; padding: var(--sp-3, 12px) var(--gutter); }
+@media (max-width: 720px) {
+  .kit-table th:first-child, .kit-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
+  .kit-table thead th:first-child { z-index: 3; background: var(--surface-2); }
+}
