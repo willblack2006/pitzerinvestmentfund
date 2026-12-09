@@ -4,6 +4,7 @@ const yahoo = require("../lib/sources/yahoo");
 const { scoreEstimateRevisions } = require("../lib/estimateRevision");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 const raw = (v) => (v && typeof v === "object" ? ("raw" in v && typeof v.raw !== "object" ? v.raw : null) : v ?? null);
 

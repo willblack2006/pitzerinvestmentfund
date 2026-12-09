@@ -6,6 +6,7 @@ const { volumeZScore, latestGapPct, newsAttentionRatio, scoreCrowding } = requir
 const { storedSignals } = require("../lib/signals");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 async function crowdingFor(symbol) {
   const [chartR, newsR] = await Promise.allSettled([

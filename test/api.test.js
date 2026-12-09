@@ -40,16 +40,16 @@ test("malformed JSON gets a 400 JSON error, not a crash", async () => {
   const r = await s.api("/api/auth/login", { method: "POST", body: "{not json" });
   assert.equal(r.status, 400);
   assert.ok(r.body?.error);
-  assert.equal((await s.api("/api/positions")).status, 200, "server still up");
+  assert.equal((await s.api("/api/positions", { auth: true })).status, 200, "server still up");
 });
 
 test("unknown API route returns 404", async () => {
-  const r = await s.api("/api/does-not-exist");
+  const r = await s.api("/api/does-not-exist", { auth: true });
   assert.equal(r.status, 404);
 });
 
 test("positions: seeded, writes require auth, validation", async () => {
-  const list = await s.api("/api/positions");
+  const list = await s.api("/api/positions", { auth: true });
   assert.equal(list.status, 200);
   if (process.env.DB_DRIVER !== "postgres") assert.ok(list.body.length >= 30, "seed data present"); // only SQLite seeds positions
 
@@ -83,7 +83,7 @@ test("watchlist: add, duplicate, remove", async () => {
 });
 
 test("settings: validation and benchmark normalization", async () => {
-  const g = await s.api("/api/settings");
+  const g = await s.api("/api/settings", { auth: true });
   assert.equal(g.body.maxPositionPct, null, "new installs start with no policy limits");
   assert.equal(g.body.benchmark, "SPY");
   assert.equal(g.body.benchmarkLabel, "S&P 500");
@@ -97,25 +97,25 @@ test("settings: validation and benchmark normalization", async () => {
   assert.equal(ok.body.maxPositionPct, 12);
   // Unknown keys are ignored rather than stored.
   await s.api("/api/settings", { method: "PUT", auth: true, body: { evil: 1 } });
-  assert.equal((await s.api("/api/settings")).body.evil, undefined);
+  assert.equal((await s.api("/api/settings", { auth: true })).body.evil, undefined);
   await s.api("/api/settings", { method: "PUT", auth: true, body: { benchmark: "SPY", maxPositionPct: 10 } });
-  const cat = await s.api("/api/benchmarks");
+  const cat = await s.api("/api/benchmarks", { auth: true });
   assert.ok(cat.body.presets.length >= 8);
 });
 
 test("transactions: ledger updates holdings and cash, deletes reverse exactly", async () => {
-  const cash0 = (await s.api("/api/settings")).body.cash;
+  const cash0 = (await s.api("/api/settings", { auth: true })).body.cash;
   const dep = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "deposit", amount: 10000, date: "2026-01-02" } });
   assert.equal(dep.status, 201);
   const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "zzq", shares: 10, price: 100, amount: 5, date: "2026-01-03" } });
   assert.equal(buy.status, 201);
-  let pos = (await s.api("/api/positions")).body.find((p) => p.symbol === "ZZQ");
+  let pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 10);
   assert.equal(pos.avgCost, 100);
-  assert.equal((await s.api("/api/settings")).body.cash, cash0 + 10000 - 1005);
+  assert.equal((await s.api("/api/settings", { auth: true })).body.cash, cash0 + 10000 - 1005);
 
   const buy2 = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZQ", shares: 10, price: 200 } });
-  pos = (await s.api("/api/positions")).body.find((p) => p.symbol === "ZZQ");
+  pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 20);
   assert.equal(pos.avgCost, 150, "average cost blends");
 
@@ -123,7 +123,7 @@ test("transactions: ledger updates holdings and cash, deletes reverse exactly", 
   assert.equal(sell.status, 201);
   assert.equal(sell.body.costBasis, 750);
   assert.equal(sell.body.realizedGain, 150);
-  pos = (await s.api("/api/positions")).body.find((p) => p.symbol === "ZZQ");
+  pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 15);
   assert.equal(pos.avgCost, 150, "avg cost unchanged by a sell");
 
@@ -135,23 +135,23 @@ test("transactions: ledger updates holdings and cash, deletes reverse exactly", 
 
   const div = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "dividend", symbol: "ZZQ", amount: 12.5 } });
   assert.equal(div.status, 201);
-  assert.equal((await s.api("/api/positions")).body.find((p) => p.symbol === "ZZQ").divIncome, 12.5);
+  assert.equal((await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ").divIncome, 12.5);
 
   // Reverse everything, newest first, and land exactly where we started.
   for (const t of [div, sell, buy2, buy, dep]) {
     assert.equal((await s.api(`/api/transactions/${t.body.id}`, { method: "DELETE", auth: true })).status, 204);
   }
-  assert.equal((await s.api("/api/positions")).body.find((p) => p.symbol === "ZZQ"), undefined);
-  assert.equal((await s.api("/api/settings")).body.cash, cash0);
+  assert.equal((await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ"), undefined);
+  assert.equal((await s.api("/api/settings", { auth: true })).body.cash, cash0);
   assert.equal((await s.api("/api/transactions/123456", { method: "DELETE", auth: true })).status, 404);
 });
 
 test("transactions: selling a whole position removes it; deleting that sell restores it", async () => {
   const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZW", shares: 3, price: 10 } });
   const sell = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "sell", symbol: "ZZW", shares: 3, price: 12 } });
-  assert.equal((await s.api("/api/positions")).body.find((p) => p.symbol === "ZZW"), undefined);
+  assert.equal((await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZW"), undefined);
   await s.api(`/api/transactions/${sell.body.id}`, { method: "DELETE", auth: true });
-  const pos = (await s.api("/api/positions")).body.find((p) => p.symbol === "ZZW");
+  const pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZW");
   assert.equal(pos.shares, 3);
   assert.equal(pos.avgCost, 10);
   await s.api(`/api/transactions/${buy.body.id}`, { method: "DELETE", auth: true });
@@ -178,7 +178,7 @@ test("members: admin adds, invite links, roles, deactivation", async () => {
 
   // A reset link works once and signs out old sessions.
   const reset = await s.api(`/api/members/${ids.Cy}/invite`, { method: "POST", auth: true });
-  assert.ok((await s.api(`/api/auth/invite/${reset.body.inviteToken}`)).body.hasPassword);
+  assert.ok((await s.api(`/api/auth/invite/${reset.body.inviteToken}`, { auth: true })).body.hasPassword);
   const used = await s.api(`/api/auth/invite/${reset.body.inviteToken}`, { method: "POST", body: { password: "brand-new-pass-1" } });
   assert.equal(used.status, 200);
   assert.equal((await s.api("/api/auth/session", { member: tokens.Cy })).body.member, null, "old session ended by reset");
@@ -231,9 +231,9 @@ test("pitches: lifecycle, quorum, threshold, permissions", async () => {
   const notReady = await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ana, body: { action: "open" } });
   assert.equal(notReady.status, 400, "needs kill criteria and a gradable confidence/horizon");
   assert.equal(notReady.body.missing.length, 2);
-  assert.equal((await s.api(`/api/pitches/${id}`)).body.readiness.ready, false);
+  assert.equal((await s.api(`/api/pitches/${id}`, { auth: true })).body.readiness.ready, false);
   await s.api(`/api/pitches/${id}`, { method: "PUT", member: tokens.Ana, body: { killCriteria: "If by Dec 2027 margins are below 20%, sell.", confidencePct: 60, horizonMonths: 12 } });
-  assert.equal((await s.api(`/api/pitches/${id}`)).body.readiness.ready, true);
+  assert.equal((await s.api(`/api/pitches/${id}`, { auth: true })).body.readiness.ready, true);
   assert.equal((await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ana, body: { action: "open" } })).body.status, "voting");
 
   assert.equal((await s.api(`/api/pitches/${id}/vote`, { method: "POST", body: { vote: "yes" } })).status, 401, "anonymous can't vote");
@@ -248,7 +248,7 @@ test("pitches: lifecycle, quorum, threshold, permissions", async () => {
   assert.equal(blind.total, 1);
   assert.equal(blind.counts, null);
   assert.deepEqual(blind.votes, []);
-  assert.equal((await s.api(`/api/pitches/${id}`)).body.tally.blind, true);
+  assert.equal((await s.api(`/api/pitches/${id}`, { auth: true })).body.tally.blind, true);
   const listed = (await s.api("/api/pitches", { member: tokens.Ben })).body.find((x) => x.id === id);
   assert.equal(listed.voteCounts, null);
   assert.equal(listed.voteTotal, 1);
@@ -273,14 +273,14 @@ test("pitches: lifecycle, quorum, threshold, permissions", async () => {
   const closed = await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ben, body: { action: "close", note: "Approved at the proposed size." } });
   assert.equal(closed.body.status, "approved");
   assert.equal(closed.body.decisionNote, "Approved at the proposed size.");
-  assert.equal((await s.api(`/api/pitches/${id}`)).body.tally.blind, false, "everything is visible once decided");
+  assert.equal((await s.api(`/api/pitches/${id}`, { auth: true })).body.tally.blind, false, "everything is visible once decided");
   assert.equal((await s.api(`/api/pitches/${id}`, { method: "PUT", member: tokens.Ana, body: { thesis: "y" } })).status, 409, "decided pitches frozen");
   assert.equal((await s.api(`/api/pitches/${id}/vote`, { method: "POST", member: tokens.Ben, body: { vote: "no" } })).status, 409);
   assert.equal((await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ana, body: { action: "executed" } })).status, 403, "only a portfolio manager executes");
   assert.equal((await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ben, body: { action: "executed" } })).body.status, "executed");
-  const seeded = (await s.api("/api/tripwires?symbol=ZZP")).body;
+  const seeded = (await s.api("/api/tripwires?symbol=ZZP", { auth: true })).body;
   assert.ok(seeded.some((x) => x.kind === "custom" && x.note.startsWith("Kill criteria:")), "executing seeds a tripwire from the kill criteria");
-  assert.ok("review" in (await s.api(`/api/pitches/${id}`)).body, "review is null without a pitch-time price, never an error");
+  assert.ok("review" in (await s.api(`/api/pitches/${id}`, { auth: true })).body, "review is null without a pitch-time price, never an error");
   assert.equal((await s.api(`/api/pitches/${id}/status`, { method: "POST", member: tokens.Ana, body: { action: "open" } })).status, 409);
 
   // Authorship comes from the account (a typed "author" is ignored); admins can delete others' drafts.
@@ -289,9 +289,9 @@ test("pitches: lifecycle, quorum, threshold, permissions", async () => {
   assert.equal((await s.api(`/api/pitches/${e.body.id}`, { method: "DELETE", member: tokens.Ana })).status, 403);
   assert.equal((await s.api(`/api/pitches/${e.body.id}`, { method: "DELETE", auth: true })).status, 204);
 
-  const list = await s.api("/api/pitches");
+  const list = await s.api("/api/pitches", { auth: true });
   assert.ok(list.body.some((x) => x.id === id && x.status === "executed"));
-  assert.equal((await s.api("/api/pitches/99999")).status, 404);
+  assert.equal((await s.api("/api/pitches/99999", { auth: true })).status, 404);
 });
 
 test("thesis: target price and price-at-thesis lock-in", async () => {
@@ -311,7 +311,7 @@ test("price alerts: validation and CRUD", async () => {
   const a = await s.api("/api/price-alerts", { method: "POST", auth: true, body: { symbol: "x", direction: "above", price: 5, note: "n" } });
   assert.equal(a.status, 201);
   assert.equal(a.body.symbol, "X");
-  assert.ok((await s.api("/api/price-alerts")).body.some((x) => x.id === a.body.id));
+  assert.ok((await s.api("/api/price-alerts", { auth: true })).body.some((x) => x.id === a.body.id));
   assert.equal((await s.api(`/api/price-alerts/${a.body.id}`, { method: "DELETE", auth: true })).status, 204);
   assert.equal((await s.api(`/api/price-alerts/${a.body.id}`, { method: "DELETE", auth: true })).status, 404);
 });
@@ -479,7 +479,7 @@ test("security headers and JSON 404s", async () => {
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   assert.equal(r.headers.get("x-frame-options"), "DENY");
   assert.equal(r.headers.get("x-powered-by"), null);
-  const nf = await s.api("/api/nope/nope");
+  const nf = await s.api("/api/nope/nope", { auth: true });
   assert.equal(nf.status, 404);
   assert.ok(nf.body?.error);
 });
@@ -505,10 +505,10 @@ test("policy limits can be left unset; unset limits produce no breaches", async 
 test("paper trading: seasons, member-only trades, validation without live prices", async () => {
   const token = tokens.Ben;
 
-  const board = await s.api("/api/paper");
+  const board = await s.api("/api/paper", { auth: true });
   assert.equal(board.status, 200);
   assert.ok(board.body.season.id && board.body.isOpen);
-  assert.equal(board.body.mine, null, "anonymous visitors have no portfolio");
+  assert.equal((await s.api("/api/paper")).status, 401, "visitors see no paper trading");
   assert.deepEqual(board.body.leaderboard, []);
 
   const mine = (await s.api("/api/paper", { member: token })).body.mine;
@@ -523,10 +523,10 @@ test("paper trading: seasons, member-only trades, validation without live prices
   assert.equal((await s.api("/api/paper/seasons", { method: "POST", auth: true, body: { startingCash: -5 } })).status, 400);
   const next = await s.api("/api/paper/seasons", { method: "POST", auth: true, body: { name: "Spring 2027", startingCash: 50000 } });
   assert.equal(next.status, 201);
-  const seasons = (await s.api("/api/paper/seasons")).body;
+  const seasons = (await s.api("/api/paper/seasons", { auth: true })).body;
   assert.equal(seasons[0].name, "Spring 2027");
   assert.ok(seasons[1].endedAt, "the previous season is closed, not deleted");
-  assert.equal((await s.api(`/api/paper?season=${seasons[1].id}`)).body.isOpen, false);
+  assert.equal((await s.api(`/api/paper?season=${seasons[1].id}`, { auth: true })).body.isOpen, false);
 });
 
 test("inbox: pitch votes, fund trades, mentions, muting, read state, privacy", async () => {
@@ -603,11 +603,12 @@ test("paper trading: a reason is required; seasons carry their own rules", async
 });
 
 test("watchlists: holdings default, fund list, Following, private and shared lists", async () => {
-  // Visitors see the two fund lists only.
-  const pub = (await s.api("/api/watchlists")).body;
-  assert.deepEqual(pub.map((l) => l.key), ["holdings", "fund"]);
+  // Visitors see nothing; members get the two fund lists plus Following.
+  assert.equal((await s.api("/api/watchlists")).status, 401);
+  const pub = (await s.api("/api/watchlists", { auth: true })).body;
+  assert.deepEqual(pub.map((l) => l.key), ["holdings", "fund", "following"]);
   assert.ok(pub[0].count > 0, "holdings fill themselves");
-  assert.equal((await s.api("/api/watchlists/holdings")).body.items.length, pub[0].count);
+  assert.equal((await s.api("/api/watchlists/holdings", { auth: true })).body.items.length, pub[0].count);
   assert.equal((await s.api("/api/watchlists/following")).status, 401);
   assert.equal((await s.api("/api/watchlists/holdings/items", { method: "POST", member: tokens.Ana, body: { symbol: "AAPL" } })).status, 403);
 
@@ -646,17 +647,17 @@ test("watchlists: holdings default, fund list, Following, private and shared lis
   assert.equal((await s.api("/api/watchlists/following/items/NVDA", { method: "DELETE", member: tokens.Cy })).status, 204);
   // The fund watchlist through the new routes.
   assert.equal((await s.api("/api/watchlists/fund/items", { method: "POST", member: tokens.Cy, body: { symbol: "ZZLW" } })).status, 201);
-  assert.ok((await s.api("/api/watchlist")).body.some((w) => w.symbol === "ZZLW"));
+  assert.ok((await s.api("/api/watchlist", { auth: true })).body.some((w) => w.symbol === "ZZLW"));
   assert.equal((await s.api("/api/watchlists/fund/items/ZZLW", { method: "DELETE", member: tokens.Cy })).status, 204);
 });
 
 test("club sign-up link: admin makes it, anyone with it joins as an Analyst, turning it off stops it", async () => {
   assert.equal((await s.api("/api/auth/join-link", { method: "POST", member: tokens.Ana, body: {} })).status, 403, "admins only");
-  assert.equal((await s.api("/api/auth/join/nope")).status, 404);
+  assert.equal((await s.api("/api/auth/join/nope", { auth: true })).status, 404);
   const made = await s.api("/api/auth/join-link", { method: "POST", auth: true, body: { days: 7 } });
   assert.equal(made.status, 201);
   const token = made.body.link.token;
-  assert.equal((await s.api(`/api/auth/join/${token}`)).status, 200);
+  assert.equal((await s.api(`/api/auth/join/${token}`, { auth: true })).status, 200);
   const bad = (body) => s.api(`/api/auth/join/${token}`, { method: "POST", body });
   assert.equal((await bad({ name: "Dee Dee", email: "nope", password: "long-enough-pw" })).status, 400);
   assert.equal((await bad({ name: "Dee Dee", email: "dee@test.edu", password: "short" })).status, 400);
@@ -675,8 +676,8 @@ test("club sign-up link: admin makes it, anyone with it joins as an Analyst, tur
   assert.ok((await s.api("/api/notifications", { auth: true })).body.items.some((n) => n.type === "memberJoined" && /Quinn Quill/.test(n.title)));
   // A new link kills the old one; turning off kills everything.
   const next = (await s.api("/api/auth/join-link", { method: "POST", auth: true, body: {} })).body.link.token;
-  assert.equal((await s.api(`/api/auth/join/${token}`)).status, 404);
-  assert.equal((await s.api(`/api/auth/join/${next}`)).status, 200);
+  assert.equal((await s.api(`/api/auth/join/${token}`, { auth: true })).status, 404);
+  assert.equal((await s.api(`/api/auth/join/${next}`, { auth: true })).status, 200);
   assert.equal((await s.api("/api/auth/join-link", { method: "DELETE", auth: true })).status, 204);
   assert.equal((await s.api(`/api/auth/join/${next}`, { method: "POST", body: { name: "Late Larry", email: "l@test.edu", password: "long-enough-pw" } })).status, 404);
   assert.equal((await s.api("/api/auth/join-link", { auth: true })).body.link, null);
@@ -742,18 +743,18 @@ test("admins can delete a test or duplicate account so the person can sign up ag
 });
 
 test("symbol search, chart bars and red-flag endpoints degrade cleanly", async () => {
-  const empty = await s.api("/api/symbols/search?q=");
+  const empty = await s.api("/api/symbols/search?q=", { auth: true });
   assert.equal(empty.status, 200);
   assert.deepEqual(empty.body.results, []);
-  const q = await s.api("/api/symbols/search?q=hershey");
+  const q = await s.api("/api/symbols/search?q=hershey", { auth: true });
   assert.equal(q.status, 200);
   assert.ok(Array.isArray(q.body.results), "offline still answers with a list");
-  assert.equal((await s.api("/api/research/HSY/bars?frame=7Y")).status, 400, "unknown timeframe");
-  const bars = await s.api("/api/research/HSY/bars?frame=1Y");
+  assert.equal((await s.api("/api/research/HSY/bars?frame=7Y", { auth: true })).status, 400, "unknown timeframe");
+  const bars = await s.api("/api/research/HSY/bars?frame=1Y", { auth: true });
   assert.equal(bars.status, 200);
   assert.ok(Array.isArray(bars.body.bars));
   assert.ok(bars.body.visibleFrom, "daily frames say where the window starts");
-  const rf = await s.api("/api/research/HSY/red-flags");
+  const rf = await s.api("/api/research/HSY/red-flags", { auth: true });
   assert.equal(rf.status, 200);
   assert.ok(Array.isArray(rf.body.flags) && rf.body.status && Array.isArray(rf.body.checks));
   // Chart preferences are validated like every other pref.
@@ -770,10 +771,10 @@ test("tripwires: members add, review-date ones trip once, others can't be added 
   assert.equal((await s.api("/api/tripwires", { method: "POST", member: tokens.Ana, body: { symbol: "ZZT", kind: "custom" } })).status, 400, "custom needs a description");
   const tw = await s.api("/api/tripwires", { method: "POST", member: tokens.Ana, body: { symbol: "zzt", kind: "review_by", dueDate: "2020-01-01", note: "check margins" } });
   assert.equal(tw.status, 201);
-  const list = (await s.api("/api/tripwires?symbol=ZZT")).body;
+  const list = (await s.api("/api/tripwires?symbol=ZZT", { auth: true })).body;
   assert.equal(list[0].status, "tripped", "an overdue review date trips on the next check");
-  assert.equal((await s.api("/api/tripwires?symbol=ZZT")).body.length, 1, "and only once");
+  assert.equal((await s.api("/api/tripwires?symbol=ZZT", { auth: true })).body.length, 1, "and only once");
   assert.equal((await s.api(`/api/tripwires/${tw.body.id}/reset`, { method: "POST", member: tokens.Ana, body: {} })).body.status, "active");
   assert.equal((await s.api(`/api/tripwires/${tw.body.id}/resolve`, { method: "POST", member: tokens.Ana, body: {} })).body.status, "resolved");
-  assert.equal((await s.api("/api/tripwires?symbol=ZZT")).body.length, 0);
+  assert.equal((await s.api("/api/tripwires?symbol=ZZT", { auth: true })).body.length, 0);
 });

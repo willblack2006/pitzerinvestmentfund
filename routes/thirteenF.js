@@ -7,6 +7,7 @@ const yahoo = require("../lib/sources/yahoo");
 const { computeWeights, topConviction, matchOverlaps, qoqChanges } = require("../lib/thirteenF");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 router.get("/13f/managers", async (req, res) => {
   res.json(await adb.many("SELECT * FROM thirteenf_managers ORDER BY name"));

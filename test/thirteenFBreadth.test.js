@@ -121,13 +121,13 @@ test("13F holdings table streams correctly when entries straddle chunk boundarie
 test("13F API: season status and breadth history from the seed", async () => {
   const s = await startServer();
   try {
-    const season = await s.api("/api/13f/season");
+    const season = await s.api("/api/13f/season", { auth: true });
     assert.equal(season.status, 200);
     assert.match(season.body.season.period, /^\d{4}-(03-31|06-30|09-30|12-31)$/);
     assert.equal(season.body.curve.days.length, 61);
     assert.ok(Array.isArray(season.body.biggest));
 
-    const nvda = await s.api("/api/13f/breadth/nvda");
+    const nvda = await s.api("/api/13f/breadth/nvda", { auth: true });
     assert.equal(nvda.status, 200);
     assert.equal(nvda.body.tracked, true);
     assert.ok(nvda.body.rows.length >= 4, "four seed quarters");
@@ -135,8 +135,8 @@ test("13F API: season status and breadth history from the seed", async () => {
     assert.ok(last.holders > 1000, "thousands of filers hold NVDA");
     assert.ok(last.netPct >= -1 && last.netPct <= 1);
 
-    assert.equal((await s.api("/api/13f/breadth/ZZZZ")).body.tracked, false);
-    const table = await s.api("/api/13f/breadth");
+    assert.equal((await s.api("/api/13f/breadth/ZZZZ", { auth: true })).body.tracked, false);
+    const table = await s.api("/api/13f/breadth", { auth: true });
     assert.equal(table.status, 200);
     assert.ok(Array.isArray(table.body.rows));
   } finally {

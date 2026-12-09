@@ -77,10 +77,10 @@ test("cockpit endpoints answer offline", async () => {
   const { startServer } = require("./helpers");
   const s = await startServer();
   try {
-    const r = await s.api("/api/cockpit");
+    const r = await s.api("/api/cockpit", { auth: true });
     assert.equal(r.status, 200);
     assert.ok(Array.isArray(r.body.holdings) && r.body.kpis);
-    assert.equal((await s.api("/api/cockpit/contribution")).status, 400);
-    assert.equal((await s.api("/api/cockpit/position/NOPE")).status, 404);
+    assert.equal((await s.api("/api/cockpit/contribution", { auth: true })).status, 400);
+    assert.equal((await s.api("/api/cockpit/position/NOPE", { auth: true })).status, 404);
   } finally { s.stop?.(); }
 });

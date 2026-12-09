@@ -5,6 +5,7 @@ const finra = require("../lib/sources/finra");
 const { scoreShortPressure } = require("../lib/shortPressure");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 // Yahoo wraps numbers as { raw, fmt } and sends {} when a value is missing.
 const raw = (v) => (v && typeof v === "object" ? ("raw" in v && typeof v.raw !== "object" ? v.raw : null) : v ?? null);

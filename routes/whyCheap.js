@@ -6,6 +6,7 @@ const { requireSignedIn, requireAi } = require("../middleware/auth");
 const wc = require("../lib/agents/workflows/whyCheap");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const symbolOf = (req) => {
   const s = String(req.params.symbol || "").toUpperCase().trim();
   return /^[A-Z0-9.\-]{1,12}$/.test(s) ? s : null;

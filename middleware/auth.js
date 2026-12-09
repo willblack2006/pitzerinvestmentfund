@@ -143,6 +143,24 @@ function requireAppHeader(req, res, next) {
   res.status(403).json({ error: "Missing app header.", code: "csrf" });
 }
 
+// Deny by default for the whole /api tree (mounted in server.js before any router). Only the
+// sign-in flow is open to visitors; every other route needs a signed-in member. The server's own
+// agent tools call back over loopback with INTERNAL_TOKEN (random per process, never sent out).
+const PUBLIC_API = [
+  { method: "GET", re: /^\/auth\/session$/ },
+  { method: "POST", re: /^\/auth\/(setup|login|logout)$/ },
+  { method: "GET", re: /^\/auth\/(invite|join)\/[^/]+$/ },
+  { method: "POST", re: /^\/auth\/(invite|join)\/[^/]+$/ },
+];
+const INTERNAL_TOKEN = crypto.randomBytes(24).toString("hex");
+async function requireMemberForApi(req, res, next) {
+  if (PUBLIC_API.some((r) => r.method === req.method && r.re.test(req.path))) return next();
+  const t = req.get("x-pif-internal");
+  if (t && safeEqual(t, INTERNAL_TOKEN) && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)) return next();
+  if (!(await attach(req))) return res.status(401).json({ error: "Sign in to see this.", code: "signin" });
+  next();
+}
+
 // Record who changed what (real-fund changes, member administration).
 async function logActivity(req, action, detail = {}) {
   await adb.run("INSERT INTO activity_log (memberId, memberName, action, detail) VALUES (?, ?, ?, ?)",
@@ -152,5 +170,5 @@ async function logActivity(req, action, detail = {}) {
 module.exports = {
   EDIT_PASSWORD, SESSION_COOKIE, safeEqual, sha256, hashSecret, verifySecret, hashSecretAsync, verifySecretAsync, readCookie,
   setSessionCookie, clearSessionCookie, createSession, endSession, publicMember,
-  memberFromRequest, optionalMember, requireSignedIn, requireTrader, requireAi, requireAdmin, requireAppHeader, logActivity,
+  memberFromRequest, optionalMember, requireSignedIn, requireTrader, requireAi, requireAdmin, requireAppHeader, requireMemberForApi, PUBLIC_API, INTERNAL_TOKEN, logActivity,
 };

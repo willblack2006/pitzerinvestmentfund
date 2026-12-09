@@ -7,6 +7,7 @@ const { canExpose } = require("../lib/data/license");
 const { marketOverview } = require("../lib/data/market");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const LEGACY = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin"];
 
 router.get("/data/status", requireSignedIn, (req, res) => {
