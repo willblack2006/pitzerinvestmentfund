@@ -7,10 +7,11 @@ import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { alertHref, ICON, TAB } from "./alerts.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
 import { noteCounts, noteMarker } from "../notes.js";
+import { CHIPS, chipMatch, chipCounts, sinceText, costBasisNote, stepSymbol } from "../ui/holdingsKit.js";
 
 export const title = "Portfolio";
 
-const state = { positions: [], quotes: {}, market: null, sort: { key: "marketValue", dir: -1 }, filter: "", signals: {}, signalsLoaded: false, period: "all", bases: null, basesError: null, cash: null, summary: null, dividends: null, selected: null, bars: {}, theses: {} };
+const state = { positions: [], quotes: {}, market: null, sort: { key: "marketValue", dir: -1 }, filter: "", signals: {}, signalsLoaded: false, period: "all", bases: null, basesError: null, cash: null, summary: null, dividends: null, selected: null, hover: null, chip: null, picked: new Set(), bars: {}, theses: {} };
 
 // Time frames for the gain columns and summary. "all" = since purchase (vs cost basis);
 // "1d" = live day change; the rest compare the live price with the close before the frame
@@ -202,31 +203,59 @@ function openColumnsMenu(anchor) {
   openPopover({ anchor, content: box, label: "Table columns", placement: "bottom-end", width: 260 });
 }
 
-function renderTable() {
-  const unlocked = can("trade");
-  const all = withDerived(state.positions);
+// Rows after the text filter and the quick chip, in the table's sort order.
+function shownRows(all = withDerived(state.positions)) {
   let rows = all;
   if (state.filter) {
     const f = state.filter.toUpperCase();
     rows = rows.filter((r) => r.symbol.toUpperCase().includes(f) || (r.notes || "").toUpperCase().includes(f));
   }
-  rows = sortRows(rows, state.sort);
+  if (state.chip) rows = rows.filter((r) => chipMatch(state.chip, r, { cap: cap() }));
+  return sortRows(rows, state.sort);
+}
+
+function renderChips(all) {
+  const box = el("holdChips");
+  if (!box) return;
+  const n = chipCounts(all, { cap: cap() });
+  box.innerHTML = CHIPS.filter(([k]) => k !== "overcap" || cap() != null).map(([k, label]) => `<button type="button" class="chip${state.chip === k ? " is-on" : ""}" data-chip="${k}" aria-pressed="${state.chip === k}">${label} <span class="muted small">${n[k]}</span></button>`).join("") + (state.chip ? ` <button type="button" class="btn-link small" data-chip="">Clear</button>` : "");
+  const since = el("periodSince");
+  if (since) since.textContent = `Gains ${sinceText(state.period, state.bases?.starts, dayLabel())}`;
+}
+
+function renderBulk() {
+  const bar = el("bulkBar");
+  if (!bar) return;
+  const n = state.picked.size;
+  bar.hidden = !n;
+  bar.innerHTML = n ? `<span class="small">${n} selected</span> <button type="button" class="btn btn-sm" data-bulk="list">Add to list</button> <button type="button" class="btn btn-ghost btn-sm" data-bulk="export">Export selected</button> <button type="button" class="btn-link small" data-bulk="clear">Clear</button>` : "";
+}
+
+function renderTable() {
+  const unlocked = can("trade");
+  const all = withDerived(state.positions);
+  const rows = shownRows(all);
+  for (const s of [...state.picked]) if (!all.some((r) => r.symbol === s)) state.picked.delete(s);
   if (/^#\/?(\?|$)/.test(location.hash)) setView({ period: state.period, sort: `${state.sort.dir === -1 ? "-" : ""}${state.sort.key}`, q: state.filter }, { period: "all", sort: "-marketValue", q: "" });
 
   renderSummary(all);
   renderConcentration(all);
   renderStaleLegend(all);
+  renderChips(all);
+  renderBulk();
 
   const s = state.sort;
   const cols = COLS.filter((c) => !hiddenReason(c, all));
   renderColumnsButton(all);
   el("thead").innerHTML = `<tr>
+    <th scope="col" class="sel-col"><input type="checkbox" data-pick-all aria-label="Select all shown holdings" ${rows.length && rows.every((r) => state.picked.has(r.symbol)) ? "checked" : ""} /></th>
     ${sortHeader("symbol", "Ticker", s, { align: "left sticky-col" })}
     ${cols.map((c) => c.plain ? `<th scope="col">${esc(colLabel(c))}</th>` : sortHeader(c.key, esc(colLabel(c)), s)).join("")}
   </tr>`;
 
   el("tbody").innerHTML = rows.map((r) => `
     <tr data-id="${r.id}" data-symbol="${esc(r.symbol)}" class="${state.selected === r.symbol ? "is-selected" : ""}" aria-selected="${state.selected === r.symbol}">
+      <td class="sel-col"><input type="checkbox" data-pick="${esc(r.symbol)}" aria-label="Select ${esc(r.symbol)}" ${state.picked.has(r.symbol) ? "checked" : ""} /></td>
       <th scope="row" class="left sticky-col">
         <button type="button" class="symbol-cell symbol-btn" data-inspect="${esc(r.symbol)}" aria-label="Show details for ${esc(r.symbol)}">${esc(r.symbol)}</button>${noteMarker(r.symbol, state.noteCounts)}
         ${r.notes ? `<div class="muted small cell-note">${esc(r.notes)}</div>` : ""}
@@ -237,7 +266,7 @@ function renderTable() {
 
   el("tableEmpty").innerHTML = rows.length
     ? ""
-    : `<p class="empty">No positions match “${esc(state.filter)}”.
+    : `<p class="empty">No positions match${state.filter ? ` “${esc(state.filter)}”` : " that filter"}.
         <button type="button" class="btn-link" id="clearFilter">Clear filter</button>
         or <a href="#/research/${encodeURIComponent(state.filter.toUpperCase())}">research ${esc(state.filter.toUpperCase())}</a></p>`;
   el("clearFilter")?.addEventListener("click", () => {
@@ -246,8 +275,8 @@ function renderTable() {
     renderTable();
     el("search").focus();
   });
-  el("filterCount").textContent = state.filter ? `${rows.length} of ${all.length} positions shown` : "";
-  if (state.selected) renderInspector();
+  el("filterCount").textContent = state.filter || state.chip ? `${rows.length} of ${all.length} positions shown` : "";
+  if (state.selected || state.hover) renderInspector();
 }
 
 // Cash pinned under the holdings, so the Weight column totals 100%.
@@ -255,7 +284,7 @@ function cashRowHtml(cols) {
   const sum = state.summary;
   if (!sum || state.filter) return "";
   const cell = (c) => c.key === "weight" ? `<td>${sum.cashWeight == null ? "—" : `${(sum.cashWeight * 100).toFixed(1)}%`}</td>` : c.key === "marketValue" ? `<td>${fmtUSD(sum.cash)}</td>` : `<td></td>`;
-  return `<tr class="cash-row"><th scope="row" class="left sticky-col">Cash</th>${cols.map(cell).join("")}</tr>`;
+  return `<tr class="cash-row"><td></td><th scope="row" class="left sticky-col">Cash</th>${cols.map(cell).join("")}</tr>`;
 }
 
 // ---- Inspector: the selected holding's details beside the table (a bottom sheet on phones) ----
@@ -272,7 +301,8 @@ function renderInspector() {
   const box = el("holdInspector");
   if (!box) return;
   const all = withDerived(state.positions);
-  const r = all.find((x) => x.symbol === state.selected);
+  const shownSym = state.selected || state.hover;
+  const r = all.find((x) => x.symbol === shownSym);
   document.querySelector(".hold-layout")?.classList.toggle("has-selection", !!r);
   if (!r) { box.innerHTML = ""; box.hidden = true; return; }
   box.hidden = false;
@@ -280,21 +310,22 @@ function renderInspector() {
   const th = state.theses[s];
   const bars = state.bars[s];
   box.innerHTML = `
-    <div class="hold-insp-head"><span class="hold-insp-sym">${esc(s)}</span>
-      <a class="btn btn-ghost btn-sm" href="#/research/${enc}">Research</a>
+    <div class="hold-insp-head"><span class="hold-insp-sym">${esc(s)}</span>${state.selected ? "" : ` <span class="muted small">preview, click to pin</span>`}
+      <button type="button" class="icon-btn" data-step="-1" aria-label="Previous holding (k)" title="Previous holding (k)">${icon("arrow-up", { size: 16 })}</button><button type="button" class="icon-btn" data-step="1" aria-label="Next holding (j)" title="Next holding (j)">${icon("arrow-down", { size: 16 })}</button>
       <button type="button" class="icon-btn" data-inspect-close aria-label="Close details">${icon("x", { size: 16 })}</button></div>
     <div class="hold-insp-sec">
       <div class="hold-insp-price num">${fmtUSD(r.lastPrice)} ${r.dayChangePct == null ? "" : `<span class="small">${signed(r.dayChangePct, fmtPct(r.dayChangePct))}</span>`}</div>
       ${bars === undefined ? `<div class="hold-spark-empty muted small">Loading chart…</div>` : sparkline(bars)}
       <div class="muted small">3 months</div>
     </div>
+    <div class="hold-insp-sec hold-insp-links small"><a href="#/research/${enc}">Research</a> · ${can("trade") ? `<a href="#/transactions?symbol=${enc}">Record trade</a> · ` : ""}<a href="#/research/${enc}/thesis?alert=1">Alert</a> · <a href="#/pitches/new/${enc}">Pitch</a> · <button type="button" class="btn-link small" data-insp-list="${esc(s)}">Add to list</button></div>
     <div class="hold-insp-sec"><dl class="hold-kv">
       <dt>Shares</dt><dd>${r.shares.toLocaleString()}</dd>
       <dt>Value</dt><dd>${fmtUSD(r.marketValue)}</dd>
       <dt>Avg cost</dt><dd>${fmtUSD(r.avgCost)}</dd>
       <dt>Weight</dt><dd>${r.weight == null ? "—" : `${r.weight.toFixed(1)}% of fund`}${overCap(r.weight) ? ` <span class="hold-cap">above ${cap()}% cap</span>` : ""}${capGroupNote(r.symbol)}</dd>
       <dt>${state.period === "all" ? "Gain" : `Gain, ${esc(periodLabel(state.period))}`}</dt><dd>${r.gain == null ? "—" : `${signed(r.gain, fmtUSD(r.gain))} <span class="small">${signed(r.gainPct, fmtPct(r.gainPct))}</span>${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}`}</dd>
-    </dl></div>
+    </dl>${(() => { const n = costBasisNote(r); return n ? `<p class="muted small" data-basis-note>${esc(n.text)}${n.lowBasis ? ". Low-basis note: cost is far below today's price (an old or pre-split purchase), so the gain % looks very large." : ""}</p>` : ""; })()}</div>
     ${th ? `<div class="hold-insp-sec"><div class="hold-aside-title">Thesis</div>
       <div><span class="status-dot ${THESIS_DOT[th.status] || ""}"></span> ${esc(THESIS_LABEL[th.status] || th.status)}</div>
       ${th.catalysts?.next?.[0] ? `<div class="muted small">Next: ${esc(th.catalysts.next[0].title || th.catalysts.next[0].text || "")}</div>` : ""}
@@ -311,11 +342,21 @@ async function inspect(symbol) {
     const on = tr.dataset.symbol === state.selected;
     tr.classList.toggle("is-selected", on); tr.setAttribute("aria-selected", String(on));
   });
+  state.hover = null;
   renderInspector();
   if (!state.selected) return;
-  const s = state.selected;
-  if (state.bars[s] === undefined) api(`/api/research/${encodeURIComponent(s)}/bars?frame=3M`).then((r) => { state.bars[s] = r.bars || []; }).catch(() => { state.bars[s] = []; }).then(() => state.selected === s && renderInspector());
-  if (can("ai") && !(s in state.theses)) api(`/api/theses/${encodeURIComponent(s)}`).then((r) => { state.theses[s] = r?.summary || null; }).catch(() => { state.theses[s] = null; }).then(() => state.selected === s && renderInspector());
+  loadInspectorData(state.selected);
+}
+function loadInspectorData(s) {
+  if (state.bars[s] === undefined) api(`/api/research/${encodeURIComponent(s)}/bars?frame=3M`).then((r) => { state.bars[s] = r.bars || []; }).catch(() => { state.bars[s] = []; }).then(() => (state.selected || state.hover) === s && renderInspector());
+  if (can("ai") && !(s in state.theses)) api(`/api/theses/${encodeURIComponent(s)}`).then((r) => { state.theses[s] = r?.summary || null; }).catch(() => { state.theses[s] = null; }).then(() => (state.selected || state.hover) === s && renderInspector());
+}
+function stepInspector(dir) {
+  const next = stepSymbol(shownRows().map((r) => r.symbol), state.selected, dir);
+  if (!next) return;
+  state.selected = null;
+  inspect(next);
+  document.querySelector(`#tbody tr[data-symbol="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 async function loadSummary() {
@@ -626,6 +667,8 @@ export async function mount(container) {
         ${PERIODS.map(([k, short, long]) => `<button type="button" class="seg-btn" data-period="${k}" aria-pressed="${state.period === k}" title="${esc(long)}">${short}</button>`).join("")}
       </div>
     </div>
+    <p class="muted small period-since" id="periodSince"></p>
+    <div class="chip-row" id="holdChips" role="group" aria-label="Quick filters"></div>
     <p class="stale-legend small" id="staleLegend" role="note" hidden></p>
     <section class="hold-figs" id="summary" aria-label="Portfolio summary"></section>
     <p class="hold-figs-more small muted" id="summaryMore"></p>
@@ -641,6 +684,7 @@ export async function mount(container) {
           <span class="table-tools" role="group" aria-label="Export"><button type="button" class="btn btn-ghost btn-sm" data-tt="csv" title="Download the holdings shown as a CSV file">CSV</button><button type="button" class="btn btn-ghost btn-sm" data-tt="tsv" title="Copy the holdings shown, ready to paste into Sheets">Copy as TSV</button></span>
           ${unlocked ? "" : lockedHint("Sign in to record trades or correct positions.", "trade")}
         </section>
+        <div class="bulk-bar" id="bulkBar" hidden></div>
         <section class="table-wrap">
           <table id="table">
             <caption class="sr-only">Fund holdings. Column headers are buttons that sort the table. Pick a ticker to see its details.</caption>
@@ -698,18 +742,66 @@ export async function mount(container) {
   bindTableTools(container.querySelector(".hold-toolbar"), {   // the existing column chooser stays; export follows it
     id: "holdings", filename: "pif-holdings", columns: () => [],
     shown: () => [{ key: "symbol", label: "Ticker", value: (r) => r.symbol }, ...COLS.filter((c) => !hiddenReason(c, withDerived(state.positions))).map((c) => ({ key: c.key, label: colLabel(c), value: (r) => htmlText(c.cell(r)) }))],
-    rows: () => {
-      const all = withDerived(state.positions), f = state.filter.toUpperCase();
-      return sortRows(f ? all.filter((r) => r.symbol.toUpperCase().includes(f) || (r.notes || "").toUpperCase().includes(f)) : all, state.sort);
-    },
+    rows: () => shownRows(),
+
   });
   bindSort(el("table"), state.sort, renderTable);
   el("search").addEventListener("input", (e) => {
     state.filter = e.target.value.trim();
     renderTable();
   });
-  const onInspectorClick = (e) => {
-    if (e.target.closest("[data-inspect-close]")) { inspect(state.selected); return; }
+  container.querySelector("#holdChips").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-chip]");
+    if (!b) return;
+    state.chip = b.dataset.chip && state.chip !== b.dataset.chip ? b.dataset.chip : null;
+    renderTable();
+  });
+  const selectedRows = () => withDerived(state.positions).filter((r) => state.picked.has(r.symbol));
+  container.querySelector("#bulkBar").addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-bulk]")?.dataset.bulk;
+    if (act === "clear") { state.picked.clear(); renderTable(); }
+    if (act === "export") {
+      const { toCsv } = await import("../ui/tableData.js"); const { download } = await import("../ui/table.js");
+      const cols = [{ label: "Ticker", value: (r) => r.symbol }, ...COLS.filter((c) => !c.plain).map((c) => ({ label: colLabel(c), value: (r) => htmlText(c.cell(r)) }))];
+      download("pif-holdings-selected.csv", toCsv([cols.map((c) => c.label), ...selectedRows().map((r) => cols.map((c) => c.value(r)))]));
+    }
+    if (act === "list") {
+      const { openListMenu } = await import("../listMenu.js");
+      for (const r of selectedRows()) await openListMenu(e.target.closest("[data-bulk]"), r.symbol);
+    }
+  });
+  el("tbody").addEventListener("change", (e) => {
+    const sym = e.target.dataset?.pick;
+    if (!sym) return;
+    e.target.checked ? state.picked.add(sym) : state.picked.delete(sym);
+    renderBulk();
+  });
+  el("thead").addEventListener("change", (e) => {
+    if (!e.target.matches("[data-pick-all]")) return;
+    for (const r of shownRows()) e.target.checked ? state.picked.add(r.symbol) : state.picked.delete(r.symbol);
+    renderTable();
+  });
+  // H1: on wide screens hovering a row previews it in the inspector (pinned beside the table) until a click pins it.
+  let hoverT = null;
+  const wide = () => window.matchMedia?.("(min-width: 1100px)").matches;
+  el("tbody").addEventListener("mouseover", (e) => {
+    const tr = e.target.closest("tr[data-symbol]");
+    if (!tr || state.selected || !wide() || tr.dataset.symbol === state.hover) return;
+    clearTimeout(hoverT);
+    hoverT = setTimeout(() => { state.hover = tr.dataset.symbol; renderInspector(); loadInspectorData(state.hover); }, 200);
+  });
+  el("tbody").addEventListener("mouseleave", () => { clearTimeout(hoverT); });
+  document.addEventListener("keydown", (e) => {
+    if (!el("tbody") || e.metaKey || e.ctrlKey || e.altKey || !state.selected) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+    if (e.key === "j") stepInspector(1); else if (e.key === "k") stepInspector(-1);
+  });
+  const onInspectorClick = async (e) => {
+    const step = e.target.closest("[data-step]");
+    if (step) { if (!state.selected) state.selected = state.hover; stepInspector(Number(step.dataset.step)); return; }
+    const lst = e.target.closest("[data-insp-list]");
+    if (lst) { const { openListMenu } = await import("../listMenu.js"); openListMenu(lst, lst.dataset.inspList); return; }
+    if (e.target.closest("[data-inspect-close]")) { if (state.selected) inspect(state.selected); else { state.hover = null; renderInspector(); } return; }
     const editId = e.target.closest("[data-edit]")?.dataset.edit;
     const delId = e.target.closest("[data-delete]")?.dataset.delete;
     const p = state.positions.find((x) => String(x.id) === (editId || delId));
