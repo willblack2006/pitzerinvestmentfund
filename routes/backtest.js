@@ -44,6 +44,7 @@ router.get("/backtest", async (req, res) => {
   try {
     [universeSeries, benchSeries] = await Promise.all([histories(symbols, range), benchmarks.series(bench, range)]);
   } catch (err) {
+    res.locals.upstream = true;
     return res.status(502).json({ error: `Price history unavailable: ${err.message}` });
   }
   benchSeries = trim(benchSeries);

@@ -43,8 +43,11 @@ const PORT = process.env.PORT || 3000;
 
 const app = express();
 // Cheap liveness check for the host's health probe: no data-source calls, one trivial query.
+// /healthz?deep=1 (for the external uptime pinger) does a real database round trip and answers 503 if it fails;
+// the plain form just says the process is up, so the host's probe stays cheap.
 app.get("/healthz", (req, res) => {
-  require("./lib/db").one("SELECT 1 AS ok").then(() => res.json({ ok: true }), () => res.status(503).json({ ok: false }));
+  if (!req.query.deep) return res.json({ ok: true });
+  require("./lib/db").one("SELECT 1 AS ok").then((r) => (r ? res.json({ ok: true, deep: true }) : res.status(503).json({ ok: false, deep: true })), () => res.status(503).json({ ok: false, deep: true }));
 });
 app.use(require("./lib/errorWatch").middleware);
 app.set("trust proxy", 1); // Render/most hosts sit behind one proxy; needed for per-IP rate limits
@@ -83,7 +86,9 @@ app.get("/sw.js", (req, res) => {
 });
 app.get("/manifest.webmanifest", (req, res, next) => { res.type("application/manifest+json"); next(); });
 app.use("/icons", express.static(path.join(__dirname, "public", "icons"), { maxAge: "30d", immutable: true }));
+require("./lib/staticAssets").mountIndex(app, path.join(__dirname, "public"), sw.version);
 app.use(express.static(path.join(__dirname, "public"), {
+  setHeaders: require("./lib/staticAssets").setHeaders,
   // These files aren't content-hashed and the app is many ES modules, so a cached copy of one
   // file next to a fresh copy of another breaks pages right after a deploy. maxAge 0 makes the
   // browser revalidate each file (a cheap 304 via ETag when nothing changed).
@@ -174,7 +179,7 @@ if (require.main === module) {
   }
   // A stray rejected promise (a data source failing in a background job or a route that
   // forgot a handler) should be logged, not stop the server for every member.
-  process.on("unhandledRejection", (err) => console.error("[unhandled rejection]", err?.stack || err));
+  process.on("unhandledRejection", (err) => { require("./lib/adminAlert").onUnhandledRejection(err); });
   require("./lib/agents/runs").markInterrupted()
     .then((interrupted) => { if (interrupted) console.log(`[agents] ${interrupted} run(s) interrupted by the last restart marked failed`); })
     .catch((err) => console.error("[agents] could not mark interrupted runs:", err.message));
