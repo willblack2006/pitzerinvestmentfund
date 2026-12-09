@@ -39,7 +39,8 @@ function render(container, d) {
     ${pageHead("Dividends", `Tracked exactly from ${esc(longDate(d.trackingStart))}, when holdings were matched to Schwab: on each ex-dividend date the fund's share count is known, so the amount owed is shares × the declared dividend. Earlier dividends aren't shown, because past share counts aren't known without Schwab's account history.`)}
     <section class="summary" aria-label="Dividend summary">
       <div class="stat stat-lg"><div class="label">Projected, next 12 months</div><div class="value">${fmtUSD(t.annualIncome)}</div><div class="sub">${t.payers} of the fund's holdings pay dividends · at today's shares and current rates</div></div>
-      <div class="stat"><div class="label">Received since tracking began</div><div class="value">${fmtUSD(t.receivedSinceStart)}</div><div class="sub">Confirmed payments (also added to cash)</div></div>
+      <div class="stat"><div class="label">Recorded in the ledger since tracking began</div><div class="value">${fmtUSD(t.receivedSinceStart)}</div><div class="sub">Confirmed payments (also added to cash)${t.closedPositionDividends ? ` · ${fmtUSD(t.closedPositionDividends)} from names no longer held` : ""}</div></div>
+      <div class="stat"><div class="label">Imported (before tracking)</div><div class="value">${fmtUSD(t.importedBeforeTracking)}</div><div class="sub">Dividends already on the holdings when the ledger started. Shown on Holdings, not part of the ledger total.</div></div>
       <div class="stat"><div class="label">Owed, not yet confirmed</div><div class="value">${fmtUSD(t.owed)}</div><div class="sub">Ex-date passed; mark received when it posts at Schwab</div></div>
     </section>
     <div class="tab-grid">

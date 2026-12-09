@@ -157,7 +157,7 @@ export async function api(path, options = {}) {
         setSession({ member: null });
         window.dispatchEvent(new CustomEvent("pif:auth-expired"));
       }
-      throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { code: body.code, status: res.status });
+      throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { code: body.code, status: res.status, payload: body });
     }
     return res.status === 204 ? null : res.json();
   })();

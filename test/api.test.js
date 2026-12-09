@@ -107,25 +107,25 @@ test("transactions: ledger updates holdings and cash, deletes reverse exactly", 
   const cash0 = (await s.api("/api/settings", { auth: true })).body.cash;
   const dep = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "deposit", amount: 10000, date: "2026-01-02" } });
   assert.equal(dep.status, 201);
-  const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "zzq", shares: 10, price: 100, amount: 5, date: "2026-01-03" } });
+  const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "zzq", shares: 10, price: 100, amount: 5, date: "2026-01-03", override: { reason: "test fixture" } } });
   assert.equal(buy.status, 201);
   let pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 10);
-  assert.equal(pos.avgCost, 100);
+  assert.equal(pos.avgCost, 100.5, "buy fees are capitalised into cost");
   assert.equal((await s.api("/api/settings", { auth: true })).body.cash, cash0 + 10000 - 1005);
 
-  const buy2 = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZQ", shares: 10, price: 200 } });
+  const buy2 = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZQ", shares: 10, price: 200, override: { reason: "test fixture" } } });
   pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 20);
-  assert.equal(pos.avgCost, 150, "average cost blends");
+  assert.equal(pos.avgCost, 150.25, "average cost blends, incl. the first buy's fee");
 
   const sell = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "sell", symbol: "ZZQ", shares: 5, price: 180 } });
   assert.equal(sell.status, 201);
-  assert.equal(sell.body.costBasis, 750);
-  assert.equal(sell.body.realizedGain, 150);
+  assert.equal(sell.body.costBasis, 751.25);
+  assert.equal(sell.body.realizedGain, 148.75);
   pos = (await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZQ");
   assert.equal(pos.shares, 15);
-  assert.equal(pos.avgCost, 150, "avg cost unchanged by a sell");
+  assert.equal(pos.avgCost, 150.25, "avg cost unchanged by a sell");
 
   assert.equal((await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "sell", symbol: "ZZQ", shares: 99, price: 1 } })).status, 400, "can't oversell");
   assert.equal((await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "sell", symbol: "NOPE", shares: 1, price: 1 } })).status, 400);
@@ -147,7 +147,7 @@ test("transactions: ledger updates holdings and cash, deletes reverse exactly", 
 });
 
 test("transactions: selling a whole position removes it; deleting that sell restores it", async () => {
-  const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZW", shares: 3, price: 10 } });
+  const buy = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZW", shares: 3, price: 10, override: { reason: "test fixture" } } });
   const sell = await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "sell", symbol: "ZZW", shares: 3, price: 12 } });
   assert.equal((await s.api("/api/positions", { auth: true })).body.find((p) => p.symbol === "ZZW"), undefined);
   await s.api(`/api/transactions/${sell.body.id}`, { method: "DELETE", auth: true });
@@ -540,7 +540,7 @@ test("inbox: pitch votes, fund trades, mentions, muting, read state, privacy", a
   // Ben mutes fund trades; a portfolio manager's buy reaches Cy only.
   await s.api("/api/prefs", { method: "PUT", member: tokens.Ben, body: { notifyOff: ["fundTrade", "bogus"] } });
   assert.deepEqual((await s.api("/api/prefs", { member: tokens.Ben })).body.notifyOff, ["fundTrade"]);
-  await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZN", shares: 2, price: 10 } });
+  await s.api("/api/transactions", { method: "POST", auth: true, body: { type: "buy", symbol: "ZZN", shares: 2, price: 10, override: { reason: "test fixture" } } });
   const cy = await inbox("Cy");
   const trade = cy.items.find((n) => n.type === "fundTrade" && /bought 2 ZZN at \$10\.00/.test(n.title));
   assert.ok(trade, JSON.stringify(cy.items.map((n) => n.title)));
