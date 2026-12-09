@@ -15,24 +15,26 @@ router.get("/data/status", requireSignedIn, (req, res) => {
 });
 
 // The stock screener. Runs on the stored universe (the nightly full Finviz pull) with exact thresholds.
-//   f=<field>:<op>:<value> (repeatable, see lib/data/screen.js), sort=-marketCap, limit (max 500)
+//   f=<field>:<op>:<value> (repeatable, see lib/data/screen.js), sort=-marketCap, limit (max 500), offset (the license filter runs before paging)
 //   The original keys (marketCap, sector, peMax, dividendYieldMin, avgVolumeMin, priceMin) still work.
 router.get("/data/screen", requireSignedIn, async (req, res) => {
   const legacy = {};
   for (const k of LEGACY) if (req.query[k] !== undefined && req.query[k] !== "") legacy[k] = req.query[k];
   const { filters, errors } = parseFilters([...fromLegacy(legacy), ...[].concat(req.query.f || []).map(fromParam)]);
   const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+  const offset = Math.max(Math.floor(Number(req.query.offset)) || 0, 0);
+  const keep = (r) => canExpose(r, "members");
   const sort = String(req.query.sort || "-marketCap").slice(0, 40);
-  let out = await runScreen({ filters, sort, limit });
+  let out = await runScreen({ filters, sort, limit, offset, keep });
   // Nothing stored yet but the key is set: one unfiltered pull stores the universe, then screen it.
   if (!out.total && configured()) {
     const pulled = await screen({}, { limit: 1 });
-    out = await runScreen({ filters, sort, limit });
+    out = await runScreen({ filters, sort, limit, offset, keep });
     if (pulled.error) out.error = pulled.error;
   }
   const held = new Set((await adb.many("SELECT symbol FROM positions")).map((x) => x.symbol));
   const watched = new Set((await adb.many("SELECT symbol FROM watchlist")).map((x) => x.symbol));
-  out.rows = out.rows.filter((r) => canExpose(r, "members")).map((r) => ({ ...r, held: held.has(r.symbol), watching: watched.has(r.symbol) }));
+  out.rows = out.rows.map((r) => ({ ...r, held: held.has(r.symbol), watching: watched.has(r.symbol) }));
   res.json({ ...out, filters, errors, sort, configured: configured() });
 });
 

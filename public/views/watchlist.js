@@ -1,3 +1,5 @@
+import { tableToolsHtml, bindTableTools, copyLinkHtml, bindCopyLink, getView, setView } from "../ui/table.js";
+import { sortHeader, bindSort as bindSortKit } from "../shared.js";
 import { esc, api, fmtUSD, fmtPct, signed, can, toast, confirmAction, lockedHint, pageHead, icon as svgIcon, subTabs, invalidateContext, loadSession, errorState, bindRetry, skeleton, emptyState } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 import { openPositionDialog } from "./holdings.js";
@@ -15,6 +17,24 @@ let quotes = {};
 let quotesFailed = false;
 let noteMap = {};
 let showNew = false;
+const sort = { key: "", dir: 1 };   // key: symbol | price | day | added; "" keeps the list's own order
+const sortedItems = () => {
+  if (!sort.key) return current.items;
+  const val = (r) => (sort.key === "symbol" ? r.symbol : sort.key === "price" ? quotes[r.symbol]?.price : sort.key === "day" ? quotes[r.symbol]?.changePct : r.addedAt);
+  return [...current.items].sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;   // blanks last
+    return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir;
+  });
+};
+const WL_COLS = () => [
+  { key: "symbol", label: "Ticker", value: (r) => r.symbol },
+  { key: "price", label: "Price", value: (r) => quotes[r.symbol]?.price ?? null },
+  { key: "day", label: "Day %", value: (r) => quotes[r.symbol]?.changePct ?? null },
+  { key: "note", label: "Note", value: (r) => r.note || "" },
+  { key: "added", label: "Added", value: (r) => (r.addedAt ? r.addedAt.slice(0, 10) : "") },
+  { key: "addedBy", label: "Added by", value: (r) => r.addedBy || "" },
+];
 
 const icon = (l) => svgIcon(l.kind === "holdings" ? "briefcase" : l.kind === "fund" ? "eye" : l.kind === "following" ? "star-filled" : l.visibility === "club" ? "users" : "lock");
 const who = (l) => (l.kind === "custom" ? (l.visibility === "club" ? `Shared with the club${l.owner ? ` · made by ${l.mine ? "you" : l.owner}` : ""}` : "Only you can see this") : "");
@@ -71,7 +91,7 @@ function rowsHtml() {
   const editable = (lists.find((x) => x.key === l.key) || l).canEdit;
   const trader = can("trade") && l.kind !== "holdings";
   const dated = current.items.some((i) => i.addedAt);
-  return current.items.map((r) => {
+  return sortedItems().map((r) => {
     const q = quotes[r.symbol];
     return `<tr class="row-link" tabindex="0" data-href="#/research/${encodeURIComponent(r.symbol)}">
       <th scope="row" class="left"><a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${noteMarker(r.symbol, noteMap)}</th>
@@ -98,9 +118,9 @@ function renderList(container) {
   const box = container.querySelector("#listBody");
   if (!box) return;
   box.innerHTML = `${listHead()}
-    ${current.items.length ? `<div class="table-wrap"><table>
+    ${current.items.length ? `<div class="table-head-tools"><span></span>${tableToolsHtml({ chooser: false })}</div><div class="table-wrap"><table class="kit-table">
       <caption class="sr-only">${esc(current.list.name)}</caption>
-      <thead><tr><th scope="col" class="left">Ticker</th><th scope="col">Price</th><th scope="col">Day</th><th scope="col" class="left">${current.list.kind === "holdings" ? "Position" : "Note"}</th>${current.items.some((i) => i.addedAt) ? `<th scope="col" class="left">Added</th>` : ""}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr>${sortHeader("symbol", "Ticker", sort, { align: "left" })}${sortHeader("price", "Price", sort)}${sortHeader("day", "Day", sort)}<th scope="col" class="left">${current.list.kind === "holdings" ? "Position" : "Note"}</th>${current.items.some((i) => i.addedAt) ? sortHeader("added", "Added", sort, { align: "left" }) : ""}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${rowsHtml()}</tbody></table></div>` : emptyHtml()}`;
   if (quotesFailed) {
     box.insertAdjacentHTML("afterbegin", `<div id="quotesBanner">${outage("The price source", { retryId: "quotes", detail: "Prices and day changes are blank because the quotes could not be fetched." })}</div>`);
@@ -153,9 +173,11 @@ export async function mount(container, params = {}) {
     return;
   }
   const key = params.key || "holdings";
+  const v0 = getView({ sort: "" }, "watchlist");   // #/watchlist/holdings?sort=-day
+  sort.key = v0.sort.replace(/^-/, ""); sort.dir = v0.sort.startsWith("-") ? -1 : 1;
   container.innerHTML = `
     ${subTabs(IDEAS_TABS, "#/watchlist")}
-    ${pageHead("Watchlists", "The fund's holdings and watchlist, your own lists, and lists members share with the club.")}
+    ${pageHead("Watchlists", "The fund's holdings and watchlist, your own lists, and lists members share with the club.", copyLinkHtml())}
     <div class="lists-layout">
       <div id="pickerWrap">${picker(key)}</div>
       <div class="lists-main">
@@ -169,6 +191,9 @@ export async function mount(container, params = {}) {
   // Listen on this page's own wrapper (rebuilt on every visit), not the shared #view element.
   const root = container.querySelector(".lists-layout");
   if (!root) return;
+  bindCopyLink(container);
+  bindTableTools(root, { id: "watchlist", filename: "pif-watchlist", columns: WL_COLS, shown: WL_COLS, rows: () => sortedItems() });
+  bindSortKit(root, sort, () => { setView({ sort: sort.key ? `${sort.dir === -1 ? "-" : ""}${sort.key}` : "" }, { sort: "" }, "watchlist"); renderList(container); });
 
   // Whole row opens research. Links and buttons inside the row keep their own behavior.
   root.addEventListener("click", (e) => {

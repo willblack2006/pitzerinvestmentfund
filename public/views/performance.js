@@ -1,3 +1,5 @@
+import { copyLinkHtml, bindCopyLink, setView } from "../ui/table.js";
+import { hashParts } from "../ui/tableData.js";
 import { staleLine } from "../ui/states.js";
 import { el, esc, api, fmtPct, fmtSignedRatio, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
 import { lineChart, barChart, destroyAll } from "../charts.js";
@@ -34,6 +36,8 @@ function heatmap(corr) {
 
 export async function mount(container) {
   destroyAll();
+  const urlBench = hashParts(location.hash).params.get("benchmark");   // #/performance?benchmark=QQQ opens that comparison
+  if (urlBench) setPref("benchmark", urlBench);
   container.innerHTML = subTabs(PORTFOLIO_TABS, "#/performance") + loading("Rebuilding a year of portfolio history… (first load can take ~20 seconds)");
   let d, presets;
   try {
@@ -55,6 +59,7 @@ export async function mount(container) {
     ${subTabs(PORTFOLIO_TABS, "#/performance")}
     ${pageHead("Performance & risk", `How the fund's current holdings have performed against <strong>${esc(d.benchmarkLabel)}</strong>, and where the risk is concentrated.`,
       `${benchmarkPicker("perfBench", d.benchmarkValue, presets, { label: "Compare with" })}
+       ${copyLinkHtml()}
        ${d.benchmarkValue !== d.fundBenchmark ? `<button type="button" class="btn-link small" id="resetBench">Use the fund's benchmark</button>` : ""}`)}
 
     ${staleLine(d)}
@@ -109,8 +114,9 @@ export async function mount(container) {
   mountPerformanceExtras(el("perfExtras"));
 
   // Your pick is saved as your default "Compare with" everywhere (Allocation, Risk, Backtester…).
-  wireBenchmarkPicker("perfBench", async (v) => { await setPref("benchmark", v); mount(container); });
-  el("resetBench")?.addEventListener("click", async () => { await setPref("benchmark", null); mount(container); });
+  bindCopyLink(container);
+  wireBenchmarkPicker("perfBench", async (v) => { setView({ benchmark: v }, {}); await setPref("benchmark", v); mount(container); });
+  el("resetBench")?.addEventListener("click", async () => { setView({ benchmark: null }, {}); await setPref("benchmark", null); mount(container); });
 
   if (b) {
     lineChart(el("btChart"), {

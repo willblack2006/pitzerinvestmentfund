@@ -1,6 +1,7 @@
 // Research desk API: compare, what-if, meeting prep and idea agents (lib/agents/workflows/desk.js).
 // Run on the member's own daily AI budget; members with AI access only.
 const express = require("express");
+const aiOff = require("../lib/agents/aiOff");
 const adb = require("../lib/db");
 const { requireAi } = require("../middleware/auth");
 const runs = require("../lib/agents/runs");
@@ -11,7 +12,7 @@ const router = express.Router();
 const KINDS = ["compare", "what_if", "meeting_prep", "ideas"];
 
 async function memberRun(req, res, workflow, symbol, fn) {
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
+  if (aiOff.guard(res)) return;
   try {
     const out = await runs.run({ workflow, memberId: req.member.id, symbol }, fn);
     res.json({ runId: out.runId, output: out.output, costUsd: out.costUsd });

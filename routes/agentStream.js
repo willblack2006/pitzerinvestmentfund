@@ -8,6 +8,7 @@
 //   PATCH/DELETE /api/ask/threads/:id    rename / archive
 //   GET  /api/ask/agents                 team agents a member can address with @slug
 const express = require("express");
+const aiOff = require("../lib/agents/aiOff");
 const adb = require("../lib/db");
 const { requireAi } = require("../middleware/auth");
 const openai = require("../lib/sources/openai");
@@ -62,7 +63,12 @@ router.get("/ask/agents", requireAi, async (req, res) => res.json({ agents: awai
 
 router.get("/ask/threads", requireAi, async (req, res) => {
   const scope = req.query.scope === "team" ? "team" : "mine";
-  res.json({ threads: await threads.listThreads(req.member, { scope, limit: req.query.limit, q: req.query.q || "" }) });
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  // One extra row tells whether there is a next page (nextOffset); history is not capped at 30.
+  const rows = await threads.listThreads(req.member, { scope, limit: limit + 1, offset, q: req.query.q || "" });
+  const more = rows.length > limit;
+  res.json({ threads: rows.slice(0, limit), nextOffset: more ? offset + limit : null });
 });
 
 router.get("/ask/threads/:id", requireAi, async (req, res) => {
@@ -72,14 +78,14 @@ router.get("/ask/threads/:id", requireAi, async (req, res) => {
 });
 
 router.post("/ask/threads", requireAi, async (req, res) => {
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
-  try { res.status(202).json(await threads.createThread(req.member, { question: req.body?.question, agentSlug: req.body?.agentSlug, forkOf: req.body?.forkOf ? Number(req.body.forkOf) : null })); }
+  if (aiOff.guard(res)) return;
+  try { res.status(202).json(await threads.createThread(req.member, { question: req.body?.question, agentSlug: req.body?.agentSlug, context: req.body?.context, forkOf: req.body?.forkOf ? Number(req.body.forkOf) : null })); }
   catch (err) { fail(res, err); }
 });
 
 router.post("/ask/threads/:id/messages", requireAi, async (req, res) => {
-  if (!openai.configured()) return res.status(503).json({ error: "AI needs OPENAI_API_KEY set on the server." });
-  try { res.status(202).json(await threads.addTurn(req.member, Number(req.params.id), { question: req.body?.question, agentSlug: req.body?.agentSlug })); }
+  if (aiOff.guard(res)) return;
+  try { res.status(202).json(await threads.addTurn(req.member, Number(req.params.id), { question: req.body?.question, agentSlug: req.body?.agentSlug, context: req.body?.context })); }
   catch (err) { fail(res, err); }
 });
 

@@ -67,9 +67,26 @@ export const routeSymbol = (hash) => {
   return m ? decodeURIComponent(m[1]).toUpperCase() : null;
 };
 
+// What page the member is on, for the "Using: AAPL Valuation" pill and the starters. null on pages with no useful context.
+const PAGES = [[/^#\/holdings/, "Holdings"], [/^#\/performance/, "Performance"], [/^#\/screener/, "Screener"], [/^#\/pitches/, "Pitches"], [/^#\/watchlists?/, "Watchlists"], [/^#\/today/, "Today"], [/^#\/macro/, "Macro"], [/^#\/calendar/, "Calendar"], [/^#\/risk/, "Risk"], [/^#\/paper/, "Paper trading"]];
+export function pageContext(hash = "") {
+  const h = String(hash || "");
+  const symbol = routeSymbol(h);
+  if (symbol) {
+    const tab = /^#\/research\/[^/?#]+\/([a-z-]+)/i.exec(h)?.[1];
+    const tabLabel = tab ? tab.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
+    return { symbol, page: tabLabel, label: [symbol, tabLabel].filter(Boolean).join(" ") };
+  }
+  const hit = PAGES.find(([re]) => re.test(h));
+  return hit ? { symbol: null, page: hit[1], label: hit[1] } : null;
+}
+
 // `symbol` undefined = take it from the route; null = none (fund-wide questions).
 export function suggestedQuestions({ symbol, hash = "" } = {}) {
   if (symbol === undefined) symbol = routeSymbol(hash);
+  const tab = symbol && /^#\/research\/[^/?#]+\/([a-z-]+)/i.exec(String(hash))?.[1];
+  const byTab = { valuation: [`Is ${symbol} cheap or expensive versus its own history and peers?`, `What would have to be true for ${symbol}'s valuation to make sense?`], insiders: [`What are insiders doing in ${symbol}?`, `Is the insider selling in ${symbol} unusual for them?`], risk: [`What are the biggest risks for ${symbol} right now?`], thesis: [`Is our thesis on ${symbol} still holding up?`] };
+  if (symbol && byTab[tab]) return [...byTab[tab], `What changed in ${symbol}'s latest filing?`];
   if (symbol) return [
     `What changed in ${symbol}'s latest filing?`,
     `What are insiders doing in ${symbol}?`,
@@ -77,6 +94,9 @@ export function suggestedQuestions({ symbol, hash = "" } = {}) {
     `What are the biggest risks for ${symbol} right now?`,
   ];
   const h = String(hash || "");
+  if (/^#\/holdings/.test(h)) return ["Which holding is the biggest risk right now?", "Are we breaking any allocation limits?", "Which holdings report earnings in the next two weeks?"];
+  if (/^#\/pitches/.test(h)) return ["Which open pitches have stale data?", "What are the strongest objections to our open pitches?"];
+  if (/^#\/screener/.test(h)) return ["Which screener results overlap with our holdings?", "What should I check before pitching a screener name?"];
   if (/^#\/(today|calendar|macro)/.test(h)) return [
     "Which holdings report earnings in the next two weeks?",
     "What does the macro data say about rates right now?",

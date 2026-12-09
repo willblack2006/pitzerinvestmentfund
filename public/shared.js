@@ -64,6 +64,7 @@ export function signed(value, formatted, { invert = false, neutral = false } = {
 // can("member")  → signed in (notes, chat, pitches, theses, watchlist, votes, paper trading)
 // can("trade")   → portfolio manager: holdings, trades, cash, dividends
 // can("admin")   → members and fund settings
+// can("ai")      → AI access AND the server has a provider (session.aiConfigured); false hides every AI button
 let session = { member: null, setupNeeded: false, loaded: false };
 
 export function currentMember() { return session.member; }
@@ -71,7 +72,7 @@ export function sessionInfo() { return session; }
 export function can(cap = "member") {
   const m = session.member;
   if (!m) return false;
-  return cap === "member" || (cap === "trade" && m.canTrade) || (cap === "ai" && (m.canUseAi || m.isAdmin)) || (cap === "admin" && m.isAdmin);
+  return cap === "member" || (cap === "trade" && m.canTrade) || (cap === "ai" && (m.canUseAi || m.isAdmin) && session.aiConfigured !== false) || (cap === "admin" && m.isAdmin);
 }
 export function setSession(next) {
   const before = session.member?.id ?? null;

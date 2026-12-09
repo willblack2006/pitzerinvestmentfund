@@ -389,7 +389,6 @@ function renderThesisTab(c, { symbol, data, price, unlocked }) {
               <span class="status-pill status-${esc(p.status)}">${esc(p.status)}</span>
               <div class="muted small">${esc(p.author)} · ${esc(p.createdAt.slice(0, 10))}${p.basePrice ? ` · base ${fmtUSD(p.basePrice)}` : ""}</div></li>`).join("")}</ul>`
             : `<p class="muted">No pitches yet.</p>`}
-          <p><a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(symbol)}">+ Start a pitch</a></p>
         </section>
         <section class="panel" aria-labelledby="tw-h">
           <h3 id="tw-h">Exit tripwires</h3>
@@ -432,6 +431,11 @@ function renderThesisTab(c, { symbol, data, price, unlocked }) {
     });
     el("saveThesisBtn").addEventListener("click", () => saveThesis(symbol, price));
     mountMyAlerts(el("myAlertsBox"), { symbol });
+    const qs = new URLSearchParams(location.hash.split("?")[1] || "");
+    if (qs.get("alert") || qs.get("price")) { // from "Alert" in the header, row menu or palette
+      if (qs.get("price")) el("alertPrice") && (el("alertPrice").value = qs.get("price"));
+      el("alertPrice")?.scrollIntoView({ block: "center" }); el("alertPrice")?.focus({ preventScroll: true });
+    }
     window.addEventListener("beforeunload", onBeforeUnload);
 
     el("alertForm").addEventListener("submit", async (e) => {
@@ -538,7 +542,7 @@ export async function mount(container, params, opts = {}) {
   const partial = Object.entries(data.errors || {}).filter(([, v]) => v).map(([k]) => PARTIAL_LABELS[k] || k);
 
   container.innerHTML = `
-    <div class="page-head research-head">
+    <div class="page-head research-head research-head-sticky">
       <div>
         <h2>${esc(symbol)}${data.name ? ` <span class="company-name">${esc(data.name)}</span>` : ""}<span class="head-pills" id="headPills">${pills.join("")}</span></h2>
         <p class="muted page-desc">${[profile.sector, profile.industry].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</p>
@@ -554,7 +558,12 @@ export async function mount(container, params, opts = {}) {
       <div class="page-actions">
         ${can("ai") ? `<button type="button" class="btn btn-ghost ask-open" data-ask-open title="Ask PIF about ${esc(symbol)} (press A)"><span>Ask about ${esc(symbol)}</span></button>` : ""}
         ${can("ai") ? `<a class="btn btn-ghost" href="#/why-cheap/${encodeURIComponent(symbol)}">Why is it cheap?</a>` : ""}
-        <a class="btn btn-primary" href="#/pitches/new/${encodeURIComponent(symbol)}">Pitch it</a>
+        ${unlocked ? `<button id="followBtn" type="button" class="btn btn-ghost" aria-pressed="${getPref("myTickers", []).includes(symbol)}">${icon(getPref("myTickers", []).includes(symbol) ? "star-filled" : "star", { size: 16 })}<span>${getPref("myTickers", []).includes(symbol) ? "Following" : "Follow"}</span></button>
+        <button id="listsBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog">${icon("briefcase", { size: 16 })}<span>Lists</span></button>` : ""}
+        <a class="btn btn-ghost" id="alertLink" href="${base}/thesis?alert=1">${icon("bell", { size: 16 })}<span>Alert</span></a>
+        <a class="btn btn-ghost" href="#/compare/${encodeURIComponent(symbol)}">${icon("eye", { size: 16 })}<span>Compare</span></a>
+        ${can("trade") ? `<a class="btn btn-ghost" href="#/transactions?symbol=${encodeURIComponent(symbol)}">${icon("plus", { size: 16 })}<span>Record trade</span></a>` : ""}
+        <a class="btn btn-primary" href="#/pitches/new/${encodeURIComponent(symbol)}">Start a pitch</a>
         <button id="moreBtn" type="button" class="btn btn-ghost" aria-haspopup="dialog" aria-expanded="false" aria-label="More actions">${icon("more-horizontal", { size: 18 })}<span class="more-label">More</span></button>
       </div>
     </div>
@@ -580,6 +589,15 @@ export async function mount(container, params, opts = {}) {
   } else {
     mountDocument(body, tctx, tab, base);
   }
+  el("followBtn")?.addEventListener("click", async () => {
+    const list = getPref("myTickers", []);
+    const on = !list.includes(symbol);
+    await setPref("myTickers", on ? [...list, symbol] : list.filter((x) => x !== symbol));
+    el("followBtn").setAttribute("aria-pressed", String(on));
+    el("followBtn").innerHTML = `${icon(on ? "star-filled" : "star", { size: 16 })}<span>${on ? "Following" : "Follow"}</span>`;
+    toast(on ? `Following ${symbol}. It'll show in "For you" on Today.` : `Stopped following ${symbol}.`);
+  });
+  el("listsBtn")?.addEventListener("click", async (e) => { const { openListMenu } = await import("../listMenu.js"); openListMenu(e.currentTarget, symbol); });
   el("moreBtn").addEventListener("click", (e) => openMoreMenu(e.currentTarget, { symbol, price, owned, watched, unlocked }));
 }
 
@@ -650,25 +668,15 @@ function mountDocument(body, tctx, target, base) {
 
 // The header's overflow menu: one vertical list of buttons. Built on open so Follow shows its current state.
 function openMoreMenu(anchor, { symbol, price, owned, watched, unlocked }) {
-  const following = getPref("myTickers", []).includes(symbol);
   const item = (id, ic, label, attrs = "") => `<button type="button" class="menu-item" id="${id}" ${attrs}>${icon(ic, { size: 16 })}<span>${label}</span></button>`;
   const html = `<div class="menu-list">
     ${!owned && !watched && unlocked ? item("watchBtn", "eye", "Add to watchlist") : ""}
     ${!owned && unlocked ? item("addPosBtn", "plus", "Add to holdings") : ""}
-    ${item("followBtn", following ? "star-filled" : "star", following ? "Following" : "Follow", `aria-pressed="${following}"`)}
-    ${unlocked ? item("listsBtn", "briefcase", "Lists…", 'aria-haspopup="dialog"') : ""}
     ${item("copyLinkBtn", "external-link", "Copy link")}
   </div>`;
   const pop = openPopover({ anchor, content: html, label: "More actions", placement: "bottom-end", width: 220 });
   const q = (id) => pop.el.querySelector(`#${id}`);
 
-  q("followBtn").addEventListener("click", async () => {
-    const list = getPref("myTickers", []);
-    const on = !list.includes(symbol);
-    pop.close();
-    await setPref("myTickers", on ? [...list, symbol] : list.filter((s) => s !== symbol));
-    toast(on ? `Following ${symbol}. It'll show in "For you" on Today.` : `Stopped following ${symbol}.`);
-  });
   q("copyLinkBtn").addEventListener("click", async () => {
     pop.close();
     try {
@@ -684,11 +692,6 @@ function openMoreMenu(anchor, { symbol, price, owned, watched, unlocked }) {
     pop.close({ returnFocus: false });
     const { openPositionDialog } = await import("./holdings.js");
     openPositionDialog(null, { symbol, lastPrice: price ?? "" });
-  });
-  q("listsBtn")?.addEventListener("click", async () => {
-    pop.close({ returnFocus: false });
-    const { openListMenu } = await import("../listMenu.js");
-    openListMenu(anchor, symbol);
   });
   q("watchBtn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;

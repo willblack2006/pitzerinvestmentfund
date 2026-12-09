@@ -5,7 +5,8 @@ import { esc, api, icon, fmtUSD } from "../shared.js";
 import { progressLines, toolLabel } from "../aiFormat.js";
 import { agentChip } from "./agentChip.js";
 
-const STATUS = { done: ["Done", "badge-owned"], failed: ["Failed", "badge-danger"], refused: ["Over budget", "badge-warn"], running: ["Running", "badge-watch"] };
+const STATUS = {
+  cancelled: ["Stopped", ""], done: ["Done", "badge-owned"], failed: ["Failed", "badge-danger"], refused: ["Over budget", "badge-warn"], running: ["Running", "badge-watch"] };
 const money = (v) => (v == null ? "—" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
 
 export function ago(utc) {
@@ -40,7 +41,8 @@ export function nowLine(steps = []) {
 //        summary, steps, text, error, shared }
 // opts: { body: html for the finished output, feedback: html, share: bool, compact, member: name }
 export function runCard(run = {}, { body = "", feedback = "", share = false, compact = false, member = null } = {}) {
-  const [label, tone] = STATUS[run.status] || [run.status || "", ""];
+  const shown = run.status === "failed" && run.error === "Stopped." ? "cancelled" : run.status; // stored as failed + "Stopped."
+  const [label, tone] = STATUS[shown] || [shown || "", ""];
   const running = run.status === "running";
   const who = run.agent ? agentChip({ ...run.agent, running }, { compact: true }) : `<span class="agent-chip-name">${esc(run.label || run.workflow || "Agent run")}</span>`;
   const live = running ? `<div class="run-live" aria-live="polite">${liveSteps(run.steps || [], { now: nowLine(run.steps || []) })}${run.text ? `<div class="run-text agent-answer-text is-streaming">${esc(run.text)}</div>` : ""}</div>` : "";
@@ -51,7 +53,7 @@ export function runCard(run = {}, { body = "", feedback = "", share = false, com
       <span class="run-meta small muted">${run.label && run.agent ? `${esc(run.label)} · ` : ""}${run.symbol ? `<a class="symbol-cell" href="#/research/${encodeURIComponent(run.symbol)}">${esc(run.symbol)}</a> · ` : ""}${member ? `for ${esc(member)} · ` : ""}<time datetime="${esc(run.createdAt || "")}">${esc(ago(run.createdAt))}</time></span>
       ${label ? `<span class="badge ${tone} run-status">${esc(label)}</span>` : ""}
     </header>
-    ${live}${out}
+    ${live}${running && run.id ? `<button type="button" class="btn btn-ghost btn-sm agent-stop" data-stop-run="${Number(run.id)}">Stop</button>` : ""}${out}
     ${run.error && !running ? `<p class="error small">${esc(String(run.error).slice(0, 300))}</p>` : ""}
     <footer class="run-foot">
       <span class="muted small">${run.costUsd != null ? `${money(run.costUsd)} · ` : ""}<a href="#/agents/runs/${Number(run.id)}">Why?</a>${share && !running ? ` · <button type="button" class="btn-link small" data-share-run="${Number(run.id)}" aria-pressed="${!!run.shared}">${run.shared ? "Shared" : "Share"}</button>` : ""}</span>
