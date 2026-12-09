@@ -1,0 +1,13 @@
+/* E2 portfolio management: rebalance, what-if, liquidity, "how was this computed?" popovers. */
+.explain-btn { display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; margin-left: .3rem; padding: 0; border: 1px solid var(--border, #888); border-radius: 50%; background: transparent; color: inherit; font: italic 700 .7rem/1 Georgia, serif; cursor: pointer; vertical-align: middle; opacity: .75; }
+.explain-btn:hover, .explain-btn:focus-visible { opacity: 1; }
+.explain-pop h4 { margin: 0 0 .4rem; }
+.explain-formula { font-family: ui-monospace, monospace; font-size: .85rem; margin: 0 0 .5rem; }
+.explain-inputs { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; margin: 0 0 .5rem; font-size: .85rem; }
+.explain-inputs dt { color: var(--muted, #666); }
+.explain-inputs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.pm-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0; }
+.pm-form label { display: grid; gap: .15rem; font-size: .8rem; }
+.pm-form input, .pm-form select { max-width: 9rem; }
+.pm-over { color: var(--danger, #b3261e); font-weight: 600; }
+.pm-bar { display: inline-block; height: .5rem; border-radius: 2px; background: currentColor; opacity: .5; vertical-align: middle; }

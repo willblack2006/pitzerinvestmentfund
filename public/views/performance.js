@@ -4,6 +4,7 @@ import { RANGES, resolveRange, sliceRebased, plainReading } from "../ui/perfKit.
 import { staleLine } from "../ui/states.js";
 import { el, esc, api, fmtPct, fmtSignedRatio, fmtRatio, fmtUSD, signed, pageHead, loading, subTabs, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, setPref, benchParam, errorState, bindRetry } from "../shared.js";
 import { lineChart, barChart, destroyAll } from "../charts.js";
+import { explainBtn, wireExplain } from "../ui/explain.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { term } from "../glossary.js";
 import { sharpeValue, rfLabel } from "../riskFree.js";
@@ -36,6 +37,7 @@ function heatmap(corr) {
 
 
 export async function mount(container) {
+  wireExplain();
   destroyAll();
   const urlBench = hashParts(location.hash).params.get("benchmark");   // #/performance?benchmark=QQQ opens that comparison
   if (urlBench) setPref("benchmark", urlBench);
@@ -76,7 +78,7 @@ export async function mount(container) {
     </div>
     ${b ? `
     <section class="summary" aria-label="One-year statistics">
-      <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark</div><div class="muted small perf-reading">${esc(plainReading("excess", b, d.benchmark))}</div></div>
+      <div class="stat stat-lg"><div class="label">Fund on today's holdings, past year</div><div class="value">${pct(b.totalReturn)}</div><div class="sub">${esc(d.benchmark)} ${pct(b.benchReturn)} · <strong>${pct(b.totalReturn - b.benchReturn)}</strong> vs benchmark ${explainBtn("excess", [["Fund", pct(b.totalReturn)], [d.benchmark, pct(b.benchReturn)]])}</div><div class="muted small perf-reading">${esc(plainReading("excess", b, d.benchmark))}</div></div>
       <div class="stat"><div class="label">${term("beta")}</div><div class="value">${f2(b.beta, 2)}</div><div class="sub">${b.beta > 1.1 ? "More volatile than the market" : b.beta < 0.9 ? "Less volatile than the market" : "In line with the market"}</div><div class="muted small perf-reading">${esc(plainReading("beta", b, "the market"))}</div></div>
       <div class="stat"><div class="label">${term("volatility")}</div><div class="value">${fmtRatio(b.volatility, 0)}</div><div class="sub">${esc(d.benchmark)} ${fmtRatio(b.benchVolatility, 0)}</div><div class="muted small perf-reading">${esc(plainReading("volatility", b, d.benchmark))}</div></div>
       <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${sharpeValue(b.sharpe)}</div><div class="sub">${esc(rfLabel(b.sharpe))} · ${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div><div class="muted small perf-reading">${esc(plainReading("sharpe", b))}</div></div>
@@ -96,7 +98,7 @@ export async function mount(container) {
         <div class="panel-head"><h3 id="twr-h">Fund return (time-weighted)</h3><span class="muted small">From daily valuation snapshots + the transaction ledger · total return (dividends land in cash)</span></div>
         ${twr ? `
           <div class="kv-grid kv-4">
-            <div><span class="muted small">${term("twr", "Fund (TWR)")}</span><strong>${pct(twr.totalReturn)}</strong></div>
+            <div><span class="muted small">${term("twr", "Fund (TWR)")}${explainBtn("twr", [["Since", twr.series[0].date], ["Fund", pct(twr.totalReturn)], ["Snapshots", String(twr.series.length)]])}</span><strong>${pct(twr.totalReturn)}</strong></div>
             <div><span class="muted small">${esc(d.benchmark)}</span><strong>${pct(twr.benchReturn)}</strong></div>
             <div><span class="muted small">Realized gains</span><strong>${fmtUSD(d.ledger.realizedGains)}</strong></div>
             <div><span class="muted small">Dividends received</span><strong>${fmtUSD(d.ledger.dividends)}</strong></div>

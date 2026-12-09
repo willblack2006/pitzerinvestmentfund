@@ -23,6 +23,7 @@ export const SECTIONS = [
           { href: "#/", label: "Positions" },
           { href: "#/cockpit", label: "Cockpit summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "attribution dashboard fund summary" },
           { href: "#/dividends", label: "Dividends", desc: "Dividend income received and expected for the next 12 months.", kw: "income yield payout" },
+          { href: "#/reports", label: "Reports", desc: "Printable fund report, a one-pager per holding, and the semester or annual review pack.", kw: "report pdf print csv export one-pager pack semester annual" },
         ],
       }),
       T("Performance", "#/performance", "Fund return against benchmarks, with rolling windows and attribution.", "returns benchmark twr", {
@@ -32,7 +33,15 @@ export const SECTIONS = [
         ],
       }),
       T("Risk", "#/risk", "Drawdown, beta, volatility and how much the fund could lose.", "drawdown beta var volatility"),
-      T("Allocation & policy", "#/allocation", "Sector and position weights checked against the fund's policy limits.", "sectors limits caps ips"),
+      T("Allocation & policy", "#/allocation", "Sector and position weights checked against the fund's policy limits.", "sectors limits caps ips", {
+        segments: [
+          { href: "#/allocation", label: "Allocation" },
+          { href: "#/rebalance", label: "Targets & rebalance", desc: "Target weights, drift and suggested whole-share trades. Nothing is placed automatically.", kw: "targets drift rebalance" },
+          { href: "#/rebalance/calendar", label: "Cash & drift calendar", desc: "Expected dividends, projected cash and the dates drift would cross the threshold.", kw: "dividends cash projection drift dates" },
+          { href: "#/rebalance/whatif", label: "What-if", desc: "Try hypothetical buys and sells in memory: new weights, sector weights, cap and policy checks. Nothing is saved.", kw: "sandbox hypothetical scenario" },
+          { href: "#/rebalance/liquidity", label: "Liquidity", desc: "Days to sell each holding at a share of average daily volume.", kw: "volume days to liquidate illiquid" },
+        ],
+      }),
       T("Transactions", "#/transactions", "The ledger of buys, sells, dividends and cash movements.", "trades cash ledger record"),
     ],
   },
