@@ -269,6 +269,7 @@ export async function mount(container, params) {
         <section class="panel">${editing ? editor(p, isNew, current) : `${scenarioBar(p, current)}${readView(p)}`}</section>
       </div>
       ${!isNew ? `<aside class="research-side">${votePanel(p)}
+        ${p.status !== "draft" ? `<section class="panel" id="rubricPanel" aria-labelledby="rub-h"></section>` : ""}
         ${["draft", "voting", "approved"].includes(p.status) ? `<section class="panel" aria-labelledby="fit-h"><div class="panel-head"><h3 id="fit-h">Fit with the fund</h3></div><div id="fitBody">${skeleton("text", { rows: 2, label: "Checking fit" })}</div></section>` : ""}
         ${can("ai") ? `<section class="panel" aria-labelledby="rt-h"><div class="panel-head"><h3 id="rt-h">Red team</h3></div><div id="redTeamBody">${skeleton("text", { rows: 3, label: "Loading the red team report" })}</div></section>` : ""}
         ${p.status === "approved" ? `<section class="panel"><h3>Next step</h3><p class="small">Place the trade, then record it under <a href="#/transactions">Transactions</a> and mark this pitch executed.</p></section>` : ""}
@@ -276,6 +277,7 @@ export async function mount(container, params) {
     </div>`;
 
   if (!isNew && el("fitBody")) loadFit(p);
+  if (!isNew && el("rubricPanel")) import("./pitch/rubric.js").then((m) => m.mount(el("rubricPanel"), p.id)).catch((err) => console.warn("[pitch] rubric panel", err)); // E4
   if (!isNew && can("ai")) loadRedTeam(p);
   if (!isNew && can("ai")) import("./pitch/committee.js").then((m) => m.mount(container, p)).catch((err) => console.warn("[pitch] committee panel", err)); // WS6
   el("primerBtn")?.addEventListener("click", () => draftWithAi(el("pitchForm")));

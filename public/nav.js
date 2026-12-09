@@ -58,15 +58,27 @@ export const SECTIONS = [
     key: "ideas", label: "Ideas", icon: "crosshair", href: "#/screen",
     tabs: [
       T("Screener", "#/screen", "Every listed US stock. Add filters, sort any column, and open a ticker's research page.", "screen filter stocks discovery", {
-        also: ["#/screener", "#/forced-sellers"],
+        also: ["#/screener", "#/forced-sellers", "#/screen-watch", "#/screen-watch/alerts", "#/screen-watch/backtest", "#/screen-watch/heatmap"],
         segments: [
           { href: "#/screen", label: "All stocks" },
           { href: "#/screener", label: "Related to our holdings", desc: "Companies that competitors-of-holdings lists point to (peers of what the fund owns).", kw: "discovery peers competitors candidates" },
+          { href: "#/screen-watch", label: "What changed", desc: "Entries and exits for saved screens and the biggest moves in holdings over the last week, from the stored daily history.", kw: "weekly changes entered left screen history" },
+          { href: "#/screen-watch/alerts", label: "Screen alerts", desc: "Get a bell when a stock enters or leaves a saved screen, or when P/E, price, market cap or volume crosses a level.", kw: "alert notify threshold field change rule" },
+          { href: "#/screen-watch/heatmap", label: "Earnings revisions", desc: "Change in implied trailing EPS and P/E for holdings, from the stored daily history.", kw: "revision heatmap eps estimate" },
+          { href: "#/screen-watch/backtest", label: "Screen backtest", desc: "Run a saved screen on past daily snapshots and compare forward returns with the market (short history, survivorship caveats).", kw: "backtest forward returns point in time" },
           { href: "#/forced-sellers", label: "Forced sellers", desc: "Stocks under pressure from index changes, spin-offs or fund redemptions.", kw: "forced selling index deletion spin-off" },
         ],
       }),
       T("Watchlists", "#/watchlist", "The fund's lists and your own: follow tickers and see how they move.", "lists follow watch"),
-      T("Pitches", "#/pitches", "Stock pitches the club is voting on, and the decisions made.", "votes pitch proposals"),
+      T("Pitches", "#/pitches", "Stock pitches the club is voting on, and the decisions made.", "votes pitch proposals", {
+        segments: [
+          { href: "#/pitches", label: "Pitches" },
+          { href: "#/meetings", label: "Meetings", desc: "Weekly meeting agenda built from pitches to vote on, earnings, policy breaches and open actions, with minutes, votes and action items. Printable.", kw: "meeting agenda minutes actions weekly" },
+          { href: "#/pipeline", label: "Idea pipeline", desc: "Ideas move from idea to researching, pitch drafted, voted, then owned or passed. Every move is logged.", kw: "kanban stages funnel ideas" },
+          { href: "#/coverage", label: "Coverage", desc: "Who covers which holding and when it was last reviewed. Uncovered and stale holdings are highlighted.", kw: "analyst coverage matrix stale reviewed sector" },
+          { href: "#/journal", label: "Decision journal", desc: "What we expected when we traded or voted, the review date, and what actually happened.", kw: "decisions expected outcome review results" },
+        ],
+      }),
       T("Track record", "#/track-record", "How past pitches did against what actually happened.", "scorecard results"),
       T("Paper trading", "#/paper", "The paper-trading season: practice portfolios and the leaderboard.", "season leaderboard practice"),
     ],
