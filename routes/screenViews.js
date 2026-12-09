@@ -42,7 +42,9 @@ router.delete("/data/screen-views/:id", requireSignedIn, async (req, res) => {
   const v = await adb.one("SELECT owner_id FROM screen_views WHERE id = ?", [Number(req.params.id) | 0]);
   if (!v) return res.status(404).json({ error: "No such view." });
   if (v.owner_id !== req.member.id && !req.member.isAdmin) return res.status(403).json({ error: "Only the author or an admin can delete a view." });
-  await adb.run("DELETE FROM screen_views WHERE id = ?", [Number(req.params.id) | 0]);
+  const id = Number(req.params.id) | 0;
+  for (const t of ["screen_watch", "screen_view_members", "screen_view_events", "screen_view_state"]) await adb.run(`DELETE FROM ${t} WHERE view_id = ?`, [id]);
+  await adb.run("DELETE FROM screen_views WHERE id = ?", [id]);
   res.json({ ok: true });
 });
 

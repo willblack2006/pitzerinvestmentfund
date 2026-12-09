@@ -7,7 +7,7 @@ import { watchPresence as watchPresenceLive } from "../livePresence.js";
 export const KIND_LABEL = {
   agent_brief: "Brief", agent_alert: "Alert", thesis_change: "Thesis", memory_added: "Memory", handoff: "Handoff",
   ask_shared: "Shared answer", pitch_opened: "Pitch", vote_closed: "Vote", trade_executed: "Trade",
-  tripwire_tripped: "Tripwire", note_shared: "Note", agent_created: "New agent", agent_edited: "Agent update", digest: "Digest",
+  tripwire_tripped: "Tripwire", note_shared: "Note", agent_created: "New agent", agent_edited: "Agent update", digest: "Digest", screen_weekly: "Screens",
 };
 export const FILTERS = [
   ["all", "All"], ["holdings", "Holdings"], ["followed", "Followed agents"], ["mine", "Mine"], ["members", "Members"], ["agents", "Agents"], ["high", "Important"],

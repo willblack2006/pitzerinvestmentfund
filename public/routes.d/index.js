@@ -24,4 +24,5 @@ export const ROUTE_FILES = [
   "whyCheap.js", // screener plan: value-trap check
   "reports.js", // E1 reporting
   "rebalance.js", // E2: portfolio management
+  "screenWatch.js", // E3: screen history features
 ];

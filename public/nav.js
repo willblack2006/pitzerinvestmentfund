@@ -58,10 +58,14 @@ export const SECTIONS = [
     key: "ideas", label: "Ideas", icon: "crosshair", href: "#/screen",
     tabs: [
       T("Screener", "#/screen", "Every listed US stock. Add filters, sort any column, and open a ticker's research page.", "screen filter stocks discovery", {
-        also: ["#/screener", "#/forced-sellers"],
+        also: ["#/screener", "#/forced-sellers", "#/screen-watch", "#/screen-watch/alerts", "#/screen-watch/backtest", "#/screen-watch/heatmap"],
         segments: [
           { href: "#/screen", label: "All stocks" },
           { href: "#/screener", label: "Related to our holdings", desc: "Companies that competitors-of-holdings lists point to (peers of what the fund owns).", kw: "discovery peers competitors candidates" },
+          { href: "#/screen-watch", label: "What changed", desc: "Entries and exits for saved screens and the biggest moves in holdings over the last week, from the stored daily history.", kw: "weekly changes entered left screen history" },
+          { href: "#/screen-watch/alerts", label: "Screen alerts", desc: "Get a bell when a stock enters or leaves a saved screen, or when P/E, price, market cap or volume crosses a level.", kw: "alert notify threshold field change rule" },
+          { href: "#/screen-watch/heatmap", label: "Earnings revisions", desc: "Change in implied trailing EPS and P/E for holdings, from the stored daily history.", kw: "revision heatmap eps estimate" },
+          { href: "#/screen-watch/backtest", label: "Screen backtest", desc: "Run a saved screen on past daily snapshots and compare forward returns with the market (short history, survivorship caveats).", kw: "backtest forward returns point in time" },
           { href: "#/forced-sellers", label: "Forced sellers", desc: "Stocks under pressure from index changes, spin-offs or fund redemptions.", kw: "forced selling index deletion spin-off" },
         ],
       }),

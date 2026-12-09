@@ -8,7 +8,7 @@ export const FEED_KIND = {
   agent_brief: ["Brief", "doc"], agent_alert: ["Alert", "alert"], thesis_change: ["Thesis", "target"], memory_added: ["Remembered", "sparkle"],
   handoff: ["Handoff", "users"], ask_shared: ["Shared answer", "chat"], pitch_opened: ["Pitch", "vote"], vote_closed: ["Vote", "check-circle"],
   trade_executed: ["Trade", "briefcase"], tripwire_tripped: ["Tripwire", "flag"], note_shared: ["Note", "pencil"],
-  agent_created: ["New agent", "plus"], agent_edited: ["Agent changed", "sliders"], digest: ["Digest", "inbox"],
+  agent_created: ["New agent", "plus"], agent_edited: ["Agent changed", "sliders"], digest: ["Digest", "inbox"], screen_weekly: ["Screens", "crosshair"],
 };
 
 const bodyText = (b) => (typeof b === "string" ? b : b?.summary || b?.answer || b?.text || b?.bottomLine || "");
