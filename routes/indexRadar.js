@@ -35,7 +35,7 @@ router.get("/index-radar", async (req, res) => {
     .map((y) => russellReconstitutionDate(y))
     .filter((d) => d >= new Date().toISOString().slice(0, 10));
 
-  res.json({ rows, russellReconstitution: reconDates });
+  res.json({ rows, russellReconstitution: reconDates, asOf: new Date().toISOString() });
 });
 
 module.exports = router;

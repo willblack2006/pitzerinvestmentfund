@@ -1,4 +1,5 @@
 import { esc, fmtRatio, fmtX, api, signed, fmtPct, pageHead, loading, subTabs, errorState, bindRetry } from "../shared.js";
+import { sourceLine, outage } from "../ui/states.js";
 import { shortBadge, shortMeter } from "./shortSignal.js";
 import { MARKET_TABS } from "./insiders.js";
 
@@ -19,9 +20,14 @@ async function loadRanking() {
     return;
   }
   if (!document.getElementById("spBody")) return;
+  const hasData = (x) => !x.error && (x.shortPctFloat != null || x.daysToCover != null);
+  const noData = r.rows.length > 0 && !r.rows.some(hasData);
+  const links = [{ label: "FINRA short-sale volume", href: "https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data" }, { label: "Finviz short-float screener", href: "https://finviz.com/screener.ashx?v=111&f=sh_short_o10" }];
   const crowded = r.rows.filter((x) => x.score !== undefined && x.score >= 45).length;
   box.innerHTML = `
-    <p class="small">${crowded ? `<strong>${crowded}</strong> of ${r.rows.length} stocks look like crowded shorts.` : `No crowded shorts across these ${r.rows.length} stocks right now.`} Ranked from most to least crowded.</p>
+    ${sourceLine("Yahoo Finance short interest, FINRA", r.asOf, { links })}
+    ${noData ? outage("Yahoo Finance", { retryId: "load", detail: "No short-interest data came back for any stock. Crowding can't be judged right now; that is not the same as nothing being crowded." }) : ""}
+    <p class="small">${noData ? "Short pressure: Not available." : crowded ? `<strong>${crowded}</strong> of ${r.rows.length} stocks look like crowded shorts.` : `No crowded shorts across these ${r.rows.length} stocks right now.`} Ranked from most to least crowded.</p>
     <div class="table-scroll"><table class="mini-table sig-table">
       <caption class="sr-only">Short-pressure score by stock, most crowded first</caption>
       <thead><tr><th scope="col">Ticker</th><th scope="col">Pressure</th><th scope="col" class="num">Days to cover</th><th scope="col" class="num">Short % of float</th><th scope="col" class="num">Change vs prior mo.</th><th scope="col">Why</th></tr></thead>
@@ -37,6 +43,7 @@ async function loadRanking() {
         </tr>`).join("")}</tbody>
     </table></div>
     <p class="muted small">Pressure: 0 (low short interest) to 100 (heavily crowded short). Crowded shorts have historically underperformed; a long-only fund can avoid the effect without paying borrow fees. Click a ticker for the full breakdown and the FINRA short-volume trend.</p>`;
+  bindRetry(box, "load", () => loadRanking());
 }
 
 export async function mount(container) {

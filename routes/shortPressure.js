@@ -50,7 +50,7 @@ router.get("/short-pressure", async (req, res) => {
     ? (({ symbol, score, label, daysToCover, shortPctFloat, shortChangePct, reasons }) => ({ symbol, score, label, daysToCover, shortPctFloat, shortChangePct, topReason: reasons[0], owned: owned.includes(symbol) }))(r.value)
     : { symbol: symbols[i], error: r.reason?.message || String(r.reason), owned: owned.includes(symbols[i]) }));
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  res.json({ scope, rows });
+  res.json({ scope, rows, asOf: new Date().toISOString() });
 });
 
 module.exports = router;

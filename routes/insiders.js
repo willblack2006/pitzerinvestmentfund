@@ -86,6 +86,7 @@ router.get("/insiders", async (req, res) => {
     sells,
     bySymbol,
     recent: recent.slice(0, 100),
+    asOf: new Date().toISOString(),
   });
 });
 

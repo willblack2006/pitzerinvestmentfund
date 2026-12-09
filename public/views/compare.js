@@ -2,6 +2,7 @@
 // key metrics as small multiples, and revenue growth against operating margin. Each ticker
 // keeps its colour (by position in the list, never by rank).
 import { api, esc, pageHead, skeleton, errorState, bindRetry, fmtMoneyCompact, icon } from "../shared.js";
+import { outage } from "./../ui/states.js";
 import { timeChart } from "../tvchart.js";
 import { linear, niceTicks, responsiveSvg, tooltip, dataToggle, fmtPrice, fmtSignedPct } from "../viz/rv.js";
 
@@ -20,15 +21,25 @@ const GROUPS = [
 ];
 const fmtVal = (v, f) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : f === "x" ? `${v.toFixed(1)}×` : f === "%" ? `${v.toFixed(1)}%` : v.toFixed(2));
 
-const parse = (s) => [...new Set(String(s || "").toUpperCase().split(",").map((x) => x.trim()).filter((x) => /^[A-Z0-9.\-^=]{1,12}$/.test(x)))].slice(0, 5);
+const VALID = /^[A-Z0-9.\-^=]{1,12}$/;
+const tokens = (s) => [...new Set(String(s || "").toUpperCase().split(",").map((x) => x.trim()).filter(Boolean))];
+const parse = (s) => tokens(s).filter((x) => VALID.test(x)).slice(0, 5);
+// Tickers the page can't use: malformed, or past the limit of five.
+export const rejected = (s) => { const t = tokens(s); const ok = t.filter((x) => VALID.test(x)); return [...t.filter((x) => !VALID.test(x)), ...ok.slice(5)]; };
+// Old links used "#/compare?symbols=A,B".
+export const symbolsParam = (params, hash = typeof location !== "undefined" ? location.hash : "") =>
+  params.symbols || new URLSearchParams(String(hash).split("?")[1] || "").get("symbols") || "";
 
 export async function mount(c, params) {
-  const symbols = parse(params.symbols);
+  const raw = symbolsParam(params);
+  const symbols = parse(raw);
+  const bad = rejected(raw);
   c.innerHTML = `${pageHead("Compare", "Two to five companies side by side: price since the same start, valuation, growth, profitability and risk.")}
     <form class="cmp-pick" id="cmpForm" aria-label="Tickers to compare">
       <ul class="cmp-chips">${symbols.map((s, i) => `<li class="cmp-chip" style="--c:var(${COLORS[i]})"><i aria-hidden="true"></i><a href="#/research/${encodeURIComponent(s)}">${esc(s)}</a><button type="button" class="ct-chip-x" data-rm="${esc(s)}" aria-label="Remove ${esc(s)}">${icon("x", { size: 14 })}</button></li>`).join("")}</ul>
       ${symbols.length < 5 ? `<label class="sr-only" for="cmpAdd">Add a ticker</label><input id="cmpAdd" data-ticker placeholder="Add ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Add</button>` : `<span class="muted small">Five is the most.</span>`}
     </form>
+    ${bad.length ? `<p class="notice" role="note">Left out: ${bad.map(esc).join(", ")}. ${bad.some((b) => !VALID.test(b)) ? "Those aren't valid tickers." : "Five is the most."}</p>` : ""}
     <div id="cmpBody">${symbols.length < 2 ? `<p class="muted">Add at least two tickers. Try <a href="#/compare/NVDA,AMD,AVGO">NVDA, AMD, AVGO</a>.</p>` : skeleton("cards", { rows: 3, label: "Loading prices and metrics" })}</div>`;
   const go = (list) => { location.hash = `#/compare/${list.join(",")}`; };
   c.querySelector("#cmpForm").addEventListener("submit", (e) => {
@@ -52,6 +63,11 @@ async function load(c, symbols) {
   }
   const color = (s) => COLORS[symbols.indexOf(s)] || "--muted";
   const missing = Object.entries(d.errors || {}).filter(([, e]) => e).map(([s]) => s);
+  if (!d.series.some((s) => s.points?.length)) {
+    box.innerHTML = outage("The price source", { retryId: "cmp", detail: `No prices came back for ${symbols.join(", ")}. If the tickers are right, the data source is unreachable.` });
+    bindRetry(box, "cmp", () => load(c, symbols));
+    return;
+  }
   const best = d.series.filter((s) => s.change !== null).sort((a, b) => b.change - a.change);
   box.innerHTML = `
     <section class="panel" aria-labelledby="cmpPx-h">

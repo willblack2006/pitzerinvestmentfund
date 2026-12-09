@@ -47,7 +47,9 @@ async function renderSeason(container) {
   const se = s.season;
   const left = se.daysToDeadline > 1 ? `${se.daysToDeadline} days left` : se.daysToDeadline === 1 ? "Tomorrow" : se.daysToDeadline === 0 ? "Today" : "Passed; late filings still arrive";
   const lastCheck = s.ingest.lastRunAt ? `Last checked ${new Date(s.ingest.lastRunAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Background check hasn't run yet";
+  const readerDown = !!s.ingest.lastError && !s.ingest.lastRunAt;
   box.innerHTML = `
+    ${readerDown ? `<div class="notice" role="note">The EDGAR 13F reader is unreachable${s.ingest.lastError ? ` (${esc(s.ingest.lastError)})` : ""}. The counts below are what was read before it stopped, not the whole season.</div>` : s.ingest.lastError ? `<p class="muted small" role="note">Last check failed: ${esc(s.ingest.lastError)}. Counts may be behind.</p>` : ""}
     <section class="summary" aria-label="Filing season summary">
       <div class="stat"><div class="label">Quarter being filed</div><div class="value">${esc(se.label)}</div><div class="sub">Positions as of ${esc(dayLabel(se.period))}</div></div>
       <div class="stat"><div class="label">Deadline</div><div class="value">${esc(dayLabel(se.deadline))}</div><div class="sub">${esc(left)}</div></div>

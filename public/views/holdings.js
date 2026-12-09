@@ -116,7 +116,7 @@ function renderSummary(rows) {
       pending ? `<span class="muted">${state.basesError ? "Unavailable" : "…"}</span>` : signed(totalGain, fmtUSD(totalGain)),
       pending ? (state.basesError ? esc(state.basesError) : "Fetching price history") : gainSub) +
     fig("Cash", cash == null ? "…" : fmtUSD(cash), cash == null ? "" : share(cash)) +
-    fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">…</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} received so far</a>` : "");
+    fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">${state.dividendsFailed ? "Unavailable" : "…"}</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} received so far</a>` : "");
   el("summaryMore").innerHTML = `
     <span>${rows.length} positions · ${share(totalValue).replace(" of portfolio", "")} invested</span>
     <span>${pending ? "…" : `${winners} up, ${losers} down`} ${state.period === "all" ? "vs cost" : esc(periodLabel(state.period))}</span>
@@ -212,6 +212,7 @@ function renderTable() {
 
   renderSummary(all);
   renderConcentration(all);
+  renderStaleLegend(all);
 
   const s = state.sort;
   const cols = COLS.filter((c) => !hiddenReason(c, all));
@@ -339,10 +340,22 @@ function dayLabel() {
 const LIVE_STATES = new Set(["REGULAR", "PRE", "POST"]);
 const STATE_LABEL = { REGULAR: "Market open", PRE: "Pre-market", POST: "After hours", CLOSED: "Market closed", PREPRE: "Market closed", POSTPOST: "Market closed" };
 
+// H5: rows priced from stored prices carry an asterisk; this says what it means and how old.
+function renderStaleLegend(rows) {
+  const box = el("staleLegend");
+  if (!box) return;
+  const stale = rows.filter((r) => r.lastPrice != null && !r.live);
+  if (!stale.length) { box.hidden = true; box.textContent = ""; return; }
+  const dates = stale.map((r) => String(r.asOf || "").slice(0, 10)).filter(Boolean).sort();
+  const when = dates.length ? (dates[0] === dates.at(-1) ? ` from ${dates[0]}` : ` from ${dates[0]} to ${dates.at(-1)}`) : "";
+  box.hidden = false;
+  box.textContent = `* ${stale.length} of ${rows.length} prices are the last saved price${when}, not live. Hover the asterisk for that row's date.`;
+}
+
 function marketLine() {
   const m = state.market;
-  if (!m) return "Loading live prices…";
-  if (m.error) return `<span class="live-dot" aria-hidden="true"></span>Showing last saved prices (live feed unavailable). <button type="button" class="btn-link" id="retryQuotes">Retry</button>`;
+  if (!m) return "Loading prices…";
+  if (m.error) return `<span class="live-dot" aria-hidden="true"></span>Showing last saved prices (live feed unavailable). <button type="button" class="btn-link" id="retryQuotes">Retry</button>${m.checkedAt ? ` <span class="muted">Last tried ${esc(new Date(m.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}.</span>` : ""}`;
   const t = m.asOf ? new Date(m.asOf).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : null;
   const live = LIVE_STATES.has(m.marketState);
   return `<span class="live-dot ${live ? "on" : ""}" aria-hidden="true"></span>${STATE_LABEL[m.marketState] || "Live prices"}${t ? ` · prices as of ${t} ET` : ""}${live ? " · updates every minute" : ""}`;
@@ -357,7 +370,7 @@ async function refreshQuotes() {
     state.quotes = q.value.quotes;
     state.market = { marketState: q.value.marketState, asOf: q.value.asOf };
   } else {
-    state.market = { error: q.reason?.message || "unavailable" };
+    state.market = { error: q.reason?.message || "unavailable", checkedAt: Date.now() };
   }
   if (!el("tbody")) return; // navigated away
   // Re-render without losing the user's place: keep focus on the same control.
@@ -366,7 +379,7 @@ async function refreshQuotes() {
   renderTable();
   if (key) document.querySelector(`#table ${key}`)?.focus();
   el("marketLine").innerHTML = marketLine();
-  el("retryQuotes")?.addEventListener("click", refreshQuotes);
+  el("retryQuotes")?.addEventListener("click", (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Retrying…"; refreshQuotes(); });
 }
 
 let pollTimer = null;
@@ -589,6 +602,7 @@ export async function mount(container) {
         ${PERIODS.map(([k, short, long]) => `<button type="button" class="seg-btn" data-period="${k}" aria-pressed="${state.period === k}" title="${esc(long)}">${short}</button>`).join("")}
       </div>
     </div>
+    <p class="stale-legend small" id="staleLegend" role="note" hidden></p>
     <section class="hold-figs" id="summary" aria-label="Portfolio summary"></section>
     <p class="hold-figs-more small muted" id="summaryMore"></p>
     <div class="hold-layout">
@@ -631,7 +645,15 @@ export async function mount(container) {
   renderTable();
   loadAlertPreview();
   loadCrowdingPanel("crowdPanel", "holdings");
+  state.dividendsFailed = false;
   refreshQuotes().then(startPolling);
+  // Nothing may spin forever: after ~10 s each pending piece says it is unavailable.
+  setTimeout(() => {
+    if (!el("tbody")) return;
+    if (!state.market) { state.market = { error: "timed out", checkedAt: Date.now() }; el("marketLine").innerHTML = marketLine(); el("retryQuotes")?.addEventListener("click", refreshQuotes); }
+    if (!state.dividends) { state.dividendsFailed = true; renderTable(); }
+    if (el("alertPreview")?.querySelector(".skeleton")) el("alertPreview").innerHTML = `<p class="muted small">Alerts unavailable right now.</p>`;
+  }, 10000);
   api("/api/signals").then((r) => { state.signals = r.bySymbol; state.signalsLoaded = true; if (el("tbody")) renderTable(); }).catch(() => { /* badges just stay blank */ });
 
   loadBases();
@@ -639,7 +661,7 @@ export async function mount(container) {
   const loadNoteMarkers = () => noteCounts().then((m) => { state.noteCounts = m; if (el("tbody")) renderTable(); });
   loadNoteMarkers();
   window.addEventListener("pif:notes-changed", loadNoteMarkers, { once: true });
-  api("/api/dividends").then((d) => { state.dividends = d; if (el("tbody")) renderTable(); }).catch(() => { /* card stays loading */ });
+  api("/api/dividends").then((d) => { state.dividends = d; if (el("tbody")) renderTable(); }).catch(() => { state.dividendsFailed = true; if (el("tbody")) renderTable(); });
   container.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
     state.period = b.dataset.period;
     setPref("holdingsPeriod", state.period); // remembered for your account (or this browser)

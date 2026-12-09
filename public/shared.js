@@ -7,7 +7,7 @@ const DASH = "—";
 const MINUS = "−";
 const ok = (n) => typeof n === "number" && Number.isFinite(n);
 const sgn = (n) => (n < 0 ? MINUS : "");
-export const fmtUSD = (n) => (ok(n) ? `${sgn(n)}${Math.abs(n).toLocaleString("en-US", { style: "currency", currency: "USD" })}` : DASH);
+export const fmtUSD = (n, digits = 2) => (ok(n) ? `${sgn(n)}${Math.abs(n).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits })}` : DASH);
 // Signed percent points: 1.234 -> "+1.23%", -1.234 -> "−1.23%".
 export const fmtPct = (n, digits = 2) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
 // Unsigned percent points (negatives keep the minus): 12.34 -> "12.3%".

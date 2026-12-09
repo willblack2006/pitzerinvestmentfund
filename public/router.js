@@ -95,6 +95,13 @@ async function loadRegistryRoutes(routes) {
   });
 }
 
+// The per-render wrapper (display: contents, so layout is unchanged).
+export function makeRoot(doc = document) {
+  const root = doc.createElement("div");
+  root.className = "view-root";
+  return root;
+}
+
 export function initRouter(routeMap) {
   const routes = Object.entries(routeMap);
   const registryReady = loadRegistryRoutes(routes).catch((err) => console.warn("[router] route registry failed", err));
@@ -144,7 +151,10 @@ export function initRouter(routeMap) {
       return;
     }
 
-    view.innerHTML = "";
+    // Each render mounts into its own wrapper. A slow view from an earlier navigation keeps
+    // writing into its (now detached) wrapper, so it can't overwrite the page now showing.
+    const root = makeRoot();
+    view.replaceChildren(root);
     view.setAttribute("aria-busy", "true");
     try {
       const handler = await loadHandler(match.handler);
@@ -152,10 +162,11 @@ export function initRouter(routeMap) {
       // Title up front too, so anything reading it mid-load (notes, chat snapshots) sees this page.
       const early = typeof handler.title === "function" ? handler.title(match.params) : handler.title;
       if (early) document.title = `${early} · ${SITE}`;
-      await handler.mount(view, match.params);
+      await handler.mount(root, match.params, { isCurrent: () => token === renderToken });
     } catch (err) {
       if (token !== renderToken) return;
-      view.innerHTML = `<div class="page-head"><h2 tabindex="-1">Something went wrong</h2></div>
+      view.replaceChildren(root);
+      root.innerHTML = `<div class="page-head"><h2 tabindex="-1">Something went wrong</h2></div>
         <p class="error">Failed to load this page: ${String(err.message).replace(/[<>&]/g, "")}</p>`;
     }
     if (token !== renderToken) return; // user navigated away mid-load
