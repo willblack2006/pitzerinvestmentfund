@@ -126,10 +126,10 @@ test("research viz routes are mounted and degrade offline", { timeout: 60000 }, 
   const s = await startServer();
   try {
     for (const p of ["/api/research/ZZZZ/annotations", "/api/research/ZZZZ/valuation-viz", "/api/signal-matrix", "/api/compare?symbols=AAA,BBB", "/api/macro/regime"]) {
-      const r = await s.api(p);
+      const r = await s.api(p, { auth: true });
       assert.equal(r.status, 200, `${p}: ${r.text}`);
     }
-    assert.equal((await s.api("/api/compare?symbols=AAA")).status, 400);
-    assert.equal((await s.api("/api/research/%3Cx%3E/annotations")).status, 400);
+    assert.equal((await s.api("/api/compare?symbols=AAA", { auth: true })).status, 400);
+    assert.equal((await s.api("/api/research/%3Cx%3E/annotations", { auth: true })).status, 400);
   } finally { await s.stop?.(); }
 });

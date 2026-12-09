@@ -12,6 +12,7 @@ const thesisAi = require("../lib/thesis/ai");
 require("../lib/thesis"); // registers workflows and the daily rule job
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const SYM = /^[A-Z0-9.\-^=]{1,12}$/;
 const symOf = (req) => {
   const s = String(req.params.symbol || "").toUpperCase().trim();

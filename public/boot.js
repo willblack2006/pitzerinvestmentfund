@@ -13,5 +13,6 @@
   }
   start("/api/auth/session");
   var route = location.hash.replace(/^#/, "") || "/";
+  // (Signed-out visitors get a 401 here, which is ignored; the landing view loads nothing else.)
   if (route === "/") { start("/api/positions"); start("/api/settings"); start("/api/alerts"); }
 })();

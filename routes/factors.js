@@ -7,6 +7,7 @@ const analytics = require("../lib/analytics");
 const { scoreFactors, aggregateTilt } = require("../lib/factors");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 const raw = (v) => (v && typeof v === "object" ? ("raw" in v && typeof v.raw !== "object" ? v.raw : null) : v ?? null);
 

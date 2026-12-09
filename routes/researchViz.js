@@ -12,6 +12,7 @@ const { dcfValue } = require("../lib/dcf");
 const viz = require("../lib/researchViz");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const TICKER = /^[A-Z0-9.\-^=]{1,12}$/;
 const raw = (v) => (v && typeof v === "object" ? ("raw" in v && typeof v.raw !== "object" ? v.raw : null) : v ?? null);
 const errOf = (r) => (r.status === "rejected" ? String(r.reason?.message || r.reason) : null);

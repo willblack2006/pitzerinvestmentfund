@@ -31,7 +31,7 @@ const pitchesRouter = require("./routes/pitches");
 const membersRouter = require("./routes/members");
 const authRouter = require("./routes/auth");
 const eventsRouter = require("./routes/events");
-const { requireAppHeader } = require("./middleware/auth");
+const { requireAppHeader, requireMemberForApi } = require("./middleware/auth");
 const scheduler = require("./lib/scheduler");
 // AI spending cap: every OpenAI call is checked against it and logged (lib/agents/budget.js).
 require("./lib/agents/budget").install();
@@ -101,6 +101,8 @@ app.use("/api", (req, res, next) => {
   require("./lib/cache").requestAge.run(store, next);
 });
 app.use("/api", requireAppHeader);
+// Deny by default: nothing under /api answers without a signed-in member, except the sign-in flow.
+app.use("/api", requireMemberForApi);
 app.use("/api", authRouter);
 app.use("/api", eventsRouter);
 app.use("/api", require("./routes/prefs"));

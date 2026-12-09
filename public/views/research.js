@@ -509,7 +509,7 @@ export async function mount(container, params) {
     container.innerHTML = `
       <div class="page-head"><h2>No results for “${esc(symbol)}”</h2></div>
       <div class="page-pad">
-        <p>We couldn't find price or company data for that ticker. Check the spelling, or try the share-class format (e.g. <code>BRK-B</code> or <code>BRK.B</code>).</p>
+        <p>We couldn't find price or company data for that ticker. Check the spelling, or search by company name in the box at the top.</p>
         <p class="muted">Not a stock? ETFs and funds have price data but no SEC fundamentals.</p>
         <p><a href="#/research">← Back to Research</a></p>
       </div>`;

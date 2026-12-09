@@ -5,6 +5,7 @@ const senate = require("../lib/sources/senateDisclosures");
 const { matchTracked } = require("../lib/congressTrades");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const DAYS = 60;
 
 async function trackedSymbols() {

@@ -9,6 +9,7 @@ const { requireSignedIn, optionalMember } = require("../middleware/auth");
 const { getPrefs, setPrefs } = require("../lib/prefs");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const intId = (v) => (Number.isSafeInteger(Number(v)) ? Number(v) : -1); // a non-numeric id matches nothing (Postgres would throw)
 const TICKER = /^[A-Z0-9.\-^=]{1,12}$/;
 const MAX_LISTS = 50, MAX_ITEMS = 200;

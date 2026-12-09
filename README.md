@@ -129,7 +129,7 @@ For the sector comparison:
 The preset catalogue lives in `lib/benchmarks.js`; adding one is a single line.
 
 ## Access model
-- **Viewing:** open to everyone.
+- **Viewing:** members only. Every `/api` route answers 401 (`code: "signin"`) without a signed-in member, except the sign-in flow (`/api/auth/session|setup|login|logout|invite/:token|join/:token`); signed-out visitors see a "Members only" landing page and no live stream.
 - **Members** (signed in with email + password): personal notes, the club chat, preferences
   (benchmark to compare with, theme, start page, followed tickers), pitches and votes, theses,
   watchlist, price alerts and paper trading.
@@ -227,8 +227,8 @@ Visit http://localhost:3000.
 
 ## The setup password
 Set `EDIT_PASSWORD` in `.env` (local) or as an env var (deployed). It is used once, to create the
-first admin account; after that, people sign in with their own email and password. Viewing never
-requires a password.
+first admin account; after that, people sign in with their own email and password. Viewing the
+fund requires signing in.
 
 ## Testing
 ```bash

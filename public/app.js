@@ -103,6 +103,7 @@ let accountPop = null;
 
 function updateAuthUI() {
   const m = currentMember();
+  document.body.classList.toggle("signed-out", !m);
   // Signed in: a Sign in button on wide screens (the menu has one too). The menu button is always there.
   el("signInBtn").classList.toggle("hidden", !!m);
   const btn = el("accountBtn");
@@ -208,7 +209,7 @@ el("setupForm").addEventListener("submit", async (e) => {
 });
 
 window.addEventListener("pif:request-signin", openSignIn);
-window.addEventListener("pif:session-changed", () => { updateAuthUI(); connectLive(); router.rerender(); });
+window.addEventListener("pif:session-changed", () => { updateAuthUI(); connectLive(); router.rerender(); refreshAlertBadge(); });
 window.addEventListener("pif:auth-expired", () => {
   toast("You've been signed out. Sign in again to continue.", { type: "error", action: { label: "Sign in", onClick: openSignIn } });
 });
@@ -223,6 +224,8 @@ const FUND_PAGES = new Set(["", "today", "performance", "risk", "allocation", "t
 let live = null;
 function connectLive() {
   live?.close();
+  live = null;
+  if (!currentMember()) return; // visitors get no stream (the server would answer 401 and EventSource would retry forever)
   live = new EventSource("/api/events");
   // This tab's stream id: presence (livePresence.js) ties "who's viewing" to it. Registered
   // before the generic forwarder below so listeners see the new id.
@@ -269,6 +272,7 @@ let badgeTimer = null;
 function badgeSoon() { clearTimeout(badgeTimer); badgeTimer = setTimeout(refreshAlertBadge, 1500); }
 
 async function refreshAlertBadge() {
+  if (!currentMember()) return;
   try {
     const { alerts: list } = await api("/api/alerts");
     const n = list.filter((a) => a.level === "action").length;

@@ -9,6 +9,7 @@ const memory = require("../lib/agents/memory");
 const handoffs = require("../lib/agents/handoffs");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const bad = (res, msg, status = 400) => res.status(status).json({ error: msg });
 const int = (v) => (v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 

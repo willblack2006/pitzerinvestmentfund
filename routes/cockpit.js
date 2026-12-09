@@ -17,6 +17,7 @@ const A = require("../lib/attribution");
 const yahoo = require("../lib/sources/yahoo");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

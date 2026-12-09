@@ -10,6 +10,11 @@ Format:
 - Gotchas: ...
 ```
 
+## 2026-12-09 — Claude (PR-01 lockdown: members only)
+- Did: deny-by-default `requireMemberForApi` in `middleware/auth.js`, mounted in `server.js` right after `requireAppHeader`; 401 `{error:"Sign in to see this.", code:"signin"}`. Allowlist is the `PUBLIC_API` array (auth session/setup/login/logout, invite and join token routes). `/api/events` is gated too; app.js only opens the EventSource when signed in. New `public/views/landing.js` ("Members only") rendered by router.js for signed-out users on every route except `#/join/...`; `body.signed-out` hides nav/search/alerts. `lib/symbol.js` (`normSymbol`, `symbolParam`) applied with `router.param("symbol")` on every router with `:symbol` routes (400 `bad_ticker`). `altEvents.list` takes `redistributableOnly`. New `routes/diagnostics.js`: admin `GET /api/admin/diagnostics` JSON download, linked on Data health. Tests: `test/authMatrix.test.js`; existing tests that read signed out now pass `auth: true`.
+- Gotchas: agent tools (`lib/agents/tools.js`) call the app over loopback, so they send `x-pif-internal` (random per-process `INTERNAL_TOKEN`, accepted only from 127.0.0.1); the diagnostics route does the same for cockpit/performance/allocation. Any new public API route must be added to `PUBLIC_API`. The auth matrix test parses `router.get(` paths from routes/*.js, so routes defined another way aren't covered.
+- Not done: `public/boot.js` still fires early fetches for `#/` (harmless 401s when signed out).
+
 ## 2026-12-01 — Claude (rebuild #62: Phase 1 contract, drafted by an Opus agent, checked by claude-1)
 - Did: `docs/build/phase1-contract.md` (74 tables mapped to app/facts/cache, SQLite-isms with grep counts, pg driver and migration design, port batches P1-00..P1-18, shadow-read cutover, gate, 13 risks), Phase 1 `ownership.json` and `OWNERSHIP.md`. The agent loaded the translated DDL into local Postgres 16 (67 boot tables created).
 - Not done: no Postgres driver or migrations yet (batch P1-00). Unverified: Render $6 plan details (backups, max_connections, preDeployCommand), licenses for Nasdaq Trader, lda.gov, USAspending; live `pif.db` data. Decisions for Will are G10 in the contract.

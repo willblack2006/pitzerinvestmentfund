@@ -1,4 +1,4 @@
-import { sessionReady, getPref } from "./shared.js";
+import { sessionReady, getPref, currentMember } from "./shared.js";
 import { ROUTE_FILES } from "./routes.d/index.js";
 
 function parseHash() {
@@ -113,6 +113,17 @@ export function initRouter(routeMap) {
       return;
     }
     const segments = parseHash();
+    // Members only: a signed-out visitor sees the landing view on every route except the
+    // invite / join links, which are how they get an account.
+    if (!currentMember() && !["join", "invite"].includes(segments[0])) {
+      document.querySelectorAll("[data-section]").forEach((a) => { a.classList.remove("active"); a.removeAttribute("aria-current"); });
+      const { mountLanding } = await import("./views/landing.js");
+      if (token !== renderToken) return;
+      mountLanding(view);
+      document.title = `Members only · ${SITE}`;
+      focusHeading();
+      return;
+    }
     const match = matchRoute(routes, segments);
     const section = SECTION_OF[segments[0] || ""];
 

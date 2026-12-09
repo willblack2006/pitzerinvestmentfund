@@ -7,6 +7,7 @@ const ai = require("../lib/sources/openai");
 const { parseTriageResponse, topItems, headlineKey } = require("../lib/newsTriage");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 const TTL = 7 * 24 * 60 * 60; // a headline's score never changes; keep it a week to bound cache growth
 
 // Scores whichever of `news` aren't already cached (one batched AI call per symbol),

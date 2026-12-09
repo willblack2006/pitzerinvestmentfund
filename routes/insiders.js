@@ -4,6 +4,7 @@ const finnhub = require("../lib/sources/finnhub");
 const { scoreInsiders } = require("../lib/insiderSignals");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 // Insider signal for one ticker (classified history + score + reasons).
 router.get("/insiders/:symbol/signal", async (req, res) => {

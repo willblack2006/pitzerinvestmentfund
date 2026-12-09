@@ -24,6 +24,7 @@ const benchmarks = require("../lib/benchmarks");
 const { benchmarkFor } = require("../lib/prefs");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 function settledValue(result) {
   return result.status === "fulfilled" ? result.value : null;

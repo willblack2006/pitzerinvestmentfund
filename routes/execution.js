@@ -3,6 +3,7 @@ const yahoo = require("./../lib/sources/yahoo");
 const { assessExecution } = require("../lib/execution");
 
 const router = express.Router();
+router.param("symbol", require("../lib/symbol").symbolParam);
 
 function etMinutesNow() {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hour12: false, weekday: "short" })
