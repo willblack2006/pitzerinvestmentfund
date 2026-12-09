@@ -49,6 +49,9 @@ function cacheRead() { try { return JSON.parse(localStorage.getItem(CACHE_KEY) |
 function cacheWrite(d) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch { /* full or blocked */ } }
 
 const pct = (v, d = 2) => signed(v, fmt.spct(v, d).replace(/^[+−]/, ""));
+// The fund's period return is null when any holding lacks prices for it: show "—", not 0%.
+const fundRet = (p) => (Number.isFinite(p?.fund) ? pct(p.fund) : `<span class="muted">—</span>`);
+const missingNote = (p) => (!Number.isFinite(p?.fund) && p?.missing?.length ? `prices missing for ${p.missing.length} name${p.missing.length > 1 ? "s" : ""}` : "");
 
 function kpis(d) {
   const k = d.kpis;
@@ -59,9 +62,7 @@ function kpis(d) {
   return `<section class="cockpit-kpis" aria-label="Fund at a glance">
     <div class="kpi kpi-hero"><div class="kpi-label">Fund value</div><div class="kpi-value">${fmt.usd(k.nav)}</div>
       <div class="kpi-sub">${k.holdings} holdings · as of ${esc(fmt.date(d.asOf))}</div></div>
-    <div class="kpi"><div class="kpi-label">Today</div><div class="kpi-value">${pct(k.day?.fund)}</div><div class="kpi-sub">${vs(k.day)}</div></div>
-    <div class="kpi"><div class="kpi-label">Month to date</div><div class="kpi-value">${pct(k.mtd?.fund)}</div><div class="kpi-sub">${vs(k.mtd)}</div></div>
-    <div class="kpi"><div class="kpi-label">Year to date</div><div class="kpi-value">${pct(k.ytd?.fund)}</div><div class="kpi-sub">${vs(k.ytd)}</div></div>
+    ${[["Today", k.day], ["Month to date", k.mtd], ["Year to date", k.ytd]].map(([label, p]) => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${fundRet(p)}</div><div class="kpi-sub">${missingNote(p) || vs(p)}</div></div>`).join("")}
     <div class="kpi"><div class="kpi-label">Cash</div><div class="kpi-value">${fmt.pct(k.cashPct, 1)}</div><div class="kpi-sub">${fmt.usd(k.cash)}</div></div>
     <div class="kpi"><div class="kpi-label">Active share</div><div class="kpi-value">${fmt.pct(k.activeShare, 0)}</div>
       <div class="kpi-sub">Sector mix vs ${esc(d.sectorBenchmark || d.benchmark)}</div></div>

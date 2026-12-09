@@ -13,6 +13,7 @@ const { getSettings } = require("../lib/settings");
 const benchmarks = require("../lib/benchmarks");
 const { portfolioRisk } = require("../lib/portfolioRisk");
 const { benchmarkFor } = require("../lib/prefs");
+const { marketDate, marketDateDaysAgo } = require("../lib/metrics");
 
 const router = express.Router();
 
@@ -43,7 +44,7 @@ router.post("/transactions", requireTrader, async (req, res) => {
   const b = req.body || {};
   const type = b.type;
   const t = {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : marketDate(),
     type,
     symbol: String(b.symbol || "").toUpperCase().trim(),
     shares: Number(b.shares) || 0,
@@ -100,7 +101,7 @@ router.get("/portfolio/performance", async (req, res) => {
     histories(positions.map((p) => p.symbol)),
     benchmarks.series(benchmark, "2y").catch(() => []),
   ]);
-  const yearAgo = new Date(Date.now() - 366 * 864e5).toISOString().slice(0, 10);
+  const yearAgo = marketDateDaysAgo(366);
   const bench = bench2y.filter((p) => p.date >= yearAgo);
 
   // "Current holdings over the past year": what today's share counts would have been worth
@@ -134,9 +135,8 @@ router.get("/portfolio/performance", async (req, res) => {
   const top = [...positions].sort((a, b) => b.marketValue - a.marketValue).slice(0, 12).map((p) => p.symbol).filter((sym) => hist[sym]);
   const corr = analytics.correlationMatrix(Object.fromEntries(top.map((sym) => [sym, hist[sym]])));
 
-  // Hosts that sleep when idle (e.g. Render's free plan) may miss scheduled snapshots, so
-  // viewing performance also records today's valuation.
-  await portfolio.snapshot().catch(() => {});
+  // Read-only: the valuation snapshot is written by the scheduler (and after a trade), never by a
+  // GET, so a page view with a partial quote failure can't write a bad NAV row (N-11).
   const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
   const realized = (await adb.one("SELECT COALESCE(SUM(realizedGain), 0) AS g FROM transactions WHERE type = 'sell'")).g;
   const dividends = (await adb.one("SELECT COALESCE(SUM(amount), 0) AS d FROM transactions WHERE type = 'dividend'")).d;

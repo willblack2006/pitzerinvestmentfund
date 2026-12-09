@@ -14,6 +14,7 @@ const { getSettings } = require("../lib/settings");
 const { benchmarkFor } = require("../lib/prefs");
 const { SECTOR_ETF } = require("../lib/analytics");
 const A = require("../lib/attribution");
+const M = require("../lib/metrics");
 const yahoo = require("../lib/sources/yahoo");
 
 const router = express.Router();
@@ -64,7 +65,7 @@ async function thesisHealth(symbols) {
 
 async function gather(benchmark) {
   const s = await getSettings();
-  const positions = await adb.many("SELECT symbol, shares, avgCost, totalCost, marketValue FROM positions ORDER BY symbol");
+  const positions = await adb.many("SELECT symbol, shares, avgCost, totalCost, lastPrice, marketValue, updatedAt FROM positions ORDER BY symbol");
   const symbols = positions.map((p) => p.symbol);
   const [hist, live, bench, alloc] = await Promise.all([
     histories(symbols, "2y"),
@@ -84,33 +85,33 @@ router.get("/cockpit", async (req, res) => {
   const benchName = benchmarks.shortName(benchmark);
   const latest = Object.values(hist).map((h) => h?.at(-1)?.date).filter(Boolean).sort().at(-1) || null;
 
-  // Holdings rows: value at live prices, per-period returns and contribution.
+  // Holdings rows: value and weight from lib/metrics (same as Holdings and Allocation),
+  // per-period returns and contribution.
+  const v = M.valuation(positions, g.live, { cash });
+  const values = Object.fromEntries(v.rows.map((r) => [r.symbol, r.value]));
   const contribs = {};
-  for (const k of A.PERIOD_KEYS) contribs[k] = A.contribution({ positions, histories: hist, cash, from: k, prices });
+  for (const k of A.PERIOD_KEYS) contribs[k] = A.contribution({ positions, histories: hist, cash, from: k, prices, values });
   const sectorOf = Object.fromEntries((alloc?.positions || []).map((p) => [p.symbol, p.sector]));
   const nameOf = Object.fromEntries((alloc?.positions || []).map((p) => [p.symbol, p.name]));
   const health = await thesisHealth(g.symbols);
-  const rows = positions.map((p) => {
-    const price = prices[p.symbol] ?? hist[p.symbol]?.at(-1)?.close ?? (p.shares ? p.marketValue / p.shares : null);
-    const value = Number.isFinite(price) ? price * p.shares : p.marketValue;
-    const ret = A.periodReturns(hist[p.symbol], { endPrice: prices[p.symbol], latest });
-    const contribution = Object.fromEntries(A.PERIOD_KEYS.map((k) => [k, contribs[k].rows.find((r) => r.symbol === p.symbol)?.contribution ?? null]));
+  const rows = v.rows.map((r) => {
+    const ret = A.periodReturns(hist[r.symbol], { endPrice: prices[r.symbol], latest });
+    const contribution = Object.fromEntries(A.PERIOD_KEYS.map((k) => [k, contribs[k].rows.find((c) => c.symbol === r.symbol)?.contribution ?? null]));
     return {
-      symbol: p.symbol, name: nameOf[p.symbol] || "", sector: sectorOf[p.symbol] || "Unclassified", shares: p.shares, price, value,
-      avgCost: p.avgCost, gainPct: p.avgCost > 0 && Number.isFinite(price) ? price / p.avgCost - 1 : null,
-      ret, contribution, thesis: health[p.symbol] || null, hasHistory: !!hist[p.symbol]?.length,
+      symbol: r.symbol, name: nameOf[r.symbol] || "", sector: sectorOf[r.symbol] || "Unclassified", shares: r.shares, price: r.price, value: r.value, weight: r.weight,
+      priceSource: r.priceSource, priceAsOf: r.asOf, stale: r.stale,
+      avgCost: r.avgCost, gainPct: r.gainPct,
+      ret, contribution, thesis: health[r.symbol] || null, hasHistory: !!hist[r.symbol]?.length,
     };
   });
-  const invested = rows.reduce((sum, r) => sum + (r.value || 0), 0);
-  const nav = invested + cash;
-  rows.forEach((r) => { r.weight = nav ? r.value / nav : 0; });
+  const { invested, nav } = v;
   rows.sort((a, b) => b.value - a.value);
 
   // Fund vs benchmark per period (today's holdings basis).
   const benchRet = A.periodReturns(bench, { latest });
   const periods = Object.fromEntries(A.PERIOD_KEYS.map((k) => [k, {
     label: A.PERIOD_LABELS[k], fund: contribs[k].fundReturn, bench: benchRet[k],
-    from: contribs[k].rows[0]?.baseDate || null, missing: contribs[k].missing,
+    from: contribs[k].rows[0]?.baseDate || null, missing: contribs[k].missing, coverage: contribs[k].coverage,
   }]));
 
   // Value series: today's holdings over two years, and the recorded NAV ledger.
@@ -121,7 +122,7 @@ router.get("/cockpit", async (req, res) => {
   const firstDate = reb.dates[0] || new Date(Date.now() - 730 * 864e5).toISOString().slice(0, 10);
 
   // Sector-level active share and benchmark sector weights for the exposure bars.
-  const fundSectorW = Object.fromEntries((alloc?.sectors || []).filter((x) => x.weight > 0).map((x) => [x.sector, x.weight]));
+  const fundSectorW = Object.fromEntries((alloc?.sectors || []).filter((x) => x.weight > 0 && x.checkable !== false).map((x) => [x.sector, x.weight]));
   const benchSectorW = Object.fromEntries((alloc?.sectors || []).filter((x) => x.benchmarkWeight !== null).map((x) => [x.sector, x.benchmarkWeight]));
   const activeShare = A.sectorActiveShare(fundSectorW, benchSectorW);
   const ips = alloc ? A.ipsHeadroom(alloc) : null;
@@ -133,7 +134,8 @@ router.get("/cockpit", async (req, res) => {
     asOf: latest, generatedAt: new Date().toISOString(),
     benchmark: benchName, benchmarkValue: benchmark, benchmarkLabel: benchmarks.label(benchmark), fundBenchmark: g.s.benchmark,
     kpis: {
-      nav, invested, cash, cashPct: nav ? cash / nav : 0, holdings: rows.length,
+      nav, invested, cash, cashPct: v.cashWeight, holdings: rows.length,
+      fundDay: M.fundDay(v.rows, cash), priceCoverage: v.coverage, pricesAsOf: v.asOf,
       day: periods["1d"], mtd: periods.mtd, ytd: periods.ytd,
       activeShare, activeShareBasis: "sector",
       ips: ips ? { tightest: ips.tightest, breaches: ips.breaches, count: ips.items.length } : null,
@@ -141,6 +143,7 @@ router.get("/cockpit", async (req, res) => {
     },
     periods,
     holdings: rows,
+    cashRow: { symbol: "Cash", isCash: true, value: cash, weight: v.cashWeight },
     sectors: (alloc?.sectors || []).map((x) => ({ sector: x.sector, weight: x.weight, benchmarkWeight: x.benchmarkWeight, active: x.active, symbols: x.symbols })),
     sectorBenchmark: alloc?.sectorBenchmarkLabel || null,
     ips: ips?.items || [],
@@ -174,6 +177,7 @@ router.get("/cockpit/contribution", async (req, res) => {
   ]);
   const prices = Object.fromEntries(Object.entries(live).filter(([, q]) => Number.isFinite(q?.price)).map(([k, q]) => [k, q.price]));
   const c = A.contribution({ positions, histories: hist, cash: Number(s.cash) || 0, from, to, prices });
+  // c.fundReturn is null when any holding lacks prices for the range (see c.missing, c.coverage).
   let benchReturn = null;
   const latest = to || bench.at(-1)?.date;
   if (bench.length && latest) {
@@ -185,7 +189,7 @@ router.get("/cockpit/contribution", async (req, res) => {
   const label = period ? A.PERIOD_LABELS[period].toLowerCase() : `from ${from}${to ? ` to ${to}` : ""}`;
   res.json({
     period, from: c.rows[0]?.baseDate || from, to: to || latest, benchmark: benchmarks.shortName(benchmark), benchReturn,
-    fundReturn: c.fundReturn, cashWeight: c.cashWeight, missing: c.missing,
+    fundReturn: c.fundReturn, cashWeight: c.cashWeight, missing: c.missing, coverage: c.coverage,
     rows: c.rows.map((r) => ({ symbol: r.symbol, sector: sectors[r.symbol] || "Unclassified", contribution: r.contribution, return: r.return, startWeight: r.startWeight })),
     explain: A.explainMove(c, { benchReturn, benchName: benchmarks.shortName(benchmark), periodLabel: period === "1d" ? "on the latest session" : period ? `over ${label}` : label, sectors }),
   });
@@ -313,7 +317,8 @@ router.get("/cockpit/position/:symbol", async (req, res) => {
   if (steps[0].avgCost !== null) costPath.push({ date: history[0]?.date || trades[0]?.date || null, avgCost: steps[0].avgCost, shares: steps[0].shares });
   trades.forEach((t, i) => costPath.push({ date: t.date, avgCost: steps[i + 1]?.avgCost ?? null, shares: steps[i + 1]?.shares ?? 0 }));
   res.json({
-    symbol, shares: pos?.shares || 0, avgCost: pos?.avgCost ?? null, history: history.map((p) => ({ date: p.date, close: p.close })),
+    symbol, shares: pos?.shares || 0, avgCost: pos?.shares && pos.totalCost ? pos.totalCost / pos.shares : pos?.avgCost ?? null, // unrounded (N-08)
+    history: history.map((p) => ({ date: p.date, close: p.close })),
     trades: trades.map((t) => ({ id: t.id, date: t.date, type: t.type, shares: t.shares, price: t.price, realizedGain: t.realizedGain, note: t.note })),
     dividends: txns.filter((t) => t.type === "dividend").map((t) => ({ date: t.date, amount: t.amount })),
     costPath, ledgerStarts: txns[0]?.date || null, heldBeforeLedger: steps[0].avgCost !== null,
