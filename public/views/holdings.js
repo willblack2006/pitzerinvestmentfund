@@ -3,6 +3,7 @@ import { askChips, suggestionsFor } from "../ai.js";
 import { openPopover } from "../ui/popover.js";
 import { bindTableTools, htmlText, copyLinkHtml, bindCopyLink, setView } from "../ui/table.js";
 import { readViewState } from "../ui/tableData.js";
+import { explainBtn, wireExplain } from "../ui/explain.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { alertHref, ICON, TAB } from "./alerts.js";
 import { crowdingPanelHtml, loadCrowdingPanel } from "./crowdingPanel.js";
@@ -114,11 +115,11 @@ function renderSummary(rows) {
 
   const fig = (label, value, sub = "") => `<div class="hold-fig"><div class="hold-fig-label">${label}</div><div class="hold-fig-value">${value}</div>${sub ? `<div class="hold-fig-sub">${sub}</div>` : ""}</div>`;
   el("summary").innerHTML =
-    fig("Net asset value", portfolioTotal == null ? `<span class="muted">…</span>` : fmtUSD(portfolioTotal), dayChange != null ? `${dayLabel()} ${signed(dayChange, fmtUSD(dayChange))}${dayPct != null ? ` (${fmtPct(dayPct)})` : ""}${fd.covered < fd.total ? ` · ${fd.covered} of ${fd.total} priced` : ""}` : "Invested + cash") +
-    fig(state.period === "all" ? "Total gain" : `Gain, ${esc(periodLabel(state.period))}`,
+    fig(`Net asset value${explainBtn("nav", [["Invested", portfolioTotal == null || cash == null ? "—" : fmtUSD(portfolioTotal - cash)], ["Cash", cash == null ? "—" : fmtUSD(cash)], ["NAV", portfolioTotal == null ? "—" : fmtUSD(portfolioTotal)]])}`, portfolioTotal == null ? `<span class="muted">…</span>` : fmtUSD(portfolioTotal), dayChange != null ? `${dayLabel()} ${signed(dayChange, fmtUSD(dayChange))}${dayPct != null ? ` (${fmtPct(dayPct)})` : ""}${fd.covered < fd.total ? ` · ${fd.covered} of ${fd.total} priced` : ""}` : "Invested + cash") +
+    fig((state.period === "all" ? "Total gain" : `Gain, ${esc(periodLabel(state.period))}`) + (state.period === "all" ? explainBtn("totalGain", [["Total cost", fmtUSD(totalCost)], ["Gain", fmtUSD(totalGain)]]) : ""),
       pending ? `<span class="muted">${state.basesError ? "Unavailable" : "…"}</span>` : signed(totalGain, fmtUSD(totalGain)),
       pending ? (state.basesError ? esc(state.basesError) : "Fetching price history") : gainSub) +
-    fig("Cash", cash == null ? "…" : fmtUSD(cash), cash == null ? "" : share(cash)) +
+    fig(`Cash${explainBtn("cashWeight", [["Cash", cash == null ? "—" : fmtUSD(cash)], ["NAV", portfolioTotal == null ? "—" : fmtUSD(portfolioTotal)]])}`, cash == null ? "…" : fmtUSD(cash), cash == null ? "" : share(cash)) +
     fig("Dividends, next 12 months", div ? fmtUSD(div.totals.annualIncome) : `<span class="muted">${state.dividendsFailed ? "Unavailable" : "…"}</span>`, div ? `<a href="#/dividends">${fmtUSD(div.totals.receivedSinceStart)} in the ledger since tracking began</a> · ${fmtUSD(div.totals.importedBeforeTracking)} imported (before tracking, not in that total)` : "");
   el("summaryMore").innerHTML = `
     <span>${rows.length} positions · ${share(totalValue).replace(" of portfolio", "")} invested</span>
@@ -142,7 +143,7 @@ function renderConcentration(rows) {
           <span class="bar-value">${r.weight.toFixed(1)}%</span>
         </li>`).join("")}
     </ol>
-    ${state.summary?.cashWeight != null ? `<p class="muted small">Cash ${(state.summary.cashWeight * 100).toFixed(1)}% · weights are of fund value incl. cash${cap() != null ? ` · cap ${cap()}%` : ""}</p>` : ""}`;
+    ${state.summary?.cashWeight != null ? `<p class="muted small">Cash ${(state.summary.cashWeight * 100).toFixed(1)}% · weights are of fund value incl. cash ${explainBtn("weight")}${cap() != null ? ` · cap ${cap()}%` : ""}</p>` : ""}`;
 }
 
 // Table columns the member can show or hide (the ticker always shows). A column with
@@ -638,6 +639,7 @@ async function deletePosition(p) {
 }
 
 export async function mount(container) {
+  wireExplain();
   container.innerHTML = subTabs(PORTFOLIO_TABS, "#/") + skeleton("rows", { label: "Loading holdings" });
   state.bases = null; // re-fetched per visit (server caches the histories for 6h)
   // View state: #/?period=ytd&sort=-gain&q=tech (URL first, then the saved period, then the default)

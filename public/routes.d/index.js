@@ -23,4 +23,5 @@ export const ROUTE_FILES = [
   "market.js", // Phase 2 market overview
   "whyCheap.js", // screener plan: value-trap check
   "reports.js", // E1 reporting
+  "rebalance.js", // E2: portfolio management
 ];
