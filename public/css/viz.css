@@ -43,7 +43,7 @@
 
 /* ---- Chart shell ---- */
 .viz { margin: 0; position: relative; min-width: 0; }
-.viz-plot { position: relative; width: 100%; height: auto !important; min-height: 40px; }
+.viz-plot { position: relative; overflow: hidden; width: 100%; height: auto !important; min-height: 40px; }
 .viz-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }
 .viz-svg a, .viz-svg [tabindex] { outline: none; cursor: pointer; }
 .viz-svg a:focus-visible rect:not(.viz-hit), .viz-svg [tabindex]:focus-visible rect:not(.viz-hit),

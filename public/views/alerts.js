@@ -1,3 +1,4 @@
+import { staleLine } from "../ui/states.js";
 import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtPct, signed, icon, errorState, bindRetry, skeleton } from "../shared.js";
 
 // lastMeeting is the date typed into the box last time; briefSince is what the brief shows now.
@@ -104,6 +105,7 @@ export async function mount(container) {
   container.innerHTML = `
     ${subTabs(PORTFOLIO_TABS, "#/alerts")}
     ${pageHead("Alerts", "Everything that needs the fund's attention: price targets hit, policy breaches, open votes, upcoming earnings and insider buying.")}
+    ${staleLine(alerts)}
     ${signalsStatus(alerts.signalsAsOf)}
     <section class="panel page-pad-panel" aria-labelledby="brief-h">
       <div class="panel-head"><h3 id="brief-h">Meeting brief</h3>

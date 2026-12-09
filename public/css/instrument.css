@@ -437,3 +437,6 @@ details[open] > .cm-sum { background: var(--surface-2); }
 .notice::before { content: ""; position: absolute; left: 12px; top: 1.05em; width: 6px; height: 6px; border-radius: 50%; background: var(--caution, #b7791f); }
 .error-box { border: 1px solid var(--border); background: var(--surface-1); border-radius: 8px; }
 .error-box > :first-child { color: var(--negative); }
+
+/* V3 sweep: a money value must not break mid-number in a two-column stat grid at 390px. */
+@media (max-width: 560px) { .summary .stat .value { white-space: nowrap; font-size: clamp(18px, 6vw, 24px); } }

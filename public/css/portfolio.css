@@ -19,7 +19,7 @@
 #columnsBtn { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .cols-count {
   font-size: var(--fs-xs); padding: 1px var(--sp-2); border-radius: var(--r-full, 999px);
-  background: var(--caution-soft); color: var(--caution); font-weight: 600;
+  background: var(--caution-soft); color: var(--text); font-weight: 600; /* text token, not --caution: 4.5:1 in both themes (A11Y-1) */
 }
 .cols-menu { display: grid; gap: var(--sp-2); min-width: 200px; }
 .cols-menu p { margin: 0 0 var(--sp-1); }

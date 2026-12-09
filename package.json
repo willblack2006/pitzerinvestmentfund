@@ -10,6 +10,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "test:live": "LIVE=1 node --test test/*.test.js",
+    "test:smoke": "node test/smoke.e2e.js",
     "eval:ask": "node scripts/eval-ask.js",
     "eval:agents": "node scripts/eval-agents.js"
   },
