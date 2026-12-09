@@ -442,10 +442,11 @@ details[open] > .cm-sum { background: var(--surface-2); }
 @media (max-width: 560px) { .summary .stat .value { white-space: nowrap; font-size: clamp(18px, 6vw, 24px); } }
 
 /* PR-11 navigation: phone More button, segmented section headers, 404 page, bell menu */
-.nav-more { display: none; font-family: inherit; background: transparent; border: 0; cursor: pointer; }
+.nav-quick, .nav-more { display: none; font-family: inherit; background: transparent; border: 0; cursor: pointer; }
 @media (max-width: 719.98px) {
   .nav-link[data-phone="more"] { display: none; }
-  .nav-more { display: flex; }
+  .nav-more, .nav-quick { display: flex; }
+  .nav-quick { align-items: center; justify-content: center; }
   .nav-more[aria-expanded="true"], .nav-link.nav-more.active { color: var(--text); font-weight: 500; }
 }
 .subtabs-seg { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px var(--gutter) 0; padding: 2px; width: fit-content; max-width: calc(100% - 2 * var(--gutter)); background: var(--surface-2); border-radius: 8px; }

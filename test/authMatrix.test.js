@@ -8,7 +8,7 @@ const { normSymbol } = require("../lib/symbol");
 const { PUBLIC_API } = require("../middleware/auth");
 
 const routesDir = path.join(__dirname, "..", "routes");
-const SUBST = { symbol: "AAPL", id: "1", token: "abc", name: "x", slug: "x", key: "x", kind: "x", period: "2025Q4", date: "2026-01-01" };
+const SUBST = { symbol: "AAPL", id: "1", token: "a".repeat(43), name: "x", slug: "x", key: "x", kind: "x", period: "2025Q4", date: "2026-01-01" };
 function getPaths() {
   const out = new Set();
   for (const f of fs.readdirSync(routesDir).filter((n) => n.endsWith(".js"))) {

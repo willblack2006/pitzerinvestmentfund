@@ -151,6 +151,8 @@ const PUBLIC_API = [
   { method: "POST", re: /^\/auth\/(setup|login|logout)$/ },
   { method: "GET", re: /^\/auth\/(invite|join)\/[^/]+$/ },
   { method: "POST", re: /^\/auth\/(invite|join)\/[^/]+$/ },
+  // Member's subscribable calendar (CAL3): the unguessable token in the path is the credential.
+  { method: "GET", re: /^\/calendar\/feed\/[A-Za-z0-9_-]{32,64}\.ics$/ },
 ];
 const INTERNAL_TOKEN = crypto.randomBytes(24).toString("hex");
 async function requireMemberForApi(req, res, next) {

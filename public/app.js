@@ -11,7 +11,7 @@ import { initCommandPalette, openPalette } from "./commandPalette.js";
 import { initInteract } from "./interact.js";
 import { togglePopover } from "./ui/popover.js";
 import { setSideRunsMember } from "./sideRuns.js";
-import { primaryNavHtml, moreSheetHtml, ACCOUNT_ITEMS } from "./nav.js";
+import { primaryNavHtml, moreSheetHtml, ACCOUNT_ITEMS, quickAddItems } from "./nav.js";
 
 // The primary nav (and its phone "More" button) is generated from the nav manifest.
 el("primaryNav").innerHTML = primaryNavHtml();
@@ -102,6 +102,28 @@ el("navMore").addEventListener("click", () => {
   morePop = togglePopover({ anchor: el("navMore"), content: moreSheetHtml({ ai: can("ai") }), label: "More", placement: "top-end", width: 260, onClose: () => { morePop = null; el("navMore").setAttribute("aria-expanded", "false"); } });
   el("navMore").setAttribute("aria-expanded", String(!!morePop));
   morePop?.el.addEventListener("click", (e) => { if (e.target.closest("a")) morePop.close({ returnFocus: false }); });
+});
+
+// M1: "+" opens quick-add: record a trade, add a ticker to a list, a note, or Ask PIF.
+let quickPop = null;
+el("navQuick")?.addEventListener("click", () => {
+  const items = quickAddItems({ member: can("member"), trader: can("trade"), ai: can("ai") });
+  if (!items.length) { openSignIn(); return; }
+  const html = `<div class="account-menu-body quick-add" data-quick-add>${items.map((i) => i.href ? `<a class="account-item" href="${i.href}"><span>${esc(i.label)}</span></a>` : `<button type="button" class="account-item" data-quick="${i.key}"><span>${esc(i.label)}</span></button>`).join("")}</div>`;
+  quickPop = togglePopover({ anchor: el("navQuick"), content: html, label: "Quick add", placement: "top", width: 260, onClose: () => { quickPop = null; el("navQuick").setAttribute("aria-expanded", "false"); } });
+  el("navQuick").setAttribute("aria-expanded", String(!!quickPop));
+  quickPop?.el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-quick]");
+    if (e.target.closest("a")) { quickPop.close({ returnFocus: false }); return; }
+    if (!b) return;
+    quickPop.close({ returnFocus: false });
+    if (b.dataset.quick === "note") (await import("./notes.js")).openNoteDrawer({});
+    else if (b.dataset.quick === "list") {
+      const sym = (prompt("Which ticker?") || "").trim().toUpperCase();
+      if (/^[A-Z0-9.\-]{1,10}$/.test(sym)) (await import("./listMenu.js")).openListMenu(el("navQuick"), sym);
+      else if (sym) toast("Enter a ticker like AAPL or BRK-B.", { type: "error" });
+    }
+  });
 });
 
 el("accountBtn").addEventListener("click", () => {

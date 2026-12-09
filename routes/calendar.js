@@ -38,7 +38,7 @@ async function gatherEvents(months) {
   }, { windowStart, windowEnd });
 
   return {
-    events, windowStart, windowEnd,
+    events, windowStart, windowEnd, owned, watched,
     rebalanceDates: quarterlyRebalanceDates(new Date(windowStart), Math.ceil(months / 12) || 1).filter((d) => d <= windowEnd),
     fredConfigured: !!process.env.FRED_API_KEY,
     finnhubConfigured: finnhub.apiKey(),
@@ -63,6 +63,43 @@ router.get("/calendar.ics", async (req, res) => {
     res.send(toICS(events));
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// CAL3: a subscribable, read-only .ics URL per member. Only a hash of the token is stored
+// (member_prefs key icsToken); the URL is shown once when created. Rotating or deleting revokes it.
+const crypto = require("crypto");
+const { requireSignedIn } = require("../middleware/auth");
+const { sqlNow } = require("../lib/db/time");
+const hashTok = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
+const ICS_TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
+
+router.get("/calendar/ics-token", requireSignedIn, async (req, res) => {
+  const row = await adb.one("SELECT updatedAt AS at FROM member_prefs WHERE memberId = ? AND key = 'icsToken'", [req.member.id]);
+  res.json({ active: !!row, createdAt: row?.at || null });
+});
+router.post("/calendar/ics-token", requireSignedIn, async (req, res) => {
+  const token = crypto.randomBytes(32).toString("base64url");
+  await adb.run(`INSERT INTO member_prefs (memberId, key, value, updatedAt) VALUES (?, 'icsToken', ?, ?)
+    ON CONFLICT(memberId, key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt`, [req.member.id, JSON.stringify(hashTok(token)), sqlNow()]);
+  res.json({ active: true, path: `/api/calendar/feed/${token}.ics` });
+});
+router.delete("/calendar/ics-token", requireSignedIn, async (req, res) => {
+  await adb.run("DELETE FROM member_prefs WHERE memberId = ? AND key = 'icsToken'", [req.member.id]);
+  res.json({ active: false });
+});
+// Public by design (calendar apps can't sign in): the unguessable token is the credential.
+router.get("/calendar/feed/:token.ics", async (req, res) => {
+  const token = req.params.token;
+  const row = ICS_TOKEN_RE.test(token) ? await adb.one("SELECT memberId AS memberId FROM member_prefs WHERE key = 'icsToken' AND value = ?", [JSON.stringify(hashTok(token))]) : null;
+  if (!row) return res.status(404).type("text/plain").send("Not found");
+  try {
+    const { events } = await gatherEvents(6);
+    res.set("Content-Type", "text/calendar; charset=utf-8");
+    res.set("Cache-Control", "private, max-age=900");
+    res.send(toICS(events));
+  } catch (err) {
+    res.status(500).type("text/plain").send("Calendar unavailable");
   }
 });
 

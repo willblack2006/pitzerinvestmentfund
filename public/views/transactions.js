@@ -1,3 +1,4 @@
+import { bindSwipeRows } from "../ui/swipeRows.js";
 import { tableToolsHtml, bindTableTools, visibleColumns, copyLinkHtml, bindCopyLink, getView, setView } from "../ui/table.js";
 import { el, esc, api, fmtUSD, can, currentMember, toast, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
@@ -177,11 +178,11 @@ const TX_COLS = [
 function tableHtml(rows, total, unlocked) {
   if (!rows.length) return total ? `<p class="muted pad-sm">No entries match these filters.</p>` : emptyState({ icon: "briefcase", title: "No transactions yet", body: "Start with a deposit for the fund's current cash, then record trades as they happen. Existing holdings stay as they are.", action: unlocked ? { label: "Record a deposit", id: "txEmptyStart" } : null });
   const cols = visibleColumns("transactions", TX_COLS);
-  return `<table class="kit-table">
+  return `<table class="kit-table card-rows">
     <caption class="sr-only">Transaction ledger, newest first</caption>
     <thead><tr>${cols.map((c) => `<th scope="col"${c.left ? ` class="left"` : ""}>${c.label}</th>`).join("")}
       ${unlocked ? `<th scope="col"><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
-    <tbody>${rows.map((r) => `<tr>${cols.map((c) => c.cell(r)).join("")}
+    <tbody>${rows.map((r) => `<tr>${cols.map((c) => c.cell(r).replace(/^<td/, `<td data-label="${esc(c.label)}"`)).join("")}
         ${unlocked ? `<td><button class="btn btn-danger btn-sm" data-del="${r.id}" aria-label="Delete ${TYPES[r.type]} ${esc(r.symbol)} on ${esc(r.date)}">Delete</button></td>` : ""}
       </tr>`).join("")}</tbody>
   </table>`;
@@ -213,6 +214,7 @@ function importTable(r) {
 }
 
 export async function mount(container) {
+  bindSwipeRows(container);
   container.innerHTML = subTabs(PORTFOLIO_TABS, "#/transactions") + skeleton("rows", { label: "Loading the ledger" });
   const unlocked = can("trade");
   let rows, settings, recon = null;

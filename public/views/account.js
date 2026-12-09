@@ -100,6 +100,8 @@ function renderPrefs(presets, settings) {
     </div>
     <div class="pref-item"><span class="pref-label">Theme</span>${seg("theme", [["system", "Match device"], ["light", "Light"], ["dark", "Dark"]], getPref("theme", "system"))}</div>
     <div class="pref-item"><span class="pref-label">Start page</span>${seg("startPage", [["holdings", "Holdings"], ["today", "Today"], ["cockpit", "Cockpit"]], getPref("startPage", "holdings"))}</div>
+    <div class="pref-item"><span class="pref-label">Density</span>${seg("density", [["comfortable", "Comfortable"], ["compact", "Compact"]], getPref("density", "comfortable"))}</div>
+    <div class="pref-item"><span class="pref-label">Benchmark display</span>${seg("benchmarkDisplay", [["pct", "Return"], ["spread", "Spread vs fund"], ["hidden", "Hide"]], getPref("benchmarkDisplay", "pct"))}</div>
     <div class="pref-item"><label class="pref-label" for="prefPeriod">Holdings gains default</label>
       <select id="prefPeriod">${PERIODS.map(([v, l]) => `<option value="${v}" ${v === getPref("holdingsPeriod", "all") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
     <div class="pref-item span-pref">

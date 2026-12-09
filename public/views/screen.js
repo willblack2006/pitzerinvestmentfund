@@ -213,32 +213,53 @@ async function views(container, st, rerun) {
   const box = container.querySelector("#screen-views");
   let list = [];
   try { list = (await api("/api/data/screen-views")).views; } catch { box.innerHTML = ""; return; }
-  box.innerHTML = `<label>Saved screens <select id="view-pick"><option value="">Choose a screen</option>${list.map((v) => `<option value="${v.id}">${esc(v.name)}${v.author ? ` (${esc(v.author)})` : ""}</option>`).join("")}</select></label>
-    <button class="btn btn-sm btn-ghost" type="button" id="view-del" hidden>Delete</button>
+  // S1: saved screens are always-visible tabs ("All stocks" first), not a dropdown.
+  let activeId = box.dataset.active || "";
+  const draw = () => {
+    box.innerHTML = `<div class="seg screen-tabs" role="tablist" aria-label="Saved screens">
+      <button type="button" class="seg-btn" role="tab" aria-selected="${!activeId}" data-vid="">All stocks</button>
+      ${list.map((v) => `<button type="button" class="seg-btn" role="tab" aria-selected="${String(v.id) === activeId}" data-vid="${v.id}" title="${v.author ? `Saved by ${esc(v.author)}` : ""}">${esc(v.name)}</button>`).join("")}
+    </div>
+    <button class="btn btn-sm btn-ghost" type="button" id="view-del" ${list.find((x) => String(x.id) === activeId)?.mine ? "" : "hidden"}>Delete</button>
     <input id="view-name" type="text" maxlength="60" placeholder="Name this screen" aria-label="Name for a new saved screen">
     <button class="btn btn-sm btn-ghost" type="button" id="view-save">Save screen</button>`;
-  const pick = box.querySelector("#view-pick"), del = box.querySelector("#view-del");
-  pick.addEventListener("change", () => {
-    const v = list.find((x) => String(x.id) === pick.value);
-    del.hidden = !v?.mine;
-    if (!v) return;
-    const f = v.filters || {};
+  };
+  draw();
+  const pick = { get value() { return activeId; } };
+  let del = box.querySelector("#view-del");
+  box.onclick = (e) => {
+    const t = e.target.closest("[data-vid]");
+    if (!t) return;
+    activeId = t.dataset.vid;
+    box.dataset.active = activeId;
+    const v = list.find((x) => String(x.id) === activeId);
+    const f = v?.filters || {};
     Object.assign(st, { filters: [], legacy: null, sort: f.sort || "-marketCap", cols: f.cols || "overview", limit: 100, editing: null });
-    if (f.f) st.filters = f.f.map(fromParam).filter(Boolean);
-    else st.legacy = Object.fromEntries(Object.entries(f).filter(([k]) => !["sort", "cols"].includes(k)));
+    if (v) {
+      if (f.f) st.filters = f.f.map(fromParam).filter(Boolean);
+      else st.legacy = Object.fromEntries(Object.entries(f).filter(([k]) => !["sort", "cols"].includes(k)));
+    }
+    draw();
+    del = box.querySelector("#view-del");
+    bindBox();
     rerun();
-  });
-  del.addEventListener("click", async () => {
-    try { await api(`/api/data/screen-views/${encodeURIComponent(pick.value)}`, { method: "DELETE" }); toast("Screen deleted.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+  };
+  function bindBox() {
+    box.querySelector("#view-del")?.addEventListener("click", delHandler);
+    box.querySelector("#view-save")?.addEventListener("click", saveHandler);
+  }
+  async function delHandler() {
+    try { await api(`/api/data/screen-views/${encodeURIComponent(pick.value)}`, { method: "DELETE" }); toast("Screen deleted.", { type: "success" }); delete box.dataset.active; } catch (err) { toast(err.message, { type: "error" }); }
     views(container, st, rerun);
-  });
-  box.querySelector("#view-save").addEventListener("click", async () => {
+  }
+  async function saveHandler() {
     const name = box.querySelector("#view-name").value.trim();
     if (!name) { toast("Type a name for the screen first.", { type: "error" }); return; }
     if (!st.filters.length) { toast("Add at least one filter before saving.", { type: "error" }); return; }
     try { await api("/api/data/screen-views", { method: "POST", body: JSON.stringify({ name, filters: { f: st.filters.map(toParam), sort: st.sort, cols: st.cols } }) }); toast("Screen saved.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
     views(container, st, rerun);
-  });
+  }
+  bindBox();
 }
 
 function fromParam(s) {
