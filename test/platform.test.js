@@ -138,7 +138,8 @@ test("jobs: start() schedules registered jobs and later registrations", async ()
   jobs.register("t-a", { everyMs: 1e9, delayMs: 1, fn: () => { a++; } });
   jobs.start();
   jobs.register("t-b", { everyMs: 1e9, delayMs: 1, fn: () => { b++; } });
-  await new Promise((r) => setTimeout(r, 30));
+  // Each run first takes a job lease (a database round trip, slower on Postgres): wait for both, up to 2 s.
+  for (let i = 0; i < 100 && !(a && b); i++) await new Promise((r) => setTimeout(r, 20));
   jobs.stop();
   assert.equal(a, 1); assert.equal(b, 1);
 });
