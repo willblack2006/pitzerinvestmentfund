@@ -146,7 +146,9 @@ test("metrics: registry lists ~50 metrics; price math on a known series", async 
   assert.ok(list.length >= 50, `${list.length} metrics`);
   assert.ok(list.find((m) => m.name === "price.moveSigma").backtestable);
   const L = stubLoaders();
-  const sig = await registry.history("price.moveSigma", "NVDA", 30, { loaders: L });
+  // The stub series has a fixed crash day; reach back far enough to include it whatever today is.
+  const days = Math.max(30, Math.ceil((Date.now() - Date.parse("2026-11-10")) / 864e5) + 10);
+  const sig = await registry.history("price.moveSigma", "NVDA", days, { loaders: L });
   const crash = sig.find((p) => p.date === "2026-11-10");
   assert.ok(crash.value < -10, "an -8% day on a 0.4%-a-day stock is many sigma");
   const rsi = (await registry.value("price.rsi14", "NVDA", { loaders: L })).value;
