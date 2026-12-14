@@ -1,0 +1,8 @@
+{
+  "description": "Tickers the live checks run \"Why is it cheap?\" on (lib/evalLive.js). Keep it to 3 or 4: each is one mid-tier model call. Optional per case: maxNoData (default 3 of 8 checks), maxUnbacked (default 1), notVerdict with a note.",
+  "cases": [
+    { "symbol": "PFE", "note": "Large-cap pharma, low P/E after the post-COVID revenue drop" },
+    { "symbol": "VZ", "note": "Telecom, low P/E with heavy debt: the balance-sheet check must have data" },
+    { "symbol": "INTC", "note": "Cheap on book value while losing money: earnings and dilution checks matter" }
+  ]
+}

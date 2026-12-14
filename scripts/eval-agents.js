@@ -9,6 +9,7 @@
 //   npm run eval:agents -- --only filing_flash
 //   npm run eval:agents -- --save             # also store results for the Agents > Stats page
 //   npm run eval:agents -- --record 123 > eval/agents/new.json   # case skeleton from run #123
+//   npm run eval:agents -- --json-out /tmp/r.json   # also write {summary, results} there (lib/evalLive.js reads it)
 //
 // Runs happen on a temporary copy of the database, so briefs, notifications and events the
 // workflows write never reach the real app. With --save, results and one cost row (workflow
@@ -92,6 +93,8 @@ async function main() {
     fs.writeFileSync(file, JSON.stringify({ mode, summary: sum, results }, null, 2));
     console.log(`Report: ${file}`);
   } catch (err) { console.warn(`Couldn't write the report: ${err.message}`); }
+
+  if (opt("json-out")) fs.writeFileSync(opt("json-out"), JSON.stringify({ mode, summary: sum, results }));
 
   if (flag("save")) {
     const db = openRealDb();

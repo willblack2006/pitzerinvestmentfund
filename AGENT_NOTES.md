@@ -596,3 +596,10 @@ Format:
 - 13F: filings whose total value is under $1/share reported in thousands; `thirteenFLive` scales them on ingest (`valuesInThousands`) and the same one-time fix scales stored rows.
 - Trade gate is warn-only by default (Will, 2026-12-09): trades record, warnings show in the preview and land in activity_log as trade.override. `TRADE_GATE=block` restores blocking with admin override.
 - Not done from PR-06: DCF debt/securities tags, TTM EPS rework, percentiles, congress bounds, Form 4 grouping, options IV, short-interest naming.
+
+## 2026-12-14 — Claude (eval loop: live checks, rubrics, weekly evaluate-and-fix design)
+- Design: `docs/eval-loop.md`. Layer 1 offline suite (unchanged), layer 2 live checks in the app, layer 3 a weekly Claude Code session that grades with `eval/rubrics/*.md`, files `eval-finding`/`backlog` issues and fixes up to 2 small ones.
+- `lib/evalLive.js` + `routes/evals.js` (admin only, auto-mounted): checks `finviz` (probe), `finra` (short-volume file, weeklySummary and consolidatedShortInterest field names), `screen_nl` (golden set, real cheap tier), `why_cheap` (`eval/why-cheap.json`, workflow `eval_why_cheap`), `agents` (eval/agents live, child process with `--json-out`, results saved by the server). Model spend capped per run (`EVALS_MAX_USD`, default $1; the agent cases come last and are skipped past the cap). Reports in `<data dir>/eval/live-*.json`, Markdown at `/api/admin/evals/:id.md`. "Live checks" panel on Data health.
+- Weekly: `EVALS_WEEKLY=1` (Mondays ~10 UTC, once a week; job `evals:weekly`). Optional GitHub issue on findings with `EVAL_GITHUB_TOKEN` + `EVAL_GITHUB_REPO`. Off by default.
+- Fixed: `routes/agentMetrics.js` called `evalAgents.registerNightly()`, whose job ran `eval-agents.js --save` in a child that wrote the real SQLite file while the server ran (the two-writer index corruption). Removed; the old AGENT_EVALS_* flags now turn on the weekly live checks instead.
+- Not verified live: no OpenAI/Finviz key and FINRA is blocked from the build sandbox. First real run is the Data health button on Render.
