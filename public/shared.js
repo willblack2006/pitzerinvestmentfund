@@ -234,7 +234,7 @@ export function requestSignIn() {
   window.dispatchEvent(new CustomEvent("pif:request-signin"));
 }
 
-const CAP_REASON = { trade: "Only portfolio managers can do this.", ai: "AI features are turned on per member by an admin. Ask an admin for access.", admin: "Only admins can do this." };
+const CAP_REASON = { trade: "Only portfolio managers can do this.", ai: "AI features are turned on per member by an admin. Ask an admin to switch them on for you (Settings > Members).", admin: "Only admins can do this." };
 
 // Shown in place of controls someone can't use, so they know the feature exists and why
 // it's off: a Sign in button for visitors, a plain reason for members without the right.

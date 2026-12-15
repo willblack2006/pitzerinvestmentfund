@@ -45,11 +45,13 @@ function pageProbe({ maxText }) {
   if (at > 0) text = text.slice(at);
   const vw = document.documentElement.clientWidth;
   const overflow = [];
+  // Inside a sideways-scrolling strip or table wrapper is fine: that is the intended phone pattern.
+  const inScroller = (el) => { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowX; if (o === "auto" || o === "scroll" || o === "hidden" || o === "clip") return true; } return false; };
   if (document.documentElement.scrollWidth > vw + 2) overflow.push(`page scrolls sideways (${document.documentElement.scrollWidth}px > ${vw}px)`);
   for (const el of view.querySelectorAll("*")) {
     if (overflow.length >= 4) break;
     const r = el.getBoundingClientRect();
-    if (r.right > vw + 2 && vis(el) && !el.closest("[class*=scroll], .table-wrap, [style*=overflow]") && getComputedStyle(el.parentElement || el).overflowX === "visible")
+    if (r.right > vw + 2 && vis(el) && !inScroller(el))
       overflow.push(`${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""} ends at ${Math.round(r.right)}px`);
   }
   const controls = [...view.querySelectorAll("button, a[href], [role=button], input, select, textarea")].filter(vis);
@@ -87,7 +89,7 @@ async function keyboardWalk(page, steps = 14) {
       if (!el || el === document.body) return "(body)";
       const s = getComputedStyle(el);
       const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || (s.boxShadow && s.boxShadow !== "none");
-      const label = (el.getAttribute("aria-label") || el.innerText || el.placeholder || el.title || "").trim().replace(/\s+/g, " ").slice(0, 40);
+      const label = (el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.innerText || el.placeholder || el.title || "").trim().replace(/\s+/g, " ").slice(0, 40);
       return `${el.tagName.toLowerCase()} "${label || "NO NAME"}"${ring ? "" : " NO VISIBLE FOCUS"}`;
     }));
   }

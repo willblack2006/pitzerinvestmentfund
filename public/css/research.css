@@ -110,7 +110,7 @@ a.ks:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .tcard-px { font-size: var(--fs-lg); font-weight: 600; }
 .tcard-row { margin: 0; }
 .tcard-links { display: flex; gap: var(--sp-3); flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--border); }
-.row-menu-btn { all: unset; cursor: pointer; margin-left: 4px; padding: 0 6px; border-radius: var(--r-sm); color: var(--text-2); line-height: 1.4; }
+.row-menu-btn { all: unset; cursor: pointer; margin-left: 4px; padding: 0 6px; border-radius: var(--r-sm); color: var(--text-2); line-height: 1.4; min-height: 24px; min-width: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
 .row-menu-btn:hover, .row-menu-btn:focus-visible { background: var(--surface-2); color: var(--text); }
 .row-menu-btn:focus-visible { outline: 2px solid var(--focus); }
 .cheat { padding-top: var(--sp-3); }
