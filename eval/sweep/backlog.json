@@ -1,0 +1,229 @@
+{
+ "04ac2d2c7f": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "first-timer, phone-only, skeptic",
+  "status": "open",
+  "title": "Error-state title on Today fails color contrast",
+  "where": "#/today"
+ },
+ "0cf458a796": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "skeptic",
+  "status": "open",
+  "title": "Cash shown at different precision across pages",
+  "where": "#/allocation"
+ },
+ "1058f03b60": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "skeptic",
+  "status": "open",
+  "title": "Holdings tap targets too small on factors page",
+  "where": "#/factors"
+ },
+ "12ab5f8bab": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "advisor",
+  "status": "open",
+  "title": "Sub-tab navigation fails color contrast",
+  "where": "#/performance"
+ },
+ "1c8dd21421": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "first-timer, keyboard",
+  "status": "open",
+  "title": "Warning badges on Portfolio fail color contrast",
+  "where": "#/"
+ },
+ "2f05901aa6": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "note": "Test-data artifact: the throwaway DB seeds holdings only, no transactions.",
+  "severity": "high",
+  "source": "advisor",
+  "status": "wontfix",
+  "title": "Transactions ledger is empty while holdings carry cost basis",
+  "where": "#/transactions"
+ },
+ "31b730636b": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "advisor",
+  "status": "open",
+  "title": "Live-feed retry time shows no date or timezone",
+  "where": "#/"
+ },
+ "54904ee862": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "phone-only",
+  "status": "open",
+  "title": "Watchlist tab labels cut off at 390 px",
+  "where": "#/watchlist"
+ },
+ "7684c1e444": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "first-timer",
+  "status": "open",
+  "title": "Agents page gives members no next step",
+  "where": "#/agents"
+ },
+ "7d3d4b5da0": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "signed-out",
+  "status": "open",
+  "title": "Sign-in page gives visitors without an invite no way to request access",
+  "where": "#/"
+ },
+ "8107209d34": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "advisor, skeptic",
+  "status": "open",
+  "title": "Gain percentages shown to two decimals on stale prices",
+  "where": "#/"
+ },
+ "875dc0bc39": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "first-timer",
+  "status": "open",
+  "title": "Portfolio uses NAV and cost-basis terms with no explanation",
+  "where": "#/"
+ },
+ "8e5480dc9b": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "first-timer",
+  "status": "open",
+  "title": "Portfolio header exposes too many controls on a phone",
+  "where": "#/"
+ },
+ "96583f71b5": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "skeptic",
+  "status": "open",
+  "title": "Rule units mix M and plain dollar formats",
+  "where": "#/paper"
+ },
+ "b8fceaf457": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "skeptic",
+  "status": "open",
+  "title": "Total gain figure has no period label",
+  "where": "#/"
+ },
+ "ba71bbb132": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "phone-only, skeptic",
+  "status": "open",
+  "title": "Navigation marker text fails dark-mode contrast",
+  "where": "#/"
+ },
+ "bc9b650068": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "advisor",
+  "status": "open",
+  "title": "Portfolio gain figures do not state price or total return",
+  "where": "#/"
+ },
+ "bdc9920043": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "keyboard",
+  "status": "open",
+  "title": "Pitch form number inputs rely on placeholders as labels",
+  "where": "#/pitches/new"
+ },
+ "c1d3d9bfb0": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "note": "False positive: the $0.00 is the Dividends column (GOOGL shows $52.00 there). Capture no longer flags $0.00.",
+  "severity": "high",
+  "source": "first-timer, keyboard, phone-only",
+  "status": "wontfix",
+  "title": "Holdings show percent gains next to $0.00 values",
+  "where": "#/"
+ },
+ "d3060f9a16": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "high",
+  "source": "advisor",
+  "status": "open",
+  "title": "Portfolio subtitle says live prices while every price is stale",
+  "where": "#/"
+ },
+ "f2a139b00c": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "first-timer",
+  "status": "open",
+  "title": "Learn page shows Mark done on every lesson",
+  "where": "#/learn"
+ },
+ "f75edea938": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "keyboard",
+  "status": "open",
+  "title": "Skip link is not first in tab order on several pages",
+  "where": "#/research/AAPL, #/screener, #/settings, #/pitches/new"
+ },
+ "f8cec7e421": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "phone-only",
+  "status": "open",
+  "title": "Morning briefing kicker text fails dark-mode contrast",
+  "where": "#/today"
+ },
+ "f9388a9acf": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "low",
+  "source": "first-timer",
+  "status": "open",
+  "title": "Sector tile label on Today is truncated",
+  "where": "#/today"
+ },
+ "ff3aad37af": {
+  "firstSeen": "2026-12-15T07:34:55.876Z",
+  "lastSeen": "2026-12-15T07:34:55.876Z",
+  "severity": "medium",
+  "source": "keyboard",
+  "status": "open",
+  "title": "Stale-price footnote only shown on hover",
+  "where": "#/"
+ }
+}

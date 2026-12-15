@@ -12,7 +12,9 @@
     "test:live": "LIVE=1 node --test test/*.test.js",
     "test:smoke": "node test/smoke.e2e.js",
     "eval:ask": "node scripts/eval-ask.js",
-    "eval:agents": "node scripts/eval-agents.js"
+    "eval:agents": "node scripts/eval-agents.js",
+    "sweep:capture": "node scripts/sweep-capture.js",
+    "sweep:report": "node scripts/sweep-report.js"
   },
   "keywords": [],
   "author": "",
@@ -24,5 +26,8 @@
     "libsql": "^0.5.29",
     "pdf-parse": "^1.1.1",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
   }
 }
