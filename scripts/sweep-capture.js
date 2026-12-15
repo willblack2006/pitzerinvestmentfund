@@ -9,7 +9,6 @@ const { startServer } = require("../test/helpers");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, ".sweep", "digests");
-const BAD_TEXT = /\b(NaN|undefined|null|Infinity|\[object Object\])\b|\$0\.00(?!\d)|Invalid Date/g;
 
 function loadPlaywright() {
   try { return require("playwright"); } catch { /* fall through to a global install */ }
@@ -30,6 +29,7 @@ function readPersona(file) {
     role: meta.role || "member", // signed-out | member | admin
     scheme: meta.scheme || "light",
     keyboard: meta.keyboard === "true",
+    maxText: Number(meta.maxText || 900),
     routes: (meta.routes || "").split(",").map((s) => s.trim()),
   };
 }
@@ -38,7 +38,11 @@ function readPersona(file) {
 function pageProbe({ maxText }) {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
   const view = document.querySelector("#view") || document.body;
-  const text = (view.innerText || "").replace(/\n{2,}/g, "\n").replace(/[ \t]+/g, " ").trim();
+  let text = (view.innerText || "").replace(/\n{2,}/g, "\n").replace(/[ \t]+/g, " ").trim();
+  // Start at the page's own h1: the sub-tab strip above it repeats on every portfolio page and eats the budget.
+  const h1el = view.querySelector("h1, [aria-level='1']");
+  const at = h1el ? text.indexOf(h1el.innerText.trim()) : -1;
+  if (at > 0) text = text.slice(at);
   const vw = document.documentElement.clientWidth;
   const overflow = [];
   if (document.documentElement.scrollWidth > vw + 2) overflow.push(`page scrolls sideways (${document.documentElement.scrollWidth}px > ${vw}px)`);
@@ -49,7 +53,7 @@ function pageProbe({ maxText }) {
       overflow.push(`${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""} ends at ${Math.round(r.right)}px`);
   }
   const controls = [...view.querySelectorAll("button, a[href], [role=button], input, select, textarea")].filter(vis);
-  const bad = [...new Set((text.match(/[^\n]{0,30}\b(?:NaN|undefined|null|Infinity|\[object Object\]|Invalid Date)\b[^\n]{0,20}|[^\n]{0,30}\$0\.00(?!\d)[^\n]{0,20}/g) || []))].slice(0, 5);
+  const bad = [...new Set((text.match(/[^\n]{0,30}\b(?:NaN|undefined|null|Infinity|\[object Object\]|Invalid Date)\b[^\n]{0,20}/g) || []))].slice(0, 5);
   const h1 = [...view.querySelectorAll("h1, [aria-level='1']")].map((e) => e.innerText.trim()).join(" | ");
   const spinners = [...view.querySelectorAll("[aria-busy=true], .spinner, .loading, .skeleton")].filter(vis).length;
   return { h1, chars: text.length, text: text.slice(0, maxText), overflow, controls: controls.length, bad, spinners };
@@ -106,15 +110,17 @@ async function capture(browser, srv, p, cookies) {
     await page.goto(`${srv.base}/#/${r}`, { waitUntil: "domcontentloaded", timeout: 20000 }).catch((e) => errs.push(`navigation: ${e.message.slice(0, 80)}`));
     await page.waitForSelector("#view .view-root, h1, [aria-level='1']", { timeout: 15000, state: "attached" }).catch(() => errs.push("view never rendered within 15 s"));
     await page.waitForTimeout(1200);
+    // Give slow panels (offline quote lookups time out) up to 8 s more before judging them stuck.
+    await page.waitForFunction(() => !document.querySelector("#view [aria-busy=true], #view .spinner, #view .loading, #view .skeleton") && !/Loading [a-z]+…?$/m.test(document.querySelector("#view")?.innerText || ""), null, { timeout: 8000 }).catch(() => {});
     const ms = Date.now() - t0;
-    const d = await withTimeout(page.evaluate(pageProbe, { maxText: 900 }), 10000, { h1: "", text: "(probe timed out)", overflow: [], controls: 0, bad: [], spinners: 0 });
+    const d = await withTimeout(page.evaluate(pageProbe, { maxText: p.maxText }), 10000, { h1: "", text: "(probe timed out)", overflow: [], controls: 0, bad: [], spinners: 0 });
     lines.push(`## ${where}  (h1: ${d.h1 || "NONE"}; ready ~${ms} ms; ${d.controls} controls)`);
     const flags = [];
     if (errs.length) flags.push(`errors: ${errs.slice(0, 3).join(" / ")}`);
     if (d.bad.length) flags.push(`suspicious values: ${d.bad.map((s) => JSON.stringify(s.trim())).join(", ")}`);
     if (d.overflow.length) flags.push(`overflow: ${d.overflow.join("; ")}`);
     for (const v of await axeScan(page)) flags.push(`a11y (axe ${v.impact}) ${v.id}: ${v.help} x${v.count}, e.g. ${v.example}`);
-    if (d.spinners) flags.push(`${d.spinners} loading indicators still showing after 1.2 s`);
+    if (d.spinners) flags.push(`${d.spinners} loading indicators still showing after ~9 s`);
     if (apiOk.length) flags.push(`SIGNED-OUT 200 from: ${[...new Set(apiOk)].slice(0, 6).join(", ")}`);
     if (flags.length) lines.push(...flags.map((f) => `- ${f}`));
     if (p.keyboard) lines.push(`- tab order: ${(await withTimeout(keyboardWalk(page), 15000, ["(timed out)"])).join(" > ")}`);

@@ -31,34 +31,53 @@ function readFindings(dir) {
   return { out, bad };
 }
 
-// Rank: severity, then how many sources hit the same place, then cheaper fixes first.
+// Two personas often report one problem in different words. Same CSS selector in the detail (axe findings), or the
+// same page plus mostly the same title words, counts as one finding; it keeps the higher severity and every source.
+const STOP = new Set("a an the on in of to is are and or for with at by page fails not no too".split(" "));
+const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-z0-9$ ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
+const selectors = (t) => new Set(String(t).match(/(?:^|[\s'"(])(\.[a-z][\w-]{3,}|[a-z]+\[[^\]]{3,}\])/gi)?.map((s) => s.trim().replace(/^['"(]/, "")) || []);
+function similar(a, b) {
+  const sa = selectors(a.detail), sb = selectors(b.detail);
+  if ([...sa].some((s) => sb.has(s))) return true;
+  if (!a.where || a.where.split(",")[0].trim() !== b.where.split(",")[0].trim()) return false;
+  const quoted = (t) => new Set(String(t).match(/"[^"]{8,}"/g) || []);
+  const qb = quoted(b.detail);
+  if ([...quoted(a.detail)].some((q) => qb.has(q))) return true;
+  const wa = words(a.title), wb = words(b.title);
+  const inter = [...wa].filter((w) => wb.has(w)).length;
+  return inter / Math.min(wa.size, wb.size || 1) >= 0.5;
+}
+
+// Rank: severity, then how many sources reported it, then how many hit the same place, then cheaper fixes first.
 function merge(findings, backlog, now = new Date().toISOString()) {
-  const byFp = new Map();
-  for (const f of findings) {
+  const groups = [];
+  for (const f of [...findings].sort((a, b) => SEV[a.severity] - SEV[b.severity])) {
     f.fp = fingerprint(f.source.startsWith("review-") ? f.source : `persona:${f.source}`, f);
-    if (byFp.has(f.fp)) continue;
-    byFp.set(f.fp, f);
+    const g = groups.find((x) => x.fp === f.fp || similar(x, f));
+    if (!g) { groups.push({ ...f, sources: [f.source], alsoFp: [] }); continue; }
+    if (!g.sources.includes(f.source)) g.sources.push(f.source);
+    if (f.fp !== g.fp) g.alsoFp.push(f.fp);
   }
-  const list = [...byFp.values()];
+  const list = groups;
   const whereCount = {};
   for (const f of list) if (f.where) whereCount[f.where] = (whereCount[f.where] || 0) + 1;
   const kept = [];
   for (const f of list) {
     const k = backlog[f.fp];
-    if (k?.status === "wontfix") continue;
+    if (k?.status === "wontfix" || f.alsoFp.some((fp) => backlog[fp]?.status === "wontfix")) continue;
     f.isNew = !k || k.status === "fixed";
     f.hits = whereCount[f.where] || 1;
-    backlog[f.fp] = { title: f.title, severity: f.severity, source: f.source, where: f.where, status: "open", firstSeen: f.isNew ? now : k.firstSeen, lastSeen: now };
+    backlog[f.fp] = { title: f.title, severity: f.severity, source: f.sources.join(", "), where: f.where, status: "open", firstSeen: f.isNew ? now : k.firstSeen, lastSeen: now };
     kept.push(f);
   }
-  kept.sort((a, b) => SEV[a.severity] - SEV[b.severity] || b.hits - a.hits || EFFORT[a.effort] - EFFORT[b.effort]);
+  kept.sort((a, b) => SEV[a.severity] - SEV[b.severity] || b.sources.length - a.sources.length || b.hits - a.hits || EFFORT[a.effort] - EFFORT[b.effort]);
   return kept;
 }
 
 function markdown(ranked, { bad = [], date = new Date().toISOString() } = {}) {
   const c = (s) => ranked.filter((f) => f.severity === s).length;
   const lines = [`# PIF sweep ${date.slice(0, 16).replace("T", " ")} UTC`, "", `${ranked.length} findings: ${c("high")} high, ${c("medium")} medium, ${c("low")} low; ${ranked.filter((f) => f.isNew).length} new.`, ""];
-  ranked.forEach((f, i) => lines.push(`${i + 1}. **[${f.severity}] ${f.title}** (${f.source}, ${f.where || "general"}, effort ${f.effort}${f.isNew ? ", new" : ""}, id ${f.fp})`, `   ${f.detail.replace(/\s+/g, " ")}`, ...(f.fix ? [`   Fix: ${f.fix.replace(/\s+/g, " ")}`] : [])));
+  ranked.forEach((f, i) => lines.push(`${i + 1}. **[${f.severity}] ${f.title}** (${f.sources.join(" + ")}, ${f.where || "general"}, effort ${f.effort}${f.isNew ? ", new" : ""}, id ${f.fp})`, `   ${f.detail.replace(/\s+/g, " ")}`, ...(f.fix ? [`   Fix: ${f.fix.replace(/\s+/g, " ")}`] : [])));
   if (bad.length) lines.push("", "Skipped input:", ...bad.map((b) => `- ${b}`));
   return lines.join("\n");
 }

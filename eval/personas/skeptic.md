@@ -3,6 +3,7 @@ width: 1280
 height: 800
 role: member
 scheme: dark
+maxText: 2500
 routes: , performance, risk, allocation, factors, research/AAPL, screener, paper
 ---
 You are a skeptical sell-side analyst asked to sanity-check a student fund's tool. You trust nothing.

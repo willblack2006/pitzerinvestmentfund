@@ -603,3 +603,8 @@ Format:
 - Weekly: `EVALS_WEEKLY=1` (Mondays ~10 UTC, once a week; job `evals:weekly`). Optional GitHub issue on findings with `EVAL_GITHUB_TOKEN` + `EVAL_GITHUB_REPO`. Off by default.
 - Fixed: `routes/agentMetrics.js` called `evalAgents.registerNightly()`, whose job ran `eval-agents.js --save` in a child that wrote the real SQLite file while the server ran (the two-writer index corruption). Removed; the old AGENT_EVALS_* flags now turn on the weekly live checks instead.
 - Not verified live: no OpenAI/Finviz key and FINRA is blocked from the build sandbox. First real run is the Data health button on Render.
+
+## 2026-12-15 — Claude (persona and code-review sweep, PR #117)
+- On-demand only: `docs/persona-sweep.md`, `/sweep` command. `npm run sweep:capture` (free; Playwright + axe-core on a throwaway DB) writes text digests to `.sweep/digests/`; `pif-persona` (Haiku) / `pif-reviewer` (Sonnet) agents write `.sweep/findings/*.json`; `npm run sweep:report` merges cross-persona duplicates and dedupes against committed `eval/sweep/backlog.json`.
+- Gotchas: the app's CSP blocks `addScriptTag` (axe is injected with `page.evaluate`); the signed-out "Members only" h1 is outside `#view`; holdings at 1280 take ~7 s when the quote feed is down (offline quote timeout), so capture waits up to ~9 s for loaders. `$0.00` is no longer flagged (it matched the Dividends column). Each Haiku persona costs ~45 K tokens, mostly agent overhead.
+- First sweep (6 personas, 0 reviewers): 23 findings after merge; top ones in the PR thread. Not fixed yet.

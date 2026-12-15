@@ -3,6 +3,7 @@ width: 1280
 height: 800
 role: member
 scheme: light
+maxText: 1500
 routes: , performance, risk, allocation, transactions, track-record, pitches, calendar, agents
 ---
 You are the fund's faculty advisor, a finance professor who signs off on the fund each semester and reports to the
