@@ -9,11 +9,11 @@ export const title = "Paper trading";
 let seasonId = null;
 const pct = (v) => (Number.isFinite(v) ? signed(v, fmtSignedRatio(v, 2)) : "—");
 const plainPct = (v, d = 1) => fmtRatio(v, d);
-const big = (n) => fmtMoneyCompact(n);
+const big = (n) => fmtMoneyCompact(n).replace(/\.0([KMBT])$/, "$1");
 const sharpeCell = (x) => { const v = x && typeof x === "object" ? x.value : x; return Number.isFinite(v) ? `<span title="${esc(rfLabel(x))}">${v.toFixed(2)}</span>` : `<span class="muted" title="Needs 20 trading days of history">—</span>`; };
 
 function rulesText(rules) {
-  return `Fee ${(rules.feeBps / 100).toFixed(2)}% a trade · at least ${rules.minHoldings} holdings to be ranked · no more than ${rules.maxPositionPct}% in one stock when you buy · stocks over $${rules.minPrice} and ${big(rules.minMarketCap)}`;
+  return `Fee ${(rules.feeBps / 100).toFixed(2)}% a trade · at least ${rules.minHoldings} holdings to be ranked · no more than ${rules.maxPositionPct}% in one stock when you buy · stocks over $${rules.minPrice} a share and ${big(rules.minMarketCap)} market cap`;
 }
 
 function thesisLine(t, horizons) {

@@ -34,3 +34,8 @@ main { padding-bottom: env(safe-area-inset-bottom, 0); }
   a.symbol-cell, .term-btn, .sig-chip, .btn-link, .ct-chip-x { position: relative; }
   a.symbol-cell::after, .term-btn::after, .sig-chip::after, .btn-link::after, .ct-chip-x::after { content: ""; position: absolute; inset: -12px -6px; }
 }
+
+/* WCAG 2.2 target size (24px): ticker links in table cells were 9-17px tall/wide (persona sweep, axe target-size). */
+:is(td, th) a[href^="#/research/"] { display: inline-block; min-width: 24px; min-height: 24px; line-height: 24px; }
+/* Phone: exporting a CSV/TSV is a desk job; hide those two buttons to calm the Portfolio header (persona sweep). */
+@media (max-width: 600px) { .table-tools[aria-label="Export"] { display: none; } }

@@ -104,7 +104,7 @@ function renderSummary(rows) {
   const pending = !["all", "1d"].includes(state.period) && !state.bases;
   const since = state.bases?.starts?.[state.period];
   const gainSub = state.period === "all"
-    ? `${totalGainPct == null ? "—" : signed(totalGainPct, fmtPct(totalGainPct))} on ${fmtUSD(totalCost)} cost`
+    ? `${totalGainPct == null ? "—" : signed(totalGainPct, fmtPct(totalGainPct, 1))} on ${fmtUSD(totalCost)} cost · since purchase, price only (dividends not included)`
     : `${totalGainPct == null ? "—" : signed(totalGainPct, fmtPct(totalGainPct))}${since ? ` since the ${since} close` : ""} · today's shares, price only${known.length < rows.length ? ` · ${rows.length - known.length} without data` : ""}`;
   // Day change as a share of yesterday's NAV (cash included), the same fundDay() as Today and Cockpit.
   const fd = sum?.fundDay;
@@ -154,12 +154,12 @@ const COLS = [
     cell: (r) => `<td class="signals-cell">${signalBadges(r.symbol)}</td>` },
   { key: "weight", label: "Weight", cell: (r) => `<td>${r.weight == null ? `<span class="muted">—</span>` : `${r.weight.toFixed(1)}%`}</td>` },
   { key: "shares", label: "Shares", cell: (r) => `<td>${r.shares.toLocaleString()}</td>` },
-  { key: "lastPrice", label: "Price", cell: (r) => `<td>${fmtUSD(r.lastPrice)}${r.live ? "" : `<span class="stale-dot" title="Live price unavailable, showing the last saved price${r.asOf ? ` (${esc(String(r.asOf).slice(0, 10))})` : ""}" aria-label="saved price, not live">*</span>`}</td>` },
+  { key: "lastPrice", label: "Price", cell: (r) => `<td>${fmtUSD(r.lastPrice)}${r.live ? "" : `<span class="stale-dot" tabindex="0" role="img" title="Live price unavailable, showing the last saved price${r.asOf ? ` (${esc(String(r.asOf).slice(0, 10))})` : ""}" aria-label="saved price, not live${r.asOf ? `, from ${esc(String(r.asOf).slice(0, 10))}` : ""}">*</span>`}</td>` },
   { key: "dayChangePct", label: "Day", cell: (r) => `<td>${r.dayChangePct == null ? `<span class="muted">—</span>` : signed(r.dayChangePct, fmtPct(r.dayChangePct))}</td>` },
   { key: "avgCost", label: "Avg cost", cell: (r) => `<td>${fmtUSD(r.avgCost)}</td>` },
   { key: "marketValue", label: "Market value", cell: (r) => `<td>${fmtUSD(r.marketValue)}</td>` },
   { key: "gain", label: () => (state.period === "all" ? "Gain $" : `Gain $ (${periodShort()})`), cell: (r) => `<td>${r.gain == null ? `<span class="muted">—</span>` : signed(r.gain, fmtUSD(r.gain))}</td>` },
-  { key: "gainPct", label: () => (state.period === "all" ? "Gain %" : `Gain % (${periodShort()})`), cell: (r) => `<td>${r.gainPct == null ? `<span class="muted">—</span>` : signed(r.gainPct, fmtPct(r.gainPct))}${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}</td>` },
+  { key: "gainPct", label: () => (state.period === "all" ? "Gain %" : `Gain % (${periodShort()})`), cell: (r) => `<td>${r.gainPct == null ? `<span class="muted">—</span>` : signed(r.gainPct, fmtPct(r.gainPct, 1))}${state.period === "all" ? lowBasisBadge(r.gainPct) : ""}</td>` },
   { key: "divIncome", label: "Div. imported (before tracking)", empty: (rows) => !rows.some((r) => r.divIncome), cell: (r) => `<td>${fmtUSD(r.divIncome)}</td>` },
 ];
 const colLabel = (c) => (typeof c.label === "function" ? c.label() : c.label);
@@ -394,13 +394,13 @@ function renderStaleLegend(rows) {
   const dates = stale.map((r) => String(r.asOf || "").slice(0, 10)).filter(Boolean).sort();
   const when = dates.length ? (dates[0] === dates.at(-1) ? ` from ${dates[0]}` : ` from ${dates[0]} to ${dates.at(-1)}`) : "";
   box.hidden = false;
-  box.textContent = `* ${stale.length} of ${rows.length} prices are the last saved price${when}, not live. Hover the asterisk for that row's date.`;
+  box.textContent = `* ${stale.length} of ${rows.length} prices are the last saved price${when}, not live. Hover or Tab to the asterisk for that row's date.`;
 }
 
 function marketLine() {
   const m = state.market;
   if (!m) return "Loading prices…";
-  if (m.error) return `<span class="live-dot" aria-hidden="true"></span>Showing last saved prices (live feed unavailable). <button type="button" class="btn-link" id="retryQuotes">Retry</button>${m.checkedAt ? ` <span class="muted">Last tried ${esc(new Date(m.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}.</span>` : ""}`;
+  if (m.error) return `<span class="live-dot" aria-hidden="true"></span>Showing last saved prices (live feed unavailable). <button type="button" class="btn-link" id="retryQuotes">Retry</button>${m.checkedAt ? ` <span class="muted">Last tried ${esc(new Date(m.checkedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.</span>` : ""}`;
   const t = m.asOf ? new Date(m.asOf).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : null;
   const live = LIVE_STATES.has(m.marketState);
   return `<span class="live-dot ${live ? "on" : ""}" aria-hidden="true"></span>${STATE_LABEL[m.marketState] || "Live prices"}${t ? ` · prices as of ${t} ET` : ""}${live ? " · updates every minute" : ""}`;
@@ -660,7 +660,7 @@ export async function mount(container) {
     ${subTabs(PORTFOLIO_TABS, "#/")}
     ${pageHead(
       "Portfolio",
-      `The fund's current holdings, valued at live prices. <span id="marketLine" class="market-line" role="status">${marketLine()}</span>`,
+      `The fund's current holdings, valued at the latest prices we have. <span id="marketLine" class="market-line" role="status">${marketLine()}</span>`,
       `${copyLinkHtml()}${unlocked ? ` <a id="addBtn" class="btn btn-primary" href="#/transactions?type=buy">Record a buy</a>` : ""}`
     )}
     <div class="period-bar">

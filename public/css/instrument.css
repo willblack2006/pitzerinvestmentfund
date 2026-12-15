@@ -24,8 +24,8 @@
   --accent: light-dark(#2a5bd7, #7c9cff);
   --accent-soft: light-dark(rgba(42, 91, 215, 0.08), rgba(124, 156, 255, 0.11));
   --positive: light-dark(#15803d, #4cc38a);
-  --negative: light-dark(#dc2626, #e5484d);
-  --caution: light-dark(#a16207, #d6a14a);
+  --negative: light-dark(#b91c1c, #f06b6f); /* 4.5:1+ on --negative-soft and on the page (axe, persona sweep 2026-12-15) */
+  --caution: light-dark(#8a5300, #d6a14a); /* 4.5:1+ on --caution-soft */
   --positive-soft: light-dark(rgba(21, 128, 61, 0.08), rgba(76, 195, 138, 0.1));
   --negative-soft: light-dark(rgba(220, 38, 38, 0.07), rgba(229, 72, 77, 0.1));
   --caution-soft: light-dark(rgba(161, 98, 7, 0.08), rgba(214, 161, 74, 0.1));

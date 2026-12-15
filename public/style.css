@@ -1418,6 +1418,9 @@ tr.unranked th, tr.unranked td { color: var(--muted); }
 @media (max-width: 720px) {
   .lists-layout { grid-template-columns: minmax(0, 1fr); }
   .list-picker { position: static; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  /* The strip scrolls sideways: fade the right edge so a phone user sees there is more (persona sweep). */
+  .list-picker { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); scroll-snap-type: x proximity; }
+  .list-tab { scroll-snap-align: start; }
   .list-group-label { display: none; }
   .list-tab { flex: none; border: 1px solid var(--border); white-space: nowrap; }
   .list-tab-name { overflow: visible; }
