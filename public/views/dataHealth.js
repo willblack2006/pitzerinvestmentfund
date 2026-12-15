@@ -75,7 +75,9 @@ function render(container, s) {
       <p class="muted small">Pulled once a weekday after the US close. If the first pull fails, the error shows here.</p>
       <button type="button" class="btn btn-sm" data-pull>Pull Finviz now</button>
       <button type="button" class="btn btn-sm" data-probe>Test screener, news, insider and price exports</button><div data-probe-out class="small"></div></section>
+    <section class="panel" data-evals><h3>Live checks</h3><p class="muted small">Loading</p></section>
     <section class="panel"><h3>Recent runs</h3>${runsList(s.runs, labels)}</section>`;
+  loadEvals(container);
   container.querySelector("[data-pull]")?.addEventListener("click", async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Pulling";
     try { const r = await api("/api/admin/universe/pull", { method: "POST" }); toast(`Pulled ${num(r.rows)} stocks for ${r.day}.`, { type: "success" }); }
@@ -98,6 +100,29 @@ function render(container, s) {
     } catch (err) { toast(err.message, { type: "error" }); }
     load(container);
   }));
+}
+
+// Live checks (lib/evalLive.js): real model and real sources, findings as Markdown to triage.
+const EV_STATUS = { pass: "passing", fail: "failing", error: "crashed", skip: "skipped" };
+async function loadEvals(container) {
+  const box = container.querySelector("[data-evals]");
+  if (!box) return;
+  let e;
+  try { e = await api("/api/admin/evals"); } catch (err) { box.innerHTML = `<h3>Live checks</h3><p class="muted small">Couldn't load: ${esc(err.message)}</p>`; return; }
+  const last = e.reports[0];
+  box.innerHTML = `<h3>Live checks</h3>
+    <p class="muted small">Runs the plain-English screener and "Why is it cheap?" against the real model, replays the agent golden cases, and checks Finviz and FINRA column names. Model spend stops at $${esc(String(e.maxUsd))} a run and counts toward the AI cap.${e.weekly ? " Also runs every Monday." : ""}${e.aiConfigured ? "" : " No OpenAI key is set, so the model checks will be skipped."}</p>
+    <button type="button" class="btn btn-sm" data-evals-run ${e.running ? "disabled" : ""}>${e.running ? "Running, this takes a few minutes" : "Run live checks"}</button>
+    ${last ? `<p class="small"><strong>Last run ${esc(String(last.startedAt).slice(0, 16).replace("T", " "))} UTC</strong> (${esc(last.trigger)}, $${Number(last.costUsd || 0).toFixed(3)}): ${last.counts.high} high, ${last.counts.medium} medium, ${last.counts.low} low findings.
+      <a href="/api/admin/evals/${encodeURIComponent(last.id)}.md" target="_blank" rel="noopener">Findings (Markdown)</a></p>
+      <ul class="small">${last.checks.map((c) => `<li>${esc(e.checks.find((k) => k.key === c.key)?.label || c.key)}: <strong>${esc(EV_STATUS[c.status] || c.status)}</strong>. ${esc(c.summary || "")}</li>`).join("")}</ul>` : `<p class="muted small">Not run yet.</p>`}`;
+  box.querySelector("[data-evals-run]")?.addEventListener("click", async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { await api("/api/admin/evals/run", { method: "POST", body: "{}" }); toast("Live checks started.", { type: "success" }); }
+    catch (err) { toast(err.message, { type: "error" }); }
+    loadEvals(container);
+  });
+  if (e.running) setTimeout(() => { if (box.isConnected) loadEvals(container); }, 10000);
 }
 
 async function load(container) {
