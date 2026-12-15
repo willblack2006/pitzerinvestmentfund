@@ -105,8 +105,20 @@ test("run writes a report; list, get and markdown read it back; issue post only 
   assert.equal(sent.url, "https://api.github.com/repos/o/r/issues");
   assert.deepEqual(sent.body.labels, ["eval-finding"]);
   assert.equal(sent.auth, "Bearer tok");
-  const clean = { ...report, counts: { high: 0, medium: 0, low: 2 } };
-  assert.match((await ev.postIssue(clean, { fetchImpl, env: { EVAL_GITHUB_TOKEN: "tok", EVAL_GITHUB_REPO: "o/r" } })).skipped, /no high/);
+  const clean = { ...report, checks: report.checks.map((c) => ({ ...c, findings: c.findings.map((f) => ({ ...f, isNew: false })) })) };
+  assert.match((await ev.postIssue(clean, { fetchImpl, env: { EVAL_GITHUB_TOKEN: "tok", EVAL_GITHUB_REPO: "o/r" } })).skipped, /no new/);
+  assert.ok(sent.body.body.length < 2500, "issue body stays small");
+  assert.equal(sent.body.title.includes("new finding"), true);
+});
+
+test("a repeated finding is not new the second week; numbers in the title do not change its identity", async () => {
+  const dep = { finviz: { finviz: { token: () => "t", probe: async () => ({ quote: { ok: false, headers: [], error: "HTTP 500" } }) } } };
+  const r1 = await ev.run({ only: ["finviz"], deps: dep });
+  const r2 = await ev.run({ only: ["finviz"], deps: dep });
+  assert.equal(r1.counts.new, 1);
+  assert.equal(r2.counts.new, 0);
+  assert.equal(r2.checks[0].findings[0].fp, r1.checks[0].findings[0].fp);
+  assert.equal(ev.fingerprint("a", { title: "Missing 12 fields" }), ev.fingerprint("a", { title: "Missing 99 fields" }));
 });
 
 test("weekly schedule registers only with EVALS_WEEKLY=1", () => {

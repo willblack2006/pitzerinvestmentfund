@@ -25,22 +25,13 @@ server saves their results.
 Reports: `<data dir>/eval/live-*.json` (last 30). Admin API: `GET /api/admin/evals`, `GET /api/admin/evals/:id`
 (`latest` works), `GET /api/admin/evals/:id.md` (findings as Markdown, high first), `POST /api/admin/evals/run`
 (`{ only: [...], maxUsd }`, cap at most $5). With `EVAL_GITHUB_TOKEN` and `EVAL_GITHUB_REPO` set, the weekly run
-opens a GitHub issue labelled `eval-finding` when it has high or medium findings.
+opens one issue labelled `eval-finding` holding only new high or medium findings (none new: no issue).
 
 ## Layer 3: the weekly evaluate-and-fix session
 
-Prompt for the scheduled Claude Code session (one session a week, at most 2 subagents, cheap models first):
-
-1. Read `AGENT_NOTES.md` (latest entries), `docs/eval-loop.md`, and open GitHub issues labelled `eval-finding`
-   or `backlog`.
-2. For each new `eval-finding` issue: grade any model answers in it with `eval/rubrics/*.md`, decide if each
-   finding is a code bug, a data/source change, a golden-set mistake, or noise. Comment the verdict, add a
-   priority label (`p1` wrong numbers or broken page, `p2` misleading output, `p3` polish), close noise.
-3. Run `npm test` and `npm run test:smoke` once. New failures become `backlog` issues.
-4. Pick at most 2 open `p1`/`p2` issues that fit in under ~300 changed lines and need no new spend or secret.
-   Fix each on its own branch with a test that fails before the fix, open a PR, merge (squash) when CI's test
-   job passes. Anything bigger, or anything that adds recurring cost, gets a comment and is left for Will.
-5. Add one `AGENT_NOTES.md` entry: what was graded, fixed, and left.
+Stateless and capped; the prompt and budget rules are in `docs/eval-fixer.md`. The app dedupes findings
+(`known.json`), opens one small issue per run with only NEW high/medium findings, and the session starts by reading
+that issue list. No issue means it stops after one call. It keeps no memory between weeks beyond GitHub issues.
 
 Rules that still apply: never write `data/pif.db` from a script while the server runs; never add recurring spend
 without Will; a golden case is only changed when the case itself was wrong, and the PR says why.
