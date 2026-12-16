@@ -157,7 +157,6 @@ router.post("/agents/proposals/:id/decide", requireAi, async (req, res) => {
 module.exports = router;
 
 // ---- Ask PIF, pitch primer, red team (run on the member's own daily budget) ----
-const { ask } = require("../lib/agents/workflows/ask");
 const { pitchPrimer, redTeam } = require("../lib/agents/workflows/pitch");
 
 async function memberRun(req, res, workflow, symbol, fn) {
@@ -169,10 +168,6 @@ async function memberRun(req, res, workflow, symbol, fn) {
     res.status(err.status || 502).json({ error: err.message, runId: err.runId || null, code: err.code });
   }
 }
-
-// DEPRECATED: the single-shot Ask. The UI uses conversations (POST /api/ask/threads) now and no longer links here;
-// the endpoint stays for old clients and scripts.
-router.post("/agents/ask", requireAi, (req, res) => (res.set("Deprecation", "true"), memberRun(req, res, "ask_pif", null, (ctx) => ask({ question: req.body?.question }, ctx))));
 
 // Past questions, newest first. ?limit= (max 100, default 30); ?before=<runId> for the next page (nextCursor).
 router.get("/agents/asks", requireAi, async (req, res) => {

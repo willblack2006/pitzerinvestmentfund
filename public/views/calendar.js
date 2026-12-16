@@ -1,5 +1,5 @@
 import { ptDay } from "../ui/dates.js";
-import { esc, api, pageHead, subTabs, skeleton, errorState, bindRetry } from "../shared.js";
+import { esc, api, pageHead, subTabs, skeleton, errorState, bindRetry, confirmAction } from "../shared.js";
 import { mySectors, sectorChip, loadSectorMap } from "../ui/sectorLens.js";
 import { MARKET_TABS } from "./insiders.js";
 import { getView, setView } from "../ui/table.js";
@@ -210,7 +210,7 @@ export async function mount(container) {
   };
   document.addEventListener("keydown", keyHandler);
   document.getElementById("icsSub").addEventListener("click", async () => {
-    if (!confirm("Create a private subscribe link? Anyone with the link can read this calendar. Making a new one turns the old link off.")) return;
+    if (!(await confirmAction({ title: "Create a private subscribe link?", body: "Anyone with the link can read this calendar. Making a new one turns the old link off.", confirmLabel: "Create link" }))) return;
     try {
       const r = await api("/api/calendar/ics-token", { method: "POST" });
       const url = location.origin + r.path;

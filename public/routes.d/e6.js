@@ -5,6 +5,5 @@ export default [
   { pattern: "convergence", load: page("convergence"), section: "market" },
   { pattern: "thesis-drift", load: page("thesis-drift"), section: "research" },
   { pattern: "fama-french", load: page("fama-french"), section: "portfolio" },
-  { pattern: "agent-memory", load: page("agent-memory"), section: "agents" },
   { pattern: "data-trust", load: page("data-trust"), section: "portfolio" },
 ];

@@ -1,7 +1,7 @@
 // Ideas > Pitches segments: #/meetings[/:id] (agenda, minutes, votes, actions; printable), #/pipeline (idea stages),
 // #/coverage (who covers what, last reviewed), #/journal (decision journal). Server: routes/meetings.js.
 import { ptDay } from "../ui/dates.js";
-import { esc, api as apiRaw, can, toast, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, fmtRatio, currentMember } from "../shared.js";
+import { esc, api as apiRaw, can, toast, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, fmtRatio, currentMember, confirmAction, promptAction } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 import { mySectors, sectorChip } from "../ui/sectorLens.js";
 const api = (path, o = {}) => apiRaw(path, o.body !== undefined ? { ...o, body: JSON.stringify(o.body) } : o);
@@ -93,7 +93,7 @@ async function meeting(container, href, id, reload) {
   container.querySelector("#printBtn")?.addEventListener("click", () => window.print());
   form(container, "#metaForm", async (fd) => { await put("", fd); toast("Saved."); reload(); });
   container.querySelector("#rebuildBtn")?.addEventListener("click", async () => { const r = await put("/rebuild", {}, "POST"); toast(r.added ? `Added ${r.added} item(s).` : "Agenda is already up to date."); reload(); });
-  container.querySelector("#delMeeting")?.addEventListener("click", async () => { if (!confirm("Delete this meeting, its minutes and its action items?")) return; await put("", undefined, "DELETE"); location.hash = "#/meetings"; });
+  container.querySelector("#delMeeting")?.addEventListener("click", async () => { if (!(await confirmAction({ title: "Delete this meeting?", body: "Its minutes and action items go with it.", confirmLabel: "Delete", danger: true }))) return; await put("", undefined, "DELETE"); location.hash = "#/meetings"; });
   form(container, "#addItem", async (fd) => { await put("/items", fd, "POST"); reload(); });
   form(container, "#notesForm", async (fd) => { await put("", { notes: fd.notes }); toast("Saved."); });
   container.querySelectorAll(".item-form").forEach((f) => f.addEventListener("submit", async (e) => {
@@ -181,6 +181,6 @@ async function journal(container, href, reload) {
     await api("/api/journal", { method: "POST", body: { kind: k, [k === "trade" ? "transactionId" : "pitchId"]: Number(id), expectedOutcome: fd.expectedOutcome, expectedReturnPct: fd.expectedReturnPct, reviewDate: fd.reviewDate } });
     reload();
   });
-  container.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => { if (!confirm("Delete this entry?")) return; try { await api(`/api/journal/${b.dataset.del}`, { method: "DELETE" }); reload(); } catch (err) { toast(err.message, { type: "error" }); } }));
-  container.querySelectorAll("[data-note]").forEach((b) => b.addEventListener("click", async () => { const n = prompt("Review note: what did you learn?"); if (n == null) return; try { await api(`/api/journal/${b.dataset.note}`, { method: "PUT", body: { reviewNote: n } }); reload(); } catch (err) { toast(err.message, { type: "error" }); } }));
+  container.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => { if (!(await confirmAction({ title: "Delete this entry?", body: "It is removed from the decision journal.", confirmLabel: "Delete", danger: true }))) return; try { await api(`/api/journal/${b.dataset.del}`, { method: "DELETE" }); reload(); } catch (err) { toast(err.message, { type: "error" }); } }));
+  container.querySelectorAll("[data-note]").forEach((b) => b.addEventListener("click", async () => { const n = await promptAction({ title: "Review note", label: "What did you learn?", confirmLabel: "Save note", multiline: true, maxLength: 1000 }); if (n == null) return; try { await api(`/api/journal/${b.dataset.note}`, { method: "PUT", body: { reviewNote: n } }); reload(); } catch (err) { toast(err.message, { type: "error" }); } }));
 }

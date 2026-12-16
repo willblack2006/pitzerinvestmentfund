@@ -63,7 +63,7 @@ function payload(kind, form) {
 
 export async function mountDesk(body, { kind = "compare" } = {}) {
   body.innerHTML = `<p class="muted small">Analyst agents that work from the app's data and SEC filings. They lay out evidence; they never recommend a trade. Each run costs a few cents from your daily AI budget.</p>
-    <div class="agent-followups desk-tabs" role="tablist" aria-label="Research desk tools">${TOOLS.map(([k, label, hint]) => `<button type="button" role="tab" class="btn btn-ghost btn-sm agent-chip" data-kind="${k}" aria-selected="${k === kind}" title="${esc(hint)}">${esc(label)}</button>`).join("")}</div>
+    <div class="agent-followups desk-tabs" role="tablist" aria-label="Workflow tools">${TOOLS.map(([k, label, hint]) => `<button type="button" role="tab" class="btn btn-ghost btn-sm agent-chip" data-kind="${k}" aria-selected="${k === kind}" title="${esc(hint)}">${esc(label)}</button>`).join("")}</div>
     <form class="panel desk-form" id="deskForm"></form><div id="deskOut"></div><div id="deskHistory"></div>`;
   const form = body.querySelector("#deskForm"), out = body.querySelector("#deskOut"), hist = body.querySelector("#deskHistory");
   let current = kind, firstPaint = true;
@@ -78,7 +78,7 @@ export async function mountDesk(body, { kind = "compare" } = {}) {
     try {
       const r = await api("/api/agents/desk/history");
       const past = r.runs.filter((x) => x.output);
-      hist.innerHTML = past.length ? `<p class="pf-sub">Your recent desk runs</p><div class="agent-history">${past.map((x, i) => `<details class="agent-hist"${i === 0 && !out.innerHTML ? " open" : ""}>
+      hist.innerHTML = past.length ? `<p class="pf-sub">Your recent workflow runs</p><div class="agent-history">${past.map((x, i) => `<details class="agent-hist"${i === 0 && !out.innerHTML ? " open" : ""}>
         <summary><span>${esc(TITLES[x.workflow] || x.workflow)}: ${esc(x.output.question)}</span><span class="muted small">${esc(localTime(x.createdAt))}</span></summary>${deskResult(x.output, x.runId)}</details>`).join("")}</div>` : "";
     } catch { hist.innerHTML = ""; }
   };

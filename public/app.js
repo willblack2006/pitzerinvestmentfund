@@ -1,4 +1,4 @@
-import { el, esc, api, toast, icon, can, currentMember, sessionInfo, setSession, sessionReady, invalidateContext } from "./shared.js";
+import { el, esc, api, toast, icon, can, currentMember, sessionInfo, setSession, sessionReady, invalidateContext, promptAction } from "./shared.js";
 import { initRouter } from "./router.js";
 import { ROUTES } from "./routeMap.js";
 import { initNotes } from "./notes.js";
@@ -120,7 +120,7 @@ el("navQuick")?.addEventListener("click", () => {
     quickPop.close({ returnFocus: false });
     if (b.dataset.quick === "note") (await import("./notes.js")).openNoteDrawer({});
     else if (b.dataset.quick === "list") {
-      const sym = (prompt("Which ticker?") || "").trim().toUpperCase();
+      const sym = ((await promptAction({ title: "Add a ticker to a list", label: "Which ticker?", placeholder: "e.g. AAPL", confirmLabel: "Continue", maxLength: 10 })) || "").toUpperCase();
       if (/^[A-Z0-9.\-]{1,10}$/.test(sym)) (await import("./listMenu.js")).openListMenu(el("navQuick"), sym);
       else if (sym) toast("Enter a ticker like AAPL or BRK-B.", { type: "error" });
     }

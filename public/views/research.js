@@ -1,6 +1,6 @@
 import { daysFromToday } from "../ui/dates.js";
 import { differMarker } from "../ui/canonical.js";
-import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
+import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, icon, skeleton, errorState, bindRetry } from "../shared.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { destroyAll } from "../charts.js";
 import { priceTerminalHtml, mountPriceTerminal } from "../priceTerminal.js";

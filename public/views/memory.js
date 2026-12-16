@@ -1,7 +1,8 @@
 // Shared memory (WS5): browse, search, add, edit, retract and pin what the fund's agents and
 // members know, plus the agents' blackboard (handoffs, requests and answers between agents).
-// Mounted as its own page (#/memory, #/memory/:symbol) and as the Agents → Memory tab.
-import { esc, api, can, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, toast, safeUrl, icon, confirmAction } from "../shared.js";
+// Mounted as its own page (#/memory, #/memory/:symbol). #/agent-memory and #/agents/memory redirect here.
+import { tabsFor } from "../nav.js";
+import { esc, api, can, subTabs, pageHead, lockedHint, skeleton, emptyState, errorState, bindRetry, toast, safeUrl, icon, confirmAction } from "../shared.js";
 
 export const title = (p = {}) => (p.symbol ? `${String(p.symbol).toUpperCase()} · Memory` : "Shared memory");
 
@@ -44,6 +45,7 @@ export function memoryItem(m, { actions = true, showSymbol = true, cited = null 
       <button type="button" class="btn btn-ghost btn-sm" data-mem-act="pin" aria-pressed="${m.pinned}">${m.pinned ? "Unpin" : "Pin"}</button>
       ${m.status === "active" ? `<button type="button" class="btn btn-ghost btn-sm" data-mem-act="edit">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-mem-act="retract">Retract</button>` : ""}
       ${m.supersedesId ? `<button type="button" class="btn btn-ghost btn-sm" data-mem-act="history">History</button>` : ""}
+      ${can("admin") ? `<button type="button" class="btn btn-ghost btn-sm" data-mem-act="delete" title="Admins only: removes it for good and is logged">Delete</button>` : ""}
     </div>` : ""}
   </li>`;
 }
@@ -53,10 +55,10 @@ function agentName(x) {
   return `${icon("agent", { size: 14 })} ${esc(x.name || x.workflow || "agent")}`;
 }
 
-export function messageItem(m) {
+export function messageItem(m, { admin = false } = {}) {
   const p = m.payload || {};
   const what = p.question || p.text || p.title || (p.briefRunId ? `Brief from run #${p.briefRunId}` : "");
-  return `<li class="mem-msg">
+  return `<li class="mem-msg" data-msg="${m.id}">
     <div class="mem-top">
       <span class="badge ${m.kind === "request" ? "badge-warn" : m.kind === "answer" ? "badge-owned" : ""}">${esc(MSG_KIND[m.kind] || m.kind)}</span>
       <span class="mem-route">${agentName(m.from) || "Someone"} <span aria-hidden="true">→</span><span class="sr-only">to</span> ${m.to ? agentName(m.to) : `<span class="chip mem-topic">#${esc(TOPIC_LABEL[m.topic] || m.topic || "any")}</span>`}</span>
@@ -67,6 +69,7 @@ export function messageItem(m) {
     ${what ? `<p class="mem-text">${esc(what)}</p>` : ""}
     ${m.answer ? `<p class="mem-answer small">${icon("check", { size: 14 })} ${esc(m.answer)}</p>` : ""}
     <p class="muted small">${m.fromRunId ? `<a href="#/agents/runs/${m.fromRunId}">from run #${m.fromRunId}</a>` : ""}${m.claimedBy?.runId ? ` · <a href="#/agents/runs/${m.claimedBy.runId}">picked up by run #${m.claimedBy.runId}</a>` : ""}</p>
+    ${admin ? `<div class="mem-actions"><button type="button" class="btn btn-ghost btn-sm" data-msg-delete title="Admins only: removes it for good and is logged">Delete</button></div>` : ""}
   </li>`;
 }
 
@@ -100,7 +103,8 @@ export function dossierSummary(d, { canRefresh = false } = {}) {
   </div>`;
 }
 
-const state = { q: "", symbol: "", kind: "", status: "active", view: "memories" };
+const state = { q: "", symbol: "", kind: "", status: "active", view: "memories", boardStatus: "" };
+const BOARD_STATUS = [["", "Any status"], ["open", "Open"], ["claimed", "Picked up"], ["done", "Done"], ["dropped", "Dropped"]];
 
 export async function render(container, { symbol = "", embedded = false } = {}) {
   if (!can("member")) {
@@ -110,12 +114,13 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
   const qs = new URLSearchParams(location.hash.split("?")[1] || "");
   state.symbol = String(symbol || qs.get("symbol") || "").toUpperCase();
   const focusId = Number(qs.get("m")) || null;
-  if (qs.get("view") === "blackboard") state.view = "blackboard";
+  if (qs.get("view") === "blackboard" || qs.get("table") === "blackboard") state.view = "blackboard";   // ?table= is the old #/agent-memory link
+  if (qs.get("q")) state.q = qs.get("q");
   container.innerHTML = `<div class="mem-wrap">
     <div class="mem-toolbar">
       <div class="seg seg-sm mem-seg" role="group" aria-label="Show">
         <button type="button" class="seg-btn" data-view="memories" aria-pressed="${state.view === "memories"}">Memories</button>
-        <button type="button" class="seg-btn" data-view="blackboard" aria-pressed="${state.view === "blackboard"}">Blackboard</button>
+        <button type="button" class="seg-btn" data-view="blackboard" aria-pressed="${state.view === "blackboard"}">Agent handoffs</button>
       </div>
       <label class="mem-search"><span class="sr-only">Search memory</span>${icon("search", { size: 16 })}<input type="search" id="memQ" placeholder="Search what agents know" value="${esc(state.q)}" autocomplete="off"></label>
       <label class="mem-ticker"><span class="sr-only">Ticker</span><input id="memSym" placeholder="Ticker" value="${esc(state.symbol)}" maxlength="12" autocomplete="off" spellcheck="false"></label>
@@ -140,12 +145,18 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
 
   const load = async () => {
     if (state.view === "blackboard") {
-      filtersEl.innerHTML = `<p class="muted small mem-explain">Agents hand work to each other and ask each other questions here. A brief on a holding hands off to the thesis check; a request on a topic is picked up by whichever agent follows it.</p>`;
+      filtersEl.innerHTML = `<p class="muted small mem-explain">Agents hand work to each other and ask each other questions here. A brief on a holding hands off to the thesis check; a request on a topic is picked up by whichever agent follows it.</p>
+        <div class="mem-filters"><label class="mem-status"><span class="sr-only">Status</span><select id="memBoardStatus">${BOARD_STATUS.map(([k, l]) => `<option value="${k}"${state.boardStatus === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`;
       try {
-        const r = await api(`/api/memory/blackboard${state.symbol ? `?symbol=${encodeURIComponent(state.symbol)}` : ""}`);
-        listEl.innerHTML = r.items.length ? `<ul class="mem-list">${r.items.map(messageItem).join("")}</ul>`
+        const bp = new URLSearchParams();
+        if (state.symbol) bp.set("symbol", state.symbol);
+        if (state.boardStatus) bp.set("status", state.boardStatus);
+        const r = await api(`/api/memory/blackboard${bp.size ? `?${bp}` : ""}`);
+        const needle = state.q.toLowerCase();
+        const items = needle ? r.items.filter((m) => JSON.stringify([m.payload, m.topic, m.symbol, m.answer]).toLowerCase().includes(needle)) : r.items;
+        listEl.innerHTML = items.length ? `<ul class="mem-list">${items.map((m) => messageItem(m, { admin: can("admin") })).join("")}</ul>`
           : emptyState({ icon: "sparkle", title: "No messages between agents yet", body: "When an agent hands off work or asks another agent something, it shows up here." });
-      } catch (err) { listEl.innerHTML = errorState({ title: "Couldn't load the blackboard.", detail: err.message, retryId: "mem" }); bindRetry(listEl, "mem", load); }
+      } catch (err) { listEl.innerHTML = errorState({ title: "Couldn't load the agent handoffs.", detail: err.message, retryId: "mem" }); bindRetry(listEl, "mem", load); }
       return;
     }
     const p = new URLSearchParams({ status: state.status, limit: "100" });
@@ -187,7 +198,10 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
     finally { btn.disabled = false; }
   });
 
-  container.addEventListener("change", (e) => { if (e.target.id === "memStatus") { state.status = e.target.value; load(); } });
+  container.addEventListener("change", (e) => {
+    if (e.target.id === "memStatus") { state.status = e.target.value; load(); }
+    if (e.target.id === "memBoardStatus") { state.boardStatus = e.target.value; load(); }
+  });
   container.addEventListener("click", async (e) => {
     const v = e.target.closest("[data-view]");
     if (v) { state.view = v.dataset.view; container.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b === v))); reload(); return; }
@@ -199,6 +213,13 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
       const b = e.target.closest("[data-dossier-refresh]");
       b.disabled = true; b.textContent = "Writing…";
       try { await api(`/api/memory/dossier/${encodeURIComponent(state.symbol)}/refresh`, { method: "POST" }); loadDossier(); } catch (err) { toast(err.message, { type: "error" }); b.disabled = false; b.textContent = "Try again"; }
+      return;
+    }
+    const md = e.target.closest("[data-msg-delete]");
+    if (md) {
+      const id = md.closest("[data-msg]").dataset.msg;
+      if (!(await confirmAction({ title: "Delete this message?", body: "Agents will no longer see it. The delete is logged with your name.", confirmLabel: "Delete", danger: true }))) return;
+      try { await api(`/api/agent-memory/blackboard/${id}`, { method: "DELETE" }); toast("Deleted.", { type: "success" }); load(); } catch (err) { toast(err.message, { type: "error" }); }
       return;
     }
     const a = e.target.closest("[data-mem-act]");
@@ -214,6 +235,11 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
         if (!ok) return;
         await api(`/api/memory/${id}/retract`, { method: "POST", body: "{}" });
         toast("Retracted.", { type: "success" }); reload();
+      } else if (act === "delete") {
+        const ok = await confirmAction({ title: "Delete this memory for good?", body: "Unlike Retract, this removes it from the history. The delete is logged with your name.", confirmLabel: "Delete", danger: true });
+        if (!ok) return;
+        await api(`/api/agent-memory/memory/${id}`, { method: "DELETE" });
+        toast("Deleted.", { type: "success" }); reload();
       } else if (act === "edit") {
         const text = item.querySelector(".mem-text").textContent;
         item.querySelector(".mem-text").outerHTML = `<form class="mem-edit"><label class="sr-only" for="memEdit${id}">Memory text</label><textarea id="memEdit${id}" maxlength="600">${esc(text)}</textarea>
@@ -244,9 +270,8 @@ export async function render(container, { symbol = "", embedded = false } = {}) 
 
 // Standalone page: #/memory and #/memory/:symbol.
 export async function mount(container, params = {}) {
-  container.innerHTML = pageHead("Shared memory", "What the fund's agents and members have learned, in one place. Agents read it before they work, cite it by id, and add to it as they go. Facts and decisions an agent writes wait for a member's approval.") + `<div class="page-pad" id="memPage"></div>`;
+  const strip = can("ai") ? subTabs(tabsFor("agents", { ai: true, admin: can("admin") }), "#/memory") : "";
+  container.innerHTML = strip + pageHead("Shared memory", "What the fund's agents and members have learned, in one place. Agents read it before they work, cite it by id, and add to it as they go. Facts and decisions an agent writes wait for a member's approval.") + `<div class="page-pad" id="memPage"></div>`;
   await render(container.querySelector("#memPage"), { symbol: params.symbol || "" });
 }
 
-// Agents → Memory tab (public/views/agents/memory.js re-exports this).
-export const tab = { key: "memory", label: "Memory", order: 45, render: (el, ctx = {}) => render(el, { symbol: ctx.symbol || "", embedded: true }) };
