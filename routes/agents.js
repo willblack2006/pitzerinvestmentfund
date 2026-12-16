@@ -97,10 +97,12 @@ router.get("/agents/runs-live", requireAi, async (req, res) => {
 
 // Briefs (filing and earnings flashes), newest first; ?symbol= for one holding.
 router.get("/agents/briefs", requireAi, async (req, res) => {
+  // The nightly data check is housekeeping for admins; members never see it on Today or in the briefs list.
+  const workflows = req.member.isAdmin ? BRIEF_WORKFLOWS : BRIEF_WORKFLOWS.filter((w) => w !== "data_qa");
   const symbol = req.query.symbol ? String(req.query.symbol).toUpperCase().slice(0, 12) : null;
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
   const rows = await adb.many(`SELECT id, workflow, symbol, output, costUsd, createdAt FROM agent_runs
-    WHERE status = 'done' AND workflow IN (${BRIEF_WORKFLOWS.map(() => "?").join(",")}) ${symbol ? "AND symbol = ?" : ""} ORDER BY id DESC LIMIT ?`, [...BRIEF_WORKFLOWS, ...(symbol ? [symbol] : []), limit]);
+    WHERE status = 'done' AND workflow IN (${workflows.map(() => "?").join(",")}) ${symbol ? "AND symbol = ?" : ""} ORDER BY id DESC LIMIT ?`, [...workflows, ...(symbol ? [symbol] : []), limit]);
   const fb = await feedbackFor(rows.map((r) => r.id), req.member.id);
   res.json({ briefs: rows.map((r) => ({ runId: r.id, workflow: r.workflow, symbol: r.symbol, costUsd: r.costUsd, createdAt: r.createdAt, brief: JSON.parse(r.output || "null"), feedback: fb[r.id] || { useful: 0, wrong: 0, not_useful: 0, mine: null } })) });
 });

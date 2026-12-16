@@ -100,7 +100,7 @@ function beneishCard(b, isFinancial) {
   return scoreCard({
     id: "ben-h", title: "Beneish M-score", value: b.m.toFixed(2), verdict: b.verdict, tone,
     children: `<details class="small"><summary>Index detail</summary><dl class="facts">${Object.entries(b.indices).map(([k, v]) => `<dt>${names[k]}${b.missing.includes(k) ? " (no data)" : ""}</dt><dd>${v.toFixed(2)}</dd>`).join("")}</dl></details>`,
-    note: "Above −1.78 suggests earnings may be inflated (Beneish 1999). Big acquisitions or hyper-growth can trip it. Read it as “dig into the accounting”, not proof.",
+    note: `${(b.imputed || b.missing || []).length ? `${(b.imputed || b.missing).length} of 8 inputs estimated (${(b.imputed || b.missing).join(", ")} had no data and were set to neutral). ` : ""}Above −1.78 suggests earnings may be inflated (Beneish 1999). Big acquisitions or hyper-growth can trip it. Read it as “dig into the accounting”, not proof.`,
   });
 }
 

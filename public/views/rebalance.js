@@ -145,7 +145,7 @@ function result(r) {
   const chg = (a, b) => (Math.abs(b - a) < 0.05 ? "" : ` <span class="muted small">(${pts(b - a)})</span>`);
   return `
     ${r.errors.length ? `<section class="panel"><h3>Not applied</h3><ul>${r.errors.map((e) => `<li class="pm-over">Trade ${e.index + 1}${e.symbol ? ` (${esc(e.symbol)})` : ""}: ${esc(e.error)}</li>`).join("")}</ul></section>` : ""}
-    <p class="muted small">Hypothetical: nothing was saved. ${r.applied.length} trade${r.applied.length === 1 ? "" : "s"} applied. Cash ${fmtUSD(r.cash.before, 0)} → ${fmtUSD(r.cash.after, 0)}.</p>
+    <p class="muted small">Hypothetical: nothing was saved. ${r.applied.length} trade${r.applied.length === 1 ? "" : "s"} applied. Cash ${fmtUSD(r.cash.before, 0)} → ${fmtUSD(r.cash.after, 0)}.${Math.abs(r.tradeVsMarket || 0) >= 0.5 ? ` Trade vs market: ${fmtUSD(r.tradeVsMarket, 0)} (your prices differ from the latest; weights value shares at the latest price).` : ""}</p>
     <section class="panel"><h3>Policy ${r.breaches.length ? `<span class="badge badge-warn">${r.breaches.length} breach${r.breaches.length === 1 ? "" : "es"}</span>` : ""}</h3>
       ${r.breaches.length ? `<ul>${r.breaches.map((b) => `<li class="${b.isNew ? "pm-over" : ""}"><strong>${esc(b.rule)}${b.isNew ? " (new)" : " (already)"}:</strong> ${esc(b.detail)}</li>`).join("")}</ul>` : `<p>Within every limit that is set.</p>`}</section>
     <section class="panel"><h3>Position cap ${explainBtn("capExposure")}</h3><p class="muted small">Limit ${r.limits.maxPositionPct == null ? "not set" : `${r.limits.maxPositionPct}%`}. Share classes of one company count together.</p>

@@ -12,7 +12,7 @@ async function gatherEvents(months) {
   const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
   const symbols = [...new Set([...owned, ...watched])];
-  const windowStart = new Date().toISOString().slice(0, 10);
+  const windowStart = require("../lib/pacific").ptDay(); // member's day, Pacific
   const windowEnd = new Date(Date.now() + months * 31 * 864e5).toISOString().slice(0, 10);
 
   const [earningsR, exDivR, cpiR, jobsR, fomcR] = await Promise.allSettled([

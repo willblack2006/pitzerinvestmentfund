@@ -2,6 +2,15 @@ import { sessionReady, getPref, currentMember, can, subTabs, esc } from "./share
 import { ROUTE_FILES } from "./routes.d/index.js";
 import { SECTIONS, sectionMap, redirectFor, tabsFor, expandPattern } from "./nav.js";
 
+// Where the bare address should go, or null to stay. Pure, so it is tested without a browser (test/attentionHygiene.test.js).
+export function startPageFor({ firstRender, cameFromLanding, hash = "", member, pref }) {
+  if (!member) return null;
+  const bare = hash === "" || hash === "#" || (cameFromLanding && hash === "#/");
+  if (!bare || !(firstRender || cameFromLanding)) return null;
+  const page = ["today", "cockpit", "holdings"].includes(pref) ? pref : "today";
+  return page === "holdings" ? (hash === "#/" ? null : "#/") : `#/${page}`;
+}
+
 export { expandPattern };
 
 function parseHash() {
@@ -85,6 +94,7 @@ export function initRouter(routeMap) {
   const view = document.getElementById("view");
   const announcer = document.getElementById("routeAnnouncer");
   let firstRender = true;
+  let cameFromLanding = false; // the last thing drawn was the signed-out landing view
   let renderToken = 0;
 
   async function render() {
@@ -92,10 +102,10 @@ export function initRouter(routeMap) {
     await sessionReady(); // know who's signed in before the first page draws
     await registryReady; // routes from public/routes.d/
     // Your start page: opening the app's bare address goes to Today if you chose that.
-    if (firstRender && !location.hash.replace(/^#\/?/, "") && ["today", "cockpit"].includes(getPref("startPage"))) {
-      location.replace(`#/${getPref("startPage")}`);
-      return;
-    }
+    // Members land on Today unless they chose another start page. Only the bare address counts ("/" with no hash;
+    // right after signing in from the landing view "#/" counts too): a link or reload of "#/" on Holdings stays put.
+    const start = startPageFor({ firstRender, cameFromLanding, hash: location.hash, member: !!currentMember(), pref: getPref("startPage") });
+    if (start) { location.replace(start); return; }
     // Old or renamed addresses (nav.js REDIRECTS) go to their new home, keeping any ?query.
     const moved = redirectFor(location.hash);
     if (moved) { location.replace(moved + (location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : "")); return; }
@@ -107,10 +117,12 @@ export function initRouter(routeMap) {
       const { mountLanding } = await import("./views/landing.js");
       if (token !== renderToken) return;
       mountLanding(view);
+      cameFromLanding = true;
       document.title = `Members only · ${SITE}`;
       focusHeading();
       return;
     }
+    cameFromLanding = false;
     const match = matchRoute(routes, segments);
     const section = SECTION_OF[segments[0] || ""];
 

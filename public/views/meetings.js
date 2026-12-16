@@ -1,5 +1,6 @@
 // Ideas > Pitches segments: #/meetings[/:id] (agenda, minutes, votes, actions; printable), #/pipeline (idea stages),
 // #/coverage (who covers what, last reviewed), #/journal (decision journal). Server: routes/meetings.js.
+import { ptDay } from "../ui/dates.js";
 import { esc, api as apiRaw, can, toast, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, fmtRatio, currentMember } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
 const api = (path, o = {}) => apiRaw(path, o.body !== undefined ? { ...o, body: JSON.stringify(o.body) } : o);
@@ -36,7 +37,7 @@ export async function mount(container, params = {}) {
 async function meetingList(container, href, reload) {
   const [rows, actions] = await Promise.all([api("/api/meetings"), api("/api/meetings/actions")]);
   const me = currentMember();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ptDay();
   container.innerHTML = head(href) + pageHead("Meetings", "Create a meeting and the agenda builds itself from pitches awaiting a vote, upcoming earnings for holdings, policy breaches and open action items.") + `<div class="e4-wrap">
     ${can("member") ? `<form class="e4-form" id="newMeeting"><label>Title <input name="title" maxlength="200" placeholder="Weekly meeting" /></label>
       <label>Date <input type="date" name="date" value="${today}" required /></label><button class="btn btn-primary btn-sm">Create meeting and build agenda</button></form>` : `<p class="muted small">Sign in to create a meeting.</p>`}
@@ -50,7 +51,7 @@ async function meetingList(container, href, reload) {
 async function meeting(container, href, id, reload) {
   const m = await api(`/api/meetings/${encodeURIComponent(id)}`);
   const ed = m.canEdit;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ptDay();
   const memberOpts = (sel) => `<option value="">Unassigned</option>${m.members.map((x) => `<option value="${x.id}" ${String(sel) === String(x.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
   const KIND = { pitch: "Pitch vote", earnings: "Earnings", breach: "Policy breach", action: "Open action", custom: "Item" };
   const itemHtml = (it) => {

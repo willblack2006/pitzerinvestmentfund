@@ -347,6 +347,13 @@ async function inspect(symbol) {
   renderInspector();
   if (!state.selected) return;
   loadInspectorData(state.selected);
+  // Narrow screens: if the sheet did not land on screen (a transformed ancestor traps position: fixed), bring it into view.
+  requestAnimationFrame(() => {
+    const box = el("holdInspector");
+    if (!box || box.hidden || window.matchMedia?.("(min-width: 1100px)").matches) return;
+    const r = box.getBoundingClientRect();
+    if (r.top >= innerHeight - 40 || r.bottom <= 0) box.scrollIntoView({ block: "end", behavior: "smooth" });
+  });
 }
 function loadInspectorData(s) {
   if (state.bars[s] === undefined) api(`/api/research/${encodeURIComponent(s)}/bars?frame=3M`).then((r) => { state.bars[s] = r.bars || []; }).catch(() => { state.bars[s] = []; }).then(() => (state.selected || state.hover) === s && renderInspector());

@@ -1,3 +1,4 @@
+process.env.FINVIZ_MIN_INTERVAL_MS = process.env.FINVIZ_MIN_INTERVAL_MS || "5"; // tests: do not wait the real 5 s between Finviz calls
 // Deny by default: a signed-out request to anything under /api (except the sign-in flow) is a 401.
 const test = require("node:test");
 const assert = require("node:assert/strict");

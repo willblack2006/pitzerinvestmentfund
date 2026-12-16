@@ -102,7 +102,13 @@ a.ks:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .range-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 4px; }
 
 /* ---- PR-14: sticky research header, ticker card, row menu ---- */
-.research-head-sticky { position: sticky; top: var(--topbar-h, 0px); z-index: 30; background: var(--bg, var(--surface-1)); border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
+/* The header used to stick under the topbar at every width: at 800px that was a 90-130px slab (a solid dark band in dark mode,
+   darker than the cards beneath it) pinned over the page. It only sticks on wide screens now, and slim there. */
+.research-head-sticky { background: transparent; border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
+@media (min-width: 1100px) {
+  .research-head-sticky { position: sticky; top: var(--topbar-h, 0px); z-index: 30; background: var(--surface-1); padding-block: var(--sp-2); }
+  .research-head-sticky .page-desc, .research-head-sticky .price-time { display: none; }
+}
 .research-head-sticky .page-actions { flex-wrap: wrap; gap: var(--sp-2); }
 @media (max-width: 700px) { .research-head-sticky .page-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .research-head-sticky .page-actions .btn { flex: none; } }
 .tcard { padding: var(--sp-3); display: flex; flex-direction: column; gap: 6px; }
@@ -124,3 +130,9 @@ a.ks:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .palette-backdrop:has(.palette-input) .palette { width: 100%; height: 100%; border-radius: 0; display: flex; flex-direction: column; }
   .palette-backdrop:has(.palette-input) .palette-list { flex: 1; max-height: none; }
 }
+
+/* Deep link target: a short highlight so the reader can see which section the link meant. */
+.rdoc-sec.is-target { animation: rdoc-target 3.5s ease-out; border-radius: var(--r-md, 8px); }
+@keyframes rdoc-target { 0%, 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); background: color-mix(in srgb, var(--accent, #2563eb) 7%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .rdoc-sec.is-target { animation: none; outline: 2px solid var(--accent, #2563eb); } }
+.rdoc-attempt { display: contents; }

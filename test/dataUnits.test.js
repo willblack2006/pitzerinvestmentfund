@@ -1,3 +1,4 @@
+process.env.FINVIZ_MIN_INTERVAL_MS = process.env.FINVIZ_MIN_INTERVAL_MS || "5"; // tests: do not wait the real 5 s between Finviz calls
 // Units: market cap (dollars) and average volume (shares) survive restarts; inflated rows are repaired once.
 const test = require("node:test");
 const assert = require("node:assert");
