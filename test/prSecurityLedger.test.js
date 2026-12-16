@@ -1,5 +1,7 @@
 // PR 2: join-link takeover, join-link tokens at rest and use caps, idempotent ledger writes, one-time position seed.
-const test = require("node:test");
+const nodeTest = require("node:test");
+// Every test here gets a hard timeout so a stuck server or lock can never hang the run.
+const test = Object.assign((name, opts, fn) => (typeof opts === "function" ? nodeTest(name, { timeout: 60000 }, opts) : nodeTest(name, { timeout: 60000, ...opts }, fn)), { before: nodeTest.before, after: nodeTest.after });
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { startServer } = require("./helpers");
@@ -45,14 +47,15 @@ test("join link use cap is enforced; 0 means unlimited", async () => {
   assert.equal(open.maxUses, null);
 });
 
-test("an old plaintext join link is hashed once at boot and still works", async () => {
+test("an old plaintext join link is hashed once at boot and still works", { skip: process.env.DB_DRIVER === "postgres" && "SQLite boot step; on Postgres migration 0024 hashes the column", timeout: 60000 }, async () => {
   const dir = require("node:fs").mkdtempSync(require("node:os").tmpdir() + "/pif-jl-");
   const a = await startServer({ dir });
-  await a.ensureAdmin();
-  await a.api("/api/auth/join-link", { method: "POST", auth: true, body: {} });
-  await a.dbRun("UPDATE join_links SET token = 'plain-old-token-abc', maxUses = NULL");
-  await a.dbRun("DELETE FROM settings WHERE key = 'joinLinksHashed'");
-  await a.stop({ keep: true });
+  try {
+    await a.ensureAdmin();
+    await a.api("/api/auth/join-link", { method: "POST", auth: true, body: {} });
+    await a.dbRun("UPDATE join_links SET token = 'plain-old-token-abc', maxUses = NULL");
+    await a.dbRun("DELETE FROM settings WHERE key = 'joinLinksHashed'");
+  } finally { await a.stop({ keep: true }); }
   const b = await startServer({ dir });
   try {
     assert.equal((await b.api("/api/auth/join/plain-old-token-abc")).status, 200);
