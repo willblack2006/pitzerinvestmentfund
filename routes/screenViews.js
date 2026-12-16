@@ -8,7 +8,7 @@ const adb = require("../lib/db");
 
 const router = express.Router();
 const LEGACY = ["marketCap", "sector", "peMax", "dividendYieldMin", "avgVolumeMin", "priceMin", "exchange"];
-// A view is the screener's query: { f: ["pe:max:20", ...], sort, cols }. Views saved before filter chips hold the
+// A view is the screener's query: { f: ["pe:max:20", ...], sort, cols, universe }. Views saved before filter chips hold the
 // original keys ({ marketCap, sector, ... }); both are kept as sent, trimmed, and the screener reads either.
 const clean = (f) => {
   if (!f || typeof f !== "object") return {};
@@ -18,6 +18,7 @@ const clean = (f) => {
   if (out.f || Object.keys(out).length) {
     if (f.sort) out.sort = String(f.sort).slice(0, 40);
     if (f.cols) out.cols = String(f.cols).slice(0, 20);
+    if (f.universe === "all") out.universe = "all";   // include ETFs and funds
   }
   return out;
 };

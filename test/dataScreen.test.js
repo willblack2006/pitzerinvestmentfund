@@ -40,7 +40,9 @@ test("a second identical pull inside a minute reuses the first", async () => {
   let calls = 0;
   const counting = async () => { calls++; return ok(); };
   await screen({ marketCap: "large" }, { fetchImpl: counting });
+  const first = calls;   // one request per column slice
+  assert.ok(first >= 1);
   await screen({ marketCap: "large" }, { fetchImpl: counting });
-  assert.strictEqual(calls, 1);
+  assert.strictEqual(calls, first);
   delete process.env.FINVIZ_API_TOKEN;
 });
