@@ -1,5 +1,6 @@
 import { ptDay, ago as agoPt } from "../ui/dates.js";
 import { staleLine } from "../ui/states.js";
+import { loadNeeds, staleLabel } from "../needsYou.js";
 import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtPct, signed, icon, errorState, bindRetry, skeleton } from "../shared.js";
 
 // lastMeeting is the date typed into the box last time; briefSince is what the brief shows now.
@@ -70,6 +71,19 @@ export function alertItem(a) {
   </li>`;
 }
 
+// A row in "Needs you": a fund alert, or an approval, vote or mention waiting on this member.
+function needRow(i) {
+  if (i.kind === "alert") return alertItem(i.alert);
+  const label = { vote: "Vote", approval: "Approval", mention: "Mention" }[i.kind] || "";
+  const age = staleLabel(i);
+  return `<li class="alert-item alert-action">
+    <span class="alert-icon" aria-hidden="true">${icon(i.kind === "vote" ? "vote" : i.kind === "mention" ? "at" : "check-circle", { size: 16 })}</span>
+    <div><div class="alert-title">${i.href ? `<a href="${esc(i.href)}">${esc(i.title)}</a>` : esc(i.title)}</div>
+    <div class="muted small">${esc(label)}${i.detail ? ` · ${esc(i.detail)}` : ""}${age ? ` · <strong>${esc(age)}</strong>` : ""}${i.kind === "approval" ? ` · <a href="${esc(i.approvalsHref || "#/agents/approvals")}">Open approvals</a>` : ""}</div></div>
+    <span class="sr-only">Needs action</span>
+  </li>`;
+}
+
 function signalsStatus(asOf) {
   const refresh = can("member") ? ` <button type="button" class="btn btn-ghost btn-sm" id="refreshSignalsBtn">Refresh signals</button>` : "";
   const ageHours = asOf ? (Date.now() - new Date(asOf).getTime()) / 36e5 : Infinity;
@@ -85,15 +99,17 @@ function signalsStatus(asOf) {
 
 export async function mount(container) {
   container.innerHTML = skeleton("rows", { rows: 5, label: "Checking prices, policy limits, earnings dates and insider filings" });
-  let alerts, earnings;
+  let alerts, earnings, needs;
   try {
-    [alerts, earnings] = await Promise.all([api("/api/alerts"), api("/api/portfolio/earnings")]);
+    [alerts, earnings, needs] = await Promise.all([api("/api/alerts"), api("/api/portfolio/earnings"), loadNeeds({ force: true }).catch(() => null)]);
   } catch (err) {
     container.innerHTML = pageHead("Alerts") + errorState({ title: "Couldn't load alerts.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
     return;
   }
-  const action = alerts.alerts.filter((a) => a.level === "action");
+  // One list for "needs you": the same combined items the bell and Today use. Counts come from the server (alerts.counts).
+  const action = needs ? needs.items : alerts.alerts.filter((a) => a.level === "action").map((a) => ({ kind: "alert", alert: a }));
+  const serious = alerts.counts?.serious ?? alerts.alerts.filter((a) => a.type === "redflag" && a.level === "action").length;
   const watch = alerts.alerts.filter((a) => a.level === "watch");
 
   container.innerHTML = `
@@ -114,8 +130,9 @@ export async function mount(container) {
     </section>
     <div class="tab-grid">
       <section class="panel" aria-labelledby="act-h">
-        <h3 id="act-h">Needs action <span class="count-pill">${action.length}</span></h3>
-        ${action.length ? `<ul class="alert-list">${action.map(alertItem).join("")}</ul>` : `<p class="muted">Nothing needs action right now.</p>`}
+        <h3 id="act-h">Needs you <span class="count-pill">${action.length}</span></h3>
+        ${serious ? `<p class="small muted">${serious} serious filing flag${serious === 1 ? "" : "s"} among the alerts below.</p>` : ""}
+        ${action.length ? `<ul class="alert-list">${action.map(needRow).join("")}</ul>` : `<p class="muted">Nothing needs action right now.</p>`}
       </section>
       <section class="panel" aria-labelledby="watch-h">
         <h3 id="watch-h">Keep an eye on <span class="count-pill">${watch.length}</span></h3>

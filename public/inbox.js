@@ -3,8 +3,9 @@
 import { ago } from "./ui/dates.js";
 import { el, esc, api, toast, can, icon } from "./shared.js";
 import { togglePopover } from "./ui/popover.js";
+import { staleLabel, loadNeeds } from "./needsYou.js";
 
-const state = { items: [], unread: 0, hasMore: false, loaded: false, fundAlerts: 0 };
+const state = { items: [], unread: 0, hasMore: false, loaded: false, needs: null };
 const ICON = { mention: "at", pitchVoting: "vote", pitchResult: "check-circle", fundTrade: "briefcase", priceAlert: "trending-up", paperOrder: "flask", memberJoined: "user-plus" };
 // Types that have no other live toast of their own (chat mentions and fund trades already do).
 const TOAST = new Set(["pitchVoting", "pitchResult", "priceAlert", "paperOrder", "memberJoined"]);
@@ -18,26 +19,46 @@ export function itemHtml(n) {
   </li>`;
 }
 
-// One bell: its badge counts alerts needing action plus unread notifications.
+// One bell, one list: the badge is the number of things that need you (fund alerts needing action, approvals,
+// votes, mentions, personal notifications). It is not the count of every unread notification: agent digests and
+// roundups used to push it past 190.
+function needsCount() { return state.needs?.count || 0; }
 function updateBadge() {
-  const b = el("inboxCount");
-  const total = state.unread + state.fundAlerts;
+  const b = el("inboxBtn") && el("inboxCount");
+  if (!b) return;
+  const total = needsCount();
   b.textContent = total > 9 ? "9+" : String(total);
   b.classList.toggle("hidden", !total);
-  const parts = [state.fundAlerts ? `${state.fundAlerts} need attention` : "", state.unread ? `${state.unread} unread` : ""].filter(Boolean);
-  el("inboxBtn").setAttribute("aria-label", parts.length ? `Alerts and notifications: ${parts.join(", ")}` : "Alerts and notifications");
+  el("inboxBtn").setAttribute("aria-label", total ? `Needs you: ${total} item${total === 1 ? "" : "s"}` : "Needs you: nothing right now");
 }
 
 let pop = null; // the open notifications popover, if any
 
+const KIND_LABEL = { vote: "Vote", approval: "Approval", alert: "Alert", mention: "Mention" };
+function needItem(i) {
+  const href = i.kind === "alert" ? alertHrefFor(i.alert) : i.href;
+  const age = staleLabel(i);
+  return `<li class="inbox-item need-item need-${i.kind}"><${href ? `a href="${esc(href)}" data-need` : "span"}>
+      <span class="inbox-text"><strong>${esc(i.title)}</strong><span class="small muted">${esc(KIND_LABEL[i.kind])}${i.detail ? ` · ${esc(String(i.detail).slice(0, 90))}` : ""}${age ? ` · <span class="need-stale">${esc(age)}</span>` : ""}</span></span>
+    </${href ? "a" : "span"}></li>`;
+}
+function alertHrefFor(a) {
+  if (!a) return "#/alerts";
+  return a.pitchId ? `#/pitches/${a.pitchId}` : a.type === "policy" ? "#/allocation" : a.symbol ? `#/research/${encodeURIComponent(a.symbol)}` : "#/alerts";
+}
+
 function menuHtml() {
+  const n = state.needs;
+  const items = n?.items || [];
+  const recent = state.items.filter((x) => !x.readAt).slice(0, 4);
   return `
-    <a class="inbox-fund" href="#/alerts" title="Fund alerts that need action: policy breaches, price moves, filings, earnings.">${icon("alert", { size: 14 })} <strong>Needs attention</strong>${state.fundAlerts ? `: ${state.fundAlerts} need action` : ": nothing right now"} →</a>
-    <div class="inbox-head"><strong>Notifications</strong>
-      ${state.unread ? `<button type="button" class="btn-link small" data-read-all>Mark all read</button>` : ""}</div>
-    ${state.items.length ? `<ul class="inbox-list">${state.items.slice(0, 12).map(itemHtml).join("")}</ul>`
-      : `<p class="muted small inbox-empty">${state.loaded ? "Nothing yet. You'll hear about votes, results of your pitches, fund trades, your price alerts and mentions here." : "Loading…"}</p>`}
-    <div class="inbox-foot"><a href="#/inbox" class="small">See all notifications</a><a href="#/account/notify" class="small">Choose what you get</a></div>`;
+    <div class="inbox-head"><strong>Needs you</strong><a href="#/alerts" class="small" data-need>${items.length > 8 ? `See all ${items.length}` : "Open full list"} →</a></div>
+    ${items.length ? `<ul class="inbox-list">${items.slice(0, 8).map(needItem).join("")}</ul>`
+      : `<p class="muted small inbox-empty">${n ? "Nothing needs you right now." : "Loading…"}</p>`}
+    ${n?.unreadPersonal ? `<p class="small muted need-note"><a href="#/inbox" data-need>${n.unreadPersonal} unread notification${n.unreadPersonal === 1 ? "" : "s"} about you</a></p>` : ""}
+    ${recent.length ? `<div class="inbox-head"><strong>New notifications</strong>${state.unread ? `<button type="button" class="btn-link small" data-read-all>Mark all read</button>` : ""}</div>
+      <ul class="inbox-list">${recent.map(itemHtml).join("")}</ul>` : ""}
+    <div class="inbox-foot"><a href="#/inbox" class="small">All notifications</a><a href="#/account/notify" class="small">Choose what you get</a></div>`;
 }
 
 // Redraw the list while the popover is open (new item arrived, load finished, marked read).
@@ -70,13 +91,15 @@ export async function markAllRead() {
   state.items.forEach((n) => { n.readAt ||= new Date().toISOString(); });
   state.unread = 0;
   updateBadge();
+  refreshNeeds();
   window.dispatchEvent(new CustomEvent("pif:inbox-changed"));
 }
 
 export function inboxState() { return state; }
+const refreshNeeds = () => loadNeeds({ force: true }).then((n) => setNeeds(n)).catch(() => {});
 
-// The bell for members; the fund's action-needed count is passed in from app.js.
-export function setFundAlertCount(n) { state.fundAlerts = n; updateBadge(); renderMenu(); }
+// The bell for members; app.js hands in the combined needs-you list (public/needsYou.js).
+export function setNeeds(needs) { state.needs = needs; updateBadge(); renderMenu(); }
 
 export function initInbox() {
   const btn = el("inboxBtn");
@@ -98,9 +121,11 @@ export function initInbox() {
     const on = can("member");
     el("inboxBtn").classList.toggle("hidden", !on);
     if (!on) pop?.close({ returnFocus: false });
-    if (on) load(); else { state.items = []; state.unread = 0; state.loaded = false; }
+    if (on) load(); else { state.items = []; state.unread = 0; state.loaded = false; state.needs = null; updateBadge(); }
   };
   window.addEventListener("pif:session-changed", sync);
+  // An approval decided on Today (or anywhere that fires this) refreshes the bell's count.
+  window.addEventListener("pif:needs-changed", () => loadNeeds().then(setNeeds).catch(() => {}));
   sync();
   window.addEventListener("pif:live", (e) => {
     const { type, data } = e.detail;
@@ -116,6 +141,7 @@ export function initInbox() {
     state.unread += 1;
     updateBadge();
     renderMenu();
+    refreshNeeds();
     window.dispatchEvent(new CustomEvent("pif:inbox-changed"));
     if (TOAST.has(data.type)) toast(data.title, data.link ? { action: { label: "View", onClick: () => { markRead(data.id); location.hash = data.link; } } } : {});
   });

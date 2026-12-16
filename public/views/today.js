@@ -1,5 +1,6 @@
-import { ptDay, greetingFor, daysFromToday, dayText, ago as agoPt } from "../ui/dates.js";
-import { el, esc, api, fmtUSD, safeUrl, getPref, setPref, can, currentMember, skeleton, errorState, bindRetry, emptyState } from "../shared.js";
+import { ptDay, greetingFor, daysFromToday, relDay, dayText, ago as agoPt } from "../ui/dates.js";
+import { loadNeeds, invalidateNeeds, staleLabel } from "../needsYou.js";
+import { el, esc, api, toast, fmtUSD, safeUrl, getPref, setPref, can, currentMember, skeleton, errorState, bindRetry, emptyState } from "../shared.js";
 import { outage, sourceLine } from "../ui/states.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { openChat } from "../chat.js";
@@ -15,6 +16,8 @@ let liveFailed = false;
 let live = null;     // /api/today/live (not stored; refreshed per visit)
 let current = null;  // last /api/today/editions response
 let forYou = null;   // /api/today/foryou (signed in only)
+let needs = null;    // combined needs-you list (public/needsYou.js), members only
+let nextMeeting;     // /api/today/next-meeting: undefined = loading, null = failed, else { meeting, canAdd }
 
 const EDITION_TITLE = { premarket: "Morning briefing", midday: "Midday update", postmarket: "Evening wrap" };
 const TILE_TERMS = { "^VIX": "vix", "^TNX": "tenYearYield" };
@@ -326,12 +329,13 @@ function forYouSection() {
   const f = forYou;
   const first = currentMember()?.name.split(/\s+/)[0] || "";
   const parts = [];
+  // Mentions and unvoted pitches live in the "Needs you" area above once it has loaded; don't list them twice.
   if (f.chat.mentions.length || f.chat.unread) {
     parts.push(`<div class="fy-block"><p class="pf-sub">Club chat</p>
-      ${f.chat.mentions.map((m) => `<p class="small"><strong>${esc(m.by)}</strong> mentioned you: ${esc(m.body)}</p>`).join("")}
+      ${(needs ? [] : f.chat.mentions).map((m) => `<p class="small"><strong>${esc(m.by)}</strong> mentioned you: ${esc(m.body)}</p>`).join("")}
       <button type="button" class="btn btn-ghost btn-sm" data-open-chat>${f.chat.unread ? `${f.chat.unread} unread message${f.chat.unread === 1 ? "" : "s"}` : "Open chat"} →</button></div>`);
   }
-  if (f.toVote.length) {
+  if (f.toVote.length && !needs) {
     parts.push(`<div class="fy-block"><p class="pf-sub">Waiting for your vote</p><ul class="link-list small">${f.toVote.map((p) => `<li><a href="#/pitches/${p.id}">${esc(p.direction[0].toUpperCase() + p.direction.slice(1))} ${esc(p.symbol)}</a>${p.title ? ` <span class="muted">· ${esc(p.title)}</span>` : ""}</li>`).join("")}</ul></div>`);
   }
   if (f.tickers.length) {
@@ -353,6 +357,66 @@ function forYouSection() {
     <div class="panel-head"><h3 id="fy-h" class="sec-title">For you${first ? `, ${esc(first)}` : ""}</h3><a class="small" href="#/account">Personalize →</a></div>
     ${empty ? `<p class="muted small">Follow tickers from any Research page (the Follow button) and they'll show up here with their moves and news. Your notes, chat mentions and pitches waiting for your vote appear here too.</p>` : `<div class="fy-grid">${parts.join("")}</div>`}
   </section>`;
+}
+
+
+// ---- Needs you and the next meeting ----
+
+// One list of what is waiting on this member: votes, approvals (stale ones say how long), fund alerts that need
+// action, mentions. Same items as the bell. Approvals can be approved right here.
+function needsSection() {
+  if (!can("member") || !needs) return "";
+  const items = needs.items;
+  if (!items.length) return "";
+  const shown = items.slice(0, 6);
+  const row = (i) => {
+    const age = staleLabel(i);
+    const href = i.kind === "alert" ? (i.alert.pitchId ? `#/pitches/${i.alert.pitchId}` : i.alert.type === "policy" ? "#/allocation" : i.alert.symbol ? `#/research/${encodeURIComponent(i.alert.symbol)}` : "#/alerts") : i.href;
+    const label = { vote: "Vote", approval: "Approval", alert: "Alert", mention: "Mention" }[i.kind];
+    return `<li class="need-row need-${i.kind}">
+      <span class="need-main"><span class="badge ${i.kind === "alert" ? "badge-watch" : ""}">${esc(label)}</span> <strong>${esc(i.title)}</strong>
+        ${age ? `<span class="badge badge-danger need-stale">${esc(age)}</span>` : i.kind === "approval" && i.ageDays != null ? `<span class="muted small">${i.ageDays === 0 ? "today" : `${i.ageDays} day${i.ageDays === 1 ? "" : "s"} ago`}</span>` : ""}
+        ${i.detail && i.kind !== "approval" ? `<span class="muted small">${esc(String(i.detail).slice(0, 110))}</span>` : ""}</span>
+      <span class="need-actions">${i.kind === "approval" ? `<button type="button" class="btn btn-primary btn-sm" data-approve="${i.proposalId}">Approve</button>` : ""}${href ? `<a class="btn btn-ghost btn-sm" href="${esc(href)}">Open</a>` : ""}</span>
+    </li>`;
+  };
+  return `<section class="panel needs-you" aria-labelledby="ny-h">
+    <div class="panel-head"><h3 id="ny-h" class="sec-title">Needs you <span class="count-pill">${needs.count}</span></h3><a class="small" href="#/alerts">${items.length > shown.length ? `See all ${items.length}` : "Open full list"} →</a></div>
+    <ul class="need-list">${shown.map(row).join("")}</ul>
+  </section>`;
+}
+
+function meetingCard() {
+  if (!can("member") || nextMeeting === undefined || nextMeeting === null) return "";
+  const m = nextMeeting.meeting;
+  if (!m) {
+    return `<section class="panel meeting-card" aria-labelledby="mt-h"><div class="panel-head"><h3 id="mt-h" class="sec-title">Next meeting</h3></div>
+      <p class="muted small">No meeting scheduled.${nextMeeting.canAdd ? ` <a href="#/meetings">Add one</a>` : ""}</p></section>`;
+  }
+  return `<section class="panel meeting-card" aria-labelledby="mt-h"><div class="panel-head"><h3 id="mt-h" class="sec-title">Next meeting</h3><a class="small" href="${esc(m.link)}">Agenda →</a></div>
+    <p><strong>${esc(relDay(m.date))}</strong> · ${esc(dayText(m.date))} <span class="muted small">(Pacific time)</span></p>
+    <p class="small">${esc(m.title || "Club meeting")}${m.items ? ` <span class="muted">· ${m.items} agenda item${m.items === 1 ? "" : "s"}</span>` : ""}</p>
+  </section>`;
+}
+
+// Draw the two slots in place when their data lands, and wire the Approve buttons.
+function paintAttention(container) {
+  const n = container.querySelector("#needsSlot"), m = container.querySelector("#meetSlot");
+  if (n) n.innerHTML = needsSection();
+  if (m) m.innerHTML = meetingCard();
+  n?.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      await api(`/api/agents/proposals/${b.dataset.approve}/decide`, { method: "POST", body: JSON.stringify({ approve: true }) });
+      toast("Approved.", { type: "success" });
+      // Drop it from the list right away (the alerts half of the refresh can take a few seconds), then re-sync.
+      const gone = `approval-${b.dataset.approve}`;
+      needs = { ...needs, items: needs.items.filter((i) => i.id !== gone), count: Math.max(0, needs.count - 1) };
+      paintAttention(container);
+      invalidateNeeds();
+      loadNeeds({ force: true }).then((n) => { needs = n; if (container.isConnected) paintAttention(container); window.dispatchEvent(new CustomEvent("pif:needs-changed")); }).catch(() => {});
+    } catch (err) { b.disabled = false; toast(err.message, { type: "error" }); }
+  }));
 }
 
 // ---- Render ----
@@ -396,6 +460,7 @@ function render(container) {
     </header>
     ${mc.open ? "" : `<div class="market-chip small muted" role="status">${esc(mc.text)}</div>`}
     ${learnNudge()}
+    <div id="needsSlot">${needsSection()}</div>
     ${missing ? `<p class="muted page-pad">${slotInfo?.status === "upcoming" ? "This edition isn't out yet. Editions are saved at about 8:00 AM, 12:30 PM and 4:30 PM ET." : `No edition was captured for ${esc(dayLabel(cur.date, r.editions[0].date))}${slotInfo ? ` (${esc(slotInfo.label.toLowerCase())})` : ""}.`}</p>` : `
     ${show("read") ? readSection(useEdBriefing ? ed.briefing : live?.briefing, useEdBriefing ? ed : null) : ""}
     ${show("markets") ? tilesSection() : ""}
@@ -408,6 +473,7 @@ function render(container) {
         <div class="ord-hn">${show("holdingsNews") ? holdingsNewsSection(ed) : ""}</div>
       </div>
       <aside class="brief-side" aria-label="Portfolio and calendar">
+        <div id="meetSlot">${meetingCard()}</div>
         ${aiPanelHtml({ id: "aiToday" })}
         <div class="ord-pf">${show("portfolio") ? portfolioSection() : ""}</div>
         <div class="ord-deck">${show("deck") ? onDeckSection() : ""}</div>
@@ -420,6 +486,7 @@ function render(container) {
     await setPref("learnHidden", true);
     container.querySelector(".learn-nudge")?.remove();
   });
+  paintAttention(container);
   wireSparks(container);
   wireImageFallbacks(container);
   loadAiPanel("aiToday", { days: 7, limit: 4 });
@@ -483,7 +550,7 @@ async function loadEdition(container) {
 }
 
 export async function mount(container) {
-  live = null; liveFailed = false; current = null; forYou = null; learn = null;
+  live = null; liveFailed = false; current = null; forYou = null; learn = null; needs = null; nextMeeting = undefined;
   container.innerHTML = skeleton("cards", { rows: 6, label: "Loading your briefing" });
   // Only members who haven't hidden the reminder; a failure just means no reminder.
   const learnPromise = can("member") && !getPref("learnHidden", false) ? api("/api/learn/progress").then((d) => { learn = d; }).catch(() => {}) : Promise.resolve();
@@ -499,6 +566,12 @@ export async function mount(container) {
     container.querySelectorAll(".foryou [data-open-chat]").forEach((b) => b.addEventListener("click", openChat));
     wireImageFallbacks(container.querySelector(".foryou"));
   });
+  // Needs-you and the next meeting draw in place when they arrive; neither holds up the page.
+  if (can("member")) {
+    const redraw = () => { const c = document.getElementById("view"); if (c && location.hash.startsWith("#/today")) { paintAttention(c); const fy = c.querySelector(".foryou"); if (fy && forYou) { fy.outerHTML = forYouSection(); c.querySelectorAll(".foryou [data-open-chat]").forEach((b) => b.addEventListener("click", openChat)); } } };
+    loadNeeds({ force: true }).then((n) => { needs = n; redraw(); }).catch(() => {});
+    api("/api/today/next-meeting").then((d) => { nextMeeting = d; redraw(); }).catch(() => { nextMeeting = null; });
+  }
   await Promise.all([learnPromise]);
   await loadEdition(container);
   await livePromise;

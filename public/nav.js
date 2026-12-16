@@ -150,7 +150,7 @@ export const SECTIONS = [
 
 // Header actions (not top-level sections): the bell's two entries.
 export const BELL = [
-  { label: "Needs attention", href: "#/alerts", desc: "Fund alerts that need action: policy breaches, price moves, filings, earnings.", kw: "alerts needs attention" },
+  { label: "Needs you", href: "#/alerts", desc: "Everything waiting on you: alerts that need action, approvals, votes and mentions.", kw: "alerts needs attention approvals votes mentions" },
   { label: "Notifications", href: "#/inbox", desc: "Votes, results of your pitches, fund trades, your price alerts and mentions.", kw: "inbox notifications mentions" },
 ];
 
