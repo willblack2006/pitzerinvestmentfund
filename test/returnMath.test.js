@@ -185,3 +185,33 @@ test("metrics registry: changes and volatility on total return, price levels on 
   const close = await R.value("price.close", "AAA", { loaders: R.createLoaders({ chart: async () => bars, quote: async () => null }) });
   assert.equal(close.value, 100);
 });
+
+// ---- 5. what-if and trade preview at off-market prices ----
+test("what-if: cash at the trade price, shares at market, the gap reported as trade vs market", () => {
+  const W = require("../lib/whatIf");
+  const base = [{ symbol: "AAA", shares: 10, price: 60, value: 600, sector: "Tech" }];
+  const r = W.simulate({ base, cash: 1000, settings: {}, priceOf: (s) => (s === "NEW" ? 60 : null),
+    list: [{ symbol: "AAA", side: "buy", shares: 10, price: 50 }, { symbol: "NEW", side: "buy", shares: 5, price: 50 }, { symbol: "AAA", side: "sell", shares: 2, price: 70 }] });
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.cash.after, 1000 - 500 - 250 + 140);
+  assert.ok(Math.abs(r.tradeVsMarket - (100 + 50 + 20)) < 1e-9, String(r.tradeVsMarket));
+  assert.ok(Math.abs(r.nav.change) < 1e-9, `no NAV made by trading: ${r.nav.change}`);
+  assert.ok(Math.abs(r.nav.after - (r.nav.before + r.tradeVsMarket)) < 1e-9);
+  // NEW is valued at its market price (60), not the trade price.
+  const newW = r.holdings.find((h) => h.symbol === "NEW").weightAfter;
+  assert.ok(Math.abs(newW - (300 / r.nav.after) * 100) < 1e-9);
+});
+
+test("trade preview values existing shares at market, not the trade price", async () => {
+  const trades = require("../lib/trades");
+  await adb.run("DELETE FROM positions");
+  await adb.run("INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue) VALUES ('AAA', 100, 60, 40, 4000, 6000)");
+  await require("../lib/settings").setSettings({ cash: 10000, maxPositionPct: 40 });
+  const live = { AAA: { price: 60, date: marketDate(), time: new Date().toISOString() } };
+  const p = await trades.previewTrade({ type: "buy", symbol: "AAA", shares: 10, price: 50, amount: 0, date: marketDate() }, { live, sectors: {} });
+  assert.ok(Math.abs(p.nav.after - (110 * 60 + 9500)) < 1e-6, `nav after ${p.nav.after}`);
+  assert.ok(Math.abs(p.weight.after - (6600 / 16100) * 100) < 1e-9, `weight ${p.weight.after}`);
+  assert.equal(p.tradeVsMarket, 100);
+  assert.ok(p.breaches.some((b) => b.rule === "Max position size"), "41% is over the 40% cap at market");
+  await require("../lib/settings").setSettings({ maxPositionPct: null });
+});
