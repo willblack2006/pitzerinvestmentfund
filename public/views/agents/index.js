@@ -15,7 +15,6 @@ export const TAB_FILES = [
   "events.js",
   "teams.js",
   "stats.js",
-  "memory.js",
   "gallery.js",
   "builder.js",
   "feed.js",

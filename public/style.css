@@ -463,6 +463,7 @@ tbody td, tbody th { padding: 10px 12px; text-align: right; border-bottom: 1px s
 tbody tr:hover, tbody tr:hover td, tbody tr:hover th { background: var(--surface-2); }
 .symbol-cell { font-weight: 600; color: var(--accent); text-decoration: none; }
 .symbol-cell:hover { text-decoration: underline; }
+.cell-company { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 .cell-note { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .sticky-col { position: sticky; left: 0; background: var(--bg); z-index: 1; }

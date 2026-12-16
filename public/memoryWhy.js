@@ -15,7 +15,7 @@ export async function addWhy({ container, run } = {}) {
   if (w.parent) parts.push(`<p class="small">Asked by <a href="#/agents/runs/${w.parent.id}">run #${w.parent.id}</a>${w.parent.summary ? `: ${esc(w.parent.summary.slice(0, 160))}` : ""}</p>`);
   if (w.memory.length) parts.push(`<h4>What it already knew (${w.memory.length} from shared memory)</h4><ul class="mem-list">${w.memory.map((m) => memoryItem(m, { actions: false, cited: m.cited })).join("")}</ul>`);
   if (w.children.length) parts.push(`<h4>Agents it asked</h4><ul class="small">${w.children.map((c) => `<li><a href="#/agents/runs/${c.id}">run #${c.id}</a> · ${esc(c.status)}${c.summary ? `: ${esc(c.summary.slice(0, 200))}` : ""}</li>`).join("")}</ul>`);
-  if (w.messages.length) parts.push(`<h4>Blackboard</h4><ul class="mem-list">${w.messages.map(messageItem).join("")}</ul>`);
+  if (w.messages.length) parts.push(`<h4>Agent handoffs</h4><ul class="mem-list">${w.messages.map(messageItem).join("")}</ul>`);
   const tools = w.tools.filter((t) => t.ok && t.name !== "get_memory");
   if (tools.length) parts.push(`<h4>Data it read (${tools.length})</h4><ul class="small">${tools.map((t) => `<li>${esc(t.name)}${t.args?.symbol ? ` ${esc(t.args.symbol)}` : ""}${t.source_url ? ` · <a href="${href(t.source_url)}">${esc(t.title || "source")}</a>` : ""}</li>`).join("")}</ul>`);
   if (w.memoryWritten.length) parts.push(`<h4>What it added to memory</h4><ul class="mem-list">${w.memoryWritten.map((m) => memoryItem(m, { actions: false })).join("")}</ul>`);

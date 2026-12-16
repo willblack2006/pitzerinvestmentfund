@@ -7,6 +7,7 @@ import { openChat } from "../chat.js";
 import { term } from "../glossary.js";
 import { evidenceFor, stepEdition, pulledEnough } from "../ui/todayKit.js";
 import { LESSONS, learnSummary } from "../learnContent.js";
+import { checkInHtml, firstWeekHtml, firstWeekState, wireCheckIn } from "../ui/checkIn.js";
 
 export const title = "Today";
 
@@ -16,6 +17,7 @@ let liveFailed = false;
 let live = null;     // /api/today/live (not stored; refreshed per visit)
 let current = null;  // last /api/today/editions response
 let forYou = null;   // /api/today/foryou (signed in only)
+let checkIn = null, checkInFailed = false, checkInAll = false;
 let needs = null;    // combined needs-you list (public/needsYou.js), members only
 let nextMeeting;     // /api/today/next-meeting: undefined = loading, null = failed, else { meeting, canAdd }
 
@@ -366,7 +368,8 @@ function forYouSection() {
 // action, mentions. Same items as the bell. Approvals can be approved right here.
 function needsSection() {
   if (!can("member") || !needs) return "";
-  const items = needs.items;
+  // Votes, approvals and mentions are the check-in's "Decisions waiting" cards; this panel keeps the fund's alerts.
+  const items = checkIn && !checkInFailed ? needs.items.filter((i) => i.kind === "alert") : needs.items;
   if (!items.length) return "";
   const shown = items.slice(0, 6);
   const row = (i) => {
@@ -381,7 +384,7 @@ function needsSection() {
     </li>`;
   };
   return `<section class="panel needs-you" aria-labelledby="ny-h">
-    <div class="panel-head"><h3 id="ny-h" class="sec-title">Needs you <span class="count-pill">${needs.count}</span></h3><a class="small" href="#/alerts">${items.length > shown.length ? `See all ${items.length}` : "Open full list"} →</a></div>
+    <div class="panel-head"><h3 id="ny-h" class="sec-title">${checkIn && !checkInFailed ? "Alerts that need action" : "Needs you"} <span class="count-pill">${checkIn && !checkInFailed ? items.length : needs.count}</span></h3><a class="small" href="#/alerts">${items.length > shown.length ? `See all ${items.length}` : "Open full list"} →</a></div>
     <ul class="need-list">${shown.map(row).join("")}</ul>
   </section>`;
 }
@@ -397,6 +400,34 @@ function meetingCard() {
     <p><strong>${esc(relDay(m.date))}</strong> · ${esc(dayText(m.date))} <span class="muted small">(Pacific time)</span></p>
     <p class="small">${esc(m.title || "Club meeting")}${m.items ? ` <span class="muted">· ${m.items} agenda item${m.items === 1 ? "" : "s"}</span>` : ""}</p>
   </section>`;
+}
+
+// ---- Morning check-in and First week ----
+function checkInCard() {
+  if (!can("member") || !show("checkin")) return "";
+  if (checkInFailed) return `<section class="panel check-in"><div class="panel-head"><h3 class="sec-title">Morning check-in</h3></div><p class="muted small">The check-in could not load. <button type="button" class="btn-link small" data-ci-retry>Try again</button></p></section>`;
+  if (!checkIn) return `<section class="panel check-in" aria-busy="true"><div class="panel-head"><h3 class="sec-title">Morning check-in</h3></div><p class="muted small">Gathering your morning check-in...</p></section>`;
+  return checkInHtml(checkIn, { showAll: checkInAll });
+}
+function firstWeekCard() {
+  const m = currentMember();
+  if (!can("member") || !m) return "";
+  return firstWeekHtml(firstWeekState({ joinedAt: m.createdAt, prefs: { firstWeek: getPref("firstWeek", null), mySectors: getPref("mySectors", []) }, aiOn: can("ai") }));
+}
+function paintCheckIn(container) {
+  const f = container.querySelector("#firstWeekSlot"), c = container.querySelector("#checkInSlot");
+  if (!f || !c) return;
+  f.innerHTML = firstWeekCard();
+  c.innerHTML = checkInCard();
+  const ctx = { getData: () => checkIn, setData: (d) => { checkIn = d; }, redraw: () => { paintCheckIn(container); paintAttention(container); }, showAll: () => { checkInAll = true; paintCheckIn(container); },
+    reload: () => { loadCheckIn(container); }, getPref, setPref };
+  wireCheckIn(f, ctx); wireCheckIn(c, ctx);
+}
+function loadCheckIn(container) {
+  if (!can("member") || !show("checkin")) return Promise.resolve();
+  checkInFailed = false; checkIn = null;
+  paintCheckIn(container);
+  return api("/api/today/check-in").then((d) => { checkIn = d; }).catch(() => { checkInFailed = true; }).then(() => { const c = document.getElementById("view"); if (c && container.isConnected && location.hash.startsWith("#/today")) { paintCheckIn(c); paintAttention(c); } });
 }
 
 // Draw the two slots in place when their data lands, and wire the Approve buttons.
@@ -459,6 +490,8 @@ function render(container) {
       ${picker(r, cur)}
     </header>
     ${mc.open ? "" : `<div class="market-chip small muted" role="status">${esc(mc.text)}</div>`}
+    <div id="firstWeekSlot">${firstWeekCard()}</div>
+    <div id="checkInSlot">${checkInCard()}</div>
     ${learnNudge()}
     <div id="needsSlot">${needsSection()}</div>
     ${missing ? `<p class="muted page-pad">${slotInfo?.status === "upcoming" ? "This edition isn't out yet. Editions are saved at about 8:00 AM, 12:30 PM and 4:30 PM ET." : `No edition was captured for ${esc(dayLabel(cur.date, r.editions[0].date))}${slotInfo ? ` (${esc(slotInfo.label.toLowerCase())})` : ""}.`}</p>` : `
@@ -487,6 +520,7 @@ function render(container) {
     container.querySelector(".learn-nudge")?.remove();
   });
   paintAttention(container);
+  paintCheckIn(container);
   wireSparks(container);
   wireImageFallbacks(container);
   loadAiPanel("aiToday", { days: 7, limit: 4 });
@@ -550,7 +584,7 @@ async function loadEdition(container) {
 }
 
 export async function mount(container) {
-  live = null; liveFailed = false; current = null; forYou = null; learn = null; needs = null; nextMeeting = undefined;
+  live = null; liveFailed = false; current = null; forYou = null; learn = null; needs = null; nextMeeting = undefined; checkIn = null; checkInFailed = false; checkInAll = false;
   container.innerHTML = skeleton("cards", { rows: 6, label: "Loading your briefing" });
   // Only members who haven't hidden the reminder; a failure just means no reminder.
   const learnPromise = can("member") && !getPref("learnHidden", false) ? api("/api/learn/progress").then((d) => { learn = d; }).catch(() => {}) : Promise.resolve();
@@ -572,6 +606,7 @@ export async function mount(container) {
     loadNeeds({ force: true }).then((n) => { needs = n; redraw(); }).catch(() => {});
     api("/api/today/next-meeting").then((d) => { nextMeeting = d; redraw(); }).catch(() => { nextMeeting = null; });
   }
+  const checkInPromise = loadCheckIn(container);
   await Promise.all([learnPromise]);
   await loadEdition(container);
   await livePromise;

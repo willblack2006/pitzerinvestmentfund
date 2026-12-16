@@ -136,8 +136,8 @@ function liveCommittee(tree) {
 
 export function dossierHtml(o) {
   const d = o.dossier || {};
-  return `<section class="team-synth" aria-label="Dossier">
-      <p class="pf-sub">Dossier${o.focus ? ` · focus: ${esc(o.focus)}` : ""}</p>
+  return `<section class="team-synth" aria-label="Summary">
+      <p class="pf-sub">Summary${o.focus ? ` · focus: ${esc(o.focus)}` : ""}</p>
       <p class="team-synth-head">${esc(d.headline)}</p>
       <p>${esc(d.summary)}</p>
       ${unbacked(o.unbackedNumbers)}

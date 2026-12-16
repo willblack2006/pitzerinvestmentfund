@@ -61,13 +61,13 @@ export function tickersOf(o) {
 }
 
 // Quick actions for tickers an answer names: open research, start a pitch, and the row menu (add to list...).
-export function quickActionsHtml(o) {
+export function quickActionsHtml(o, runId) {
   if (!can("member")) return "";
   const syms = tickersOf(o);
   if (!syms.length) return "";
   return `<div class="agent-quick" aria-label="Quick actions"><span class="small muted">Do something with</span>${syms.map((t) => `<span class="agent-quick-row"><strong>${esc(t)}</strong>
     <a class="btn btn-ghost btn-sm" href="#/research/${encodeURIComponent(t)}">Open research</a>
-    <a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(t)}">Start a pitch</a>
+    <a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(t)}${runId ? `?from=ask&ref=${encodeURIComponent(runId)}` : ""}">Start a pitch</a>
     <button type="button" class="btn btn-ghost btn-sm" data-quick-menu="${esc(t)}" aria-haspopup="menu">Add to list…</button></span>`).join("")}</div>`;
 }
 
@@ -105,7 +105,7 @@ export function answerCard(o, runId, { feedback, compact = false, fresh = false,
     ${o.followUps?.length ? `<div class="agent-followups"><span class="small muted">Ask next</span>${o.followUps.map((q) => `<button type="button" class="btn btn-ghost btn-sm agent-chip" data-ask="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
     <footer class="agent-brief-foot"><span class="muted small">AI-written research aid, not advice. <a href="#/agents/runs/${runId}">How it was made</a> · <button type="button" class="btn-link small" data-copy-answer data-run-id="${Number(runId) || ""}">Copy with sources</button> · <a class="small" href="/api/agents/runs/${Number(runId)}/export.md?download=1" download>Export as Markdown</a>${o.question ? ` · <button type="button" class="btn-link small" data-ask="${esc(o.question)}">Re-run on fresh data</button>` : ""}</span>${feedbackButtons(runId, feedback)}</footer>
     <p class="muted small agent-meta">${costUsd != null ? `Cost ${esc(fmtUSD(costUsd))}` : ""}${costUsd != null && approval !== undefined ? " · " : ""}${approval === undefined ? "" : approval ? `<a href="#/agents/approvals">${approval.status === "pending" ? "Waiting for approval" : approval.status === "approved" ? "Approved" : "Rejected"}${approval.title ? `: ${esc(approval.title)}` : ""}</a>` : "No approval needed"}</p>
-    ${quickActionsHtml(o)}
+    ${quickActionsHtml(o, runId)}
   </article>`;
 }
 

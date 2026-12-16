@@ -5,7 +5,7 @@ import { esc, api, pageHead, skeleton, errorState, toast, can, subTabs, signed, 
 import { IDEAS_TABS } from "./screener.js";
 import { tableToolsHtml, bindTableTools, visibleColumns, copyLinkHtml, bindCopyLink } from "../ui/table.js";
 
-export const title = "Screener";
+export const title = "Screen";
 
 // ---- Formatting by the field's unit ----
 const money = (n) => fmtMoneyCompact(n);
@@ -52,11 +52,14 @@ const TEMPLATES = [
   ["Short squeeze watch", ["shortFloat:min:15", "shortRatio:min:5", "avgVolume:min:500000"], "-shortFloat"],
 ];
 
+const DEFAULT_PRESET = 0; // Value: cheap on its own history, profitable, $2B and up
+
 // ---- URL <-> state ----
 const toParam = (f) => `${f.field}:${f.op}:${f.op === "in" || f.op === "notIn" ? f.value.join("|") : f.op === "between" ? f.value.map((x) => (x == null ? "" : x)).join(",") : f.value}`;
 function queryOf(st, { forUrl = false } = {}) {
   const q = new URLSearchParams();
   for (const f of st.filters) q.append("f", toParam(f));
+  if (forUrl && !st.filters.length && !st.legacy) q.set("all", "1");   // an empty screen is "all stocks" on purpose, not the starting preset
   if (st.sort && st.sort !== "-marketCap") q.set("sort", st.sort);
   if (forUrl && st.cols !== "overview") q.set("cols", st.cols);
   if (st.offset) q.set("offset", st.offset);
@@ -297,12 +300,17 @@ export async function mount(container) {
   const legacy = Object.fromEntries(legacyKeys.filter((k) => params.get(k)).map((k) => [k, params.get(k)]));
   const st = {
     filters: params.getAll("f").map(fromParam).filter(Boolean),
+    all: params.get("all") === "1",
     legacy: Object.keys(legacy).length ? legacy : null,
     sort: params.get("sort") || "-marketCap",
     cols: COLSETS.some((c) => c[0] === params.get("cols")) ? params.get("cols") : "overview",
     limit: 100, offset: Math.max(0, Number(params.get("offset")) || 0), editing: null, draftField: null,
   };
-  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Screener", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.", copyLinkHtml())
+  // Opening Screen with nothing chosen starts on a house preset (not all ~11,800 stocks); "All stocks" is one click away (all=1).
+  if (!st.filters.length && !st.legacy && !st.all && ![...params.keys()].some((k) => ["sort", "cols", "offset"].includes(k))) {
+    st.filters = TEMPLATES[DEFAULT_PRESET][1].map(fromParam); st.sort = TEMPLATES[DEFAULT_PRESET][2];
+  }
+  container.innerHTML = subTabs(IDEAS_TABS, "#/screen") + pageHead("Screen", "Every listed US stock from the nightly Finviz pull. Add filters, sort any column, and click a ticker to open its research page.", copyLinkHtml())
     + `<div class="page-pad">${nlBox()}<div class="filter-chips screen-chips" id="screen-chips"></div><div id="screen-editor-slot"></div>
     <div class="screen-templates" id="screen-templates"></div>
     <div class="screen-tools"><div class="seg seg-sm" role="group" aria-label="Columns">${COLSETS.map(([k, label]) => `<button type="button" class="seg-btn" data-cols="${k}" aria-pressed="${st.cols === k}">${label}</button>`).join("")}</div>
@@ -323,9 +331,14 @@ export async function mount(container) {
     Object.assign(st, { filters: f.map(fromParam), legacy: null, sort, editing: null, limit: 100 });
     run();
   });
+  tplEl.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-all-stocks]")) return;
+    Object.assign(st, { filters: [], legacy: null, sort: "-marketCap", editing: null, limit: 100 });
+    run();
+  });
   const paintFilters = () => {
-    const lists = `<a class="small" href="#/screener" title="Companies that competitors-of-holdings lists point to">Related to our holdings</a> · <a class="small" href="#/forced-sellers" title="Stocks under pressure from index changes, spin-offs or redemptions">Forced sellers</a>`;
-    tplEl.innerHTML = st.filters.length ? `<span class="muted small">Other lists:</span> ${lists}` : `<span class="muted small">Start from:</span> ${TEMPLATES.map(([name], i) => `<button type="button" class="btn-link small" data-tpl="${i}">${esc(name)}</button>`).join(" · ")} · ${lists}`;
+    const lists = `<a class="small" href="#/screener" title="Companies that competitors-of-holdings lists point to">Peer ideas</a> · <a class="small" href="#/forced-sellers" title="Stocks under pressure from index changes, spin-offs or redemptions">Forced sellers</a>`;
+    tplEl.innerHTML = st.filters.length ? `<span class="muted small">Other lists:</span> ${lists} · <button type="button" class="btn-link small" data-all-stocks>Show all stocks</button>` : `<span class="muted small">Start from:</span> ${TEMPLATES.map(([name], i) => `<button type="button" class="btn-link small" data-tpl="${i}">${esc(name)}</button>`).join(" · ")} · ${lists}`;
     chipsEl.innerHTML = chips(st, meta, out);
     slot.innerHTML = editor(st, meta);
     const form = slot.querySelector("#screen-editor");

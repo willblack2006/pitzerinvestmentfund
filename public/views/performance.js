@@ -85,7 +85,7 @@ export async function mount(container) {
       <div class="stat"><div class="label">${term("sharpe", "Sharpe")}</div><div class="value">${sharpeValue(b.sharpe)}</div><div class="sub">${esc(rfLabel(b.sharpe))} · ${term("informationRatio", "Info ratio")} ${f2(b.informationRatio, 2)}</div><div class="muted small perf-reading">${esc(plainReading("sharpe", b))}</div></div>
       <div class="stat"><div class="label">${term("maxDrawdown")}</div><div class="value">${pct(b.maxDrawdown)}</div><div class="sub">${esc(b.drawdownPeak)} → ${esc(b.drawdownTrough)}</div><div class="muted small perf-reading">${esc(plainReading("maxDrawdown", b))}</div></div>
     </section>
-    <p class="muted small">Basis: ${esc(d.basis?.label || "whole fund incl. cash")} (cash earns 0 and dilutes moves, as it does on Risk and the Cockpit). Holdings and ${esc(d.benchmark)} are both total return (dividends reinvested).${d.basis?.returns === "raw" ? ` No adjusted prices for ${esc((d.basis.rawSymbols || []).join(", "))}, so ${(d.basis.rawSymbols || []).length === 1 ? "it uses" : "they use"} plain closes (dividends left out).` : ""}</p>` : ""}
+    <p class="muted small">Basis: ${esc(d.basis?.label || "whole fund incl. cash")} (cash earns 0 and dilutes moves, as it does on Risk and the Fund summary). Holdings and ${esc(d.benchmark)} are both total return (dividends reinvested).${d.basis?.returns === "raw" ? ` No adjusted prices for ${esc((d.basis.rawSymbols || []).join(", "))}, so ${(d.basis.rawSymbols || []).length === 1 ? "it uses" : "they use"} plain closes (dividends left out).` : ""}</p>` : ""}
 
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="bt-h">

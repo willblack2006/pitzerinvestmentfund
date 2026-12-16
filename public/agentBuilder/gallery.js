@@ -66,7 +66,7 @@ export async function mountGallery(root, { filter = "all" } = {}) {
     const tpls = f === "all" || f === "templates" ? state.templates.filter(match) : [];
     const mine = agents.filter((a) => a.ownerId === me?.id), others = agents.filter((a) => a.ownerId !== me?.id);
     const list = (xs, card) => `<ul class="ab-cards">${xs.map(card).join("")}</ul>`;
-    root.innerHTML = `${state.engine ? "" : engineMissing("The gallery and saved agents")}
+    root.innerHTML = `${state.engine ? "" : engineMissing("Templates and saved agents")}
       <div class="ab-gal-bar">
         <div class="seg seg-sm" role="group" aria-label="Show">${FILTERS.map(([k, l]) => `<button type="button" class="seg-btn" data-filter="${k}" aria-pressed="${k === f}">${l}</button>`).join("")}</div>
         <label class="ab-search"><span class="sr-only">Search agents</span>${icon("search", { size: 16 })}<input type="search" placeholder="Search agents" value="${esc(state.q)}" data-q></label>

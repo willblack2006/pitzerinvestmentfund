@@ -1,5 +1,6 @@
 import { ptDay } from "../ui/dates.js";
-import { esc, api, pageHead, subTabs, skeleton, errorState, bindRetry } from "../shared.js";
+import { esc, api, pageHead, subTabs, skeleton, errorState, bindRetry, confirmAction } from "../shared.js";
+import { mySectors, sectorChip, loadSectorMap } from "../ui/sectorLens.js";
 import { MARKET_TABS } from "./insiders.js";
 import { getView, setView } from "../ui/table.js";
 import { toast, fmtUSD } from "../shared.js";
@@ -7,18 +8,19 @@ import { toast, fmtUSD } from "../shared.js";
 const TYPE_LABEL = { earnings: "Earnings", "ex-dividend": "Ex-dividend", macro: "Macro", fomc: "FOMC", opex: "Options expiration", "month-end": "Month end" };
 const TYPE_CLASS = { earnings: "badge-watch", "ex-dividend": "", macro: "badge-warn", fomc: "badge-warn", opex: "", "month-end": "" };
 
-const state = { view: "list", months: 3, scope: "all", symbol: "", week: "" };
+const state = { sector: false, view: "list", months: 3, scope: "all", symbol: "", week: "" };
 const DEFAULTS = { view: "list", months: "3", scope: "all", symbol: "", week: "" };
 const SCOPES = [["all", "All"], ["holdings", "Holdings"], ["watchlist", "Watchlist"], ["macro", "Macro"], ["mine", "My lists"]];
 let last = null; // { events, owned, watched, mine } from the latest load
 let keyHandler = null;
 
 const eventSymbol = (e) => (e.type === "earnings" || e.type === "ex-dividend" ? e.title.split(" ")[0] : null);
-export function filterEvents(events, { scope, symbol, week, owned = [], watched = [], mine = [] }, today = ptDay()) {
+export function filterEvents(events, { scope, symbol, week, owned = [], watched = [], mine = [], inSector = null }, today = ptDay()) {
   const end = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
   return events.filter((e) => {
     const sym = eventSymbol(e);
     if (symbol && sym !== symbol) return false;
+    if (inSector && !(sym && inSector.includes(sym))) return false; // "My sector": company events only
     if (week && !(e.date >= today && e.date < end)) return false;
     if (scope === "holdings") return sym && owned.includes(sym);
     if (scope === "watchlist") return sym && watched.includes(sym);
@@ -103,13 +105,16 @@ async function load(container) {
 }
 
 function paint(box, r) {
-  const events = filterEvents(r.events, { ...state, owned: r.owned, watched: r.watched, mine: last.mine });
+  const mineSectors = mySectors();
+  const inSector = state.sector && mineSectors.length ? Object.keys(last.sectorMap || {}).filter((k) => mineSectors.includes(last.sectorMap[k])) : null;
+  const events = filterEvents(r.events, { ...state, owned: r.owned, watched: r.watched, mine: last.mine, inSector });
   const months = [...new Set(events.map((e) => e.date.slice(0, 7)))];
   box.innerHTML = `
     <div class="filter-chips" role="group" aria-label="Filter events">
       ${SCOPES.map(([k, l]) => `<button type="button" class="filter-chip" aria-pressed="${state.scope === k}" data-scope="${k}">${l}</button>`).join("")}
       <span class="filter-sep" aria-hidden="true"></span>
       <button type="button" class="filter-chip" aria-pressed="${!!state.week}" data-week="1">This week</button>
+      ${sectorChip(!!state.sector, { id: "calSector" })}
       <label class="field-inline small">Ticker <input id="calSym" size="7" value="${esc(state.symbol)}" placeholder="AAPL" aria-label="Filter to one ticker" /></label>
       <button type="button" class="btn btn-ghost btn-sm" id="calToday" title="Jump to today (t)">Today</button>
       <span class="muted small">${events.length} event${events.length === 1 ? "" : "s"}</span>
@@ -185,9 +190,12 @@ export async function mount(container) {
     load(container);
   });
   const body = document.getElementById("calBody");
-  body.addEventListener("click", (e) => {
+  body.addEventListener("click", async (e) => {
     const sc = e.target.closest("[data-scope]"), wk = e.target.closest("[data-week]"), ev = e.target.closest("[data-ev]");
-    if (sc) { state.scope = sc.dataset.scope; persist(); paint(body, last); }
+    if (e.target.closest("#calSector")) {
+      if (!state.sector && !last.sectorMap) last.sectorMap = await loadSectorMap();
+      state.sector = !state.sector; paint(body, last);
+    } else if (sc) { state.scope = sc.dataset.scope; persist(); paint(body, last); }
     else if (wk) { state.week = state.week ? "" : "1"; persist(); paint(body, last); }
     else if (e.target.closest("#calToday")) jumpToday();
     else if (ev) openCard(ev.dataset.ev);
@@ -202,7 +210,7 @@ export async function mount(container) {
   };
   document.addEventListener("keydown", keyHandler);
   document.getElementById("icsSub").addEventListener("click", async () => {
-    if (!confirm("Create a private subscribe link? Anyone with the link can read this calendar. Making a new one turns the old link off.")) return;
+    if (!(await confirmAction({ title: "Create a private subscribe link?", body: "Anyone with the link can read this calendar. Making a new one turns the old link off.", confirmLabel: "Create link" }))) return;
     try {
       const r = await api("/api/calendar/ics-token", { method: "POST" });
       const url = location.origin + r.path;

@@ -276,6 +276,29 @@ export function confirmAction({ title, body, confirmLabel = "Confirm", danger = 
   });
 }
 
+// Ask for one line of text in a dialog (the replacement for the browser's prompt()). Resolves to the
+// trimmed text, or null if cancelled. Same look and focus handling as confirmAction.
+export function promptAction({ title, body = "", label = "", value = "", confirmLabel = "Save", placeholder = "", multiline = false, maxLength = 500 }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-labelledby", "promptTitle");
+    const field = multiline ? `<textarea name="v" rows="4" maxlength="${maxLength}" placeholder="${esc(placeholder)}"></textarea>` : `<input name="v" maxlength="${maxLength}" autocomplete="off" placeholder="${esc(placeholder)}" />`;
+    dialog.innerHTML = `<form method="dialog" novalidate><h2 id="promptTitle">${esc(title)}</h2>${body ? `<p class="muted">${esc(body)}</p>` : ""}
+      <label>${esc(label || title)}${field}</label>
+      <div class="dialog-actions"><button type="button" class="btn btn-ghost" data-prompt-cancel>Cancel</button><button type="submit" class="btn btn-primary">${esc(confirmLabel)}</button></div></form>`;
+    document.body.append(dialog);
+    const input = dialog.querySelector("[name=v]");
+    input.value = value;
+    const returnFocus = document.activeElement;
+    let result = null;
+    dialog.addEventListener("close", () => { dialog.remove(); if (returnFocus?.isConnected) returnFocus.focus(); resolve(result); });
+    dialog.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); result = input.value.trim(); dialog.close(); });
+    dialog.querySelector("[data-prompt-cancel]").addEventListener("click", () => dialog.close());
+    dialog.showModal();
+    input.focus(); input.select?.();
+  });
+}
+
 export function requestSignIn() {
   window.dispatchEvent(new CustomEvent("pif:request-signin"));
 }
@@ -446,14 +469,20 @@ export function subTabs(items, activeHref) {
   // Items may come from the nav manifest: [href, label, group, desc, also[], segments[]]. A tab is
   // current on its own page and on pages listed in `also`/`segments`; its segments (e.g. Insiders /
   // Short interest / 13F) show as a segmented header, and its one-line description under the strip.
+  // Tabs in the "Advanced" group and segments marked `advanced` sit behind an "Advanced" disclosure
+  // that opens by itself when you are on one of them.
   const isCur = (it) => it[0] === activeHref || (it[4] || []).includes(activeHref);
   const cur = items.find((it) => it[0] === activeHref) || items.find(isCur);
   const segs = cur?.[5];
-  const seg = segs?.length > 1 ? `<div class="subtabs-seg seg" role="group" aria-label="${esc(cur[1])} views">${segs.map((g) => `<a class="seg-btn" href="${g.href}" ${g.desc ? `title="${esc(g.desc)}"` : ""} ${g.href === activeHref ? 'aria-current="page"' : ""}>${esc(g.label)}</a>`).join("")}</div>` : "";
+  const segLink = (g) => `<a class="seg-btn" href="${g.href}" ${g.desc ? `title="${esc(g.desc)}"` : ""} ${g.href === activeHref ? 'aria-current="page"' : ""}>${esc(g.label)}</a>`;
+  const mainSegs = (segs || []).filter((g) => !g.advanced), advSegs = (segs || []).filter((g) => g.advanced);
+  const seg = segs?.length > 1 ? `<div class="subtabs-seg seg" role="group" aria-label="${esc(cur[1])} views">${mainSegs.map(segLink).join("")}${advSegs.length ? `<details class="adv-group"${advSegs.some((g) => g.href === activeHref) ? " open" : ""}><summary class="seg-btn">Advanced</summary>${advSegs.map(segLink).join("")}</details>` : ""}</div>` : "";
   const curSeg = segs?.find((g) => g.href === activeHref);
   const desc = curSeg?.desc || cur?.[3];
+  const tabLink = (it) => { const [href, label, , tip] = it; return `<a href="${href}" class="subtab" ${tip ? `title="${esc(tip)}"` : ""} ${it === cur ? 'aria-current="page"' : ""}>${label}</a>`; };
+  const main = items.filter((it) => it[2] !== "Advanced"), adv = items.filter((it) => it[2] === "Advanced");
   return `<nav class="subtabs" aria-label="Section">
-    ${items.map((it, i) => { const [href, label, group, tip] = it; return `${group && group !== items[i - 1]?.[2] ? `<span class="subtab-group">${esc(group)}</span>` : ""}<a href="${href}" class="subtab" ${tip ? `title="${esc(tip)}"` : ""} ${it === cur ? 'aria-current="page"' : ""}>${label}</a>`; }).join("")}
+    ${main.map((it, i) => `${it[2] && it[2] !== main[i - 1]?.[2] ? `<span class="subtab-group">${esc(it[2])}</span>` : ""}${tabLink(it)}`).join("")}${adv.length ? `<details class="adv-group"${adv.includes(cur) ? " open" : ""}><summary class="subtab">Advanced</summary>${adv.map(tabLink).join("")}</details>` : ""}
   </nav>${seg}${desc ? `<p class="subtabs-desc muted small">${esc(desc)}</p>` : ""}`;
 }
 

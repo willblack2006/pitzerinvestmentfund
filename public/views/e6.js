@@ -1,11 +1,11 @@
 // E6 next tier pages: smart-money convergence (#/convergence), thesis KPI drift (#/thesis-drift), Fama-French
-// regression (#/fama-french), agent memory browser (#/agent-memory), data trust (#/data-trust).
-// Server: routes/e6.js, routes/trust.js. All read-only except the admin delete in the memory browser.
-import { esc, api, toast, pageHead, errorState, bindRetry, skeleton, emptyState, confirmAction, safeUrl } from "../shared.js";
+// regression (#/fama-french), data trust (#/data-trust).
+// Server: routes/e6.js, routes/trust.js. All read-only. (The agent memory browser now lives at #/memory.)
+import { esc, api, toast, pageHead, errorState, bindRetry, skeleton, emptyState, safeUrl } from "../shared.js";
 import { sourceLine, fmtAsOf } from "../ui/states.js";
 import { trustBadge } from "../ui/trust.js";
 
-export const titles = { convergence: "Smart-money convergence", "thesis-drift": "Thesis KPI drift", "fama-french": "Fama-French factors", "agent-memory": "Agent memory browser", "data-trust": "Data trust" };
+export const titles = { convergence: "Smart-money convergence", "thesis-drift": "Thesis KPI drift", "fama-french": "Fama-French factors", "data-trust": "Data trust" };
 const DASH = "—";
 const n2 = (v, d = 2) => (Number.isFinite(v) ? (v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : DASH);
 const pct = (v, d = 1) => (Number.isFinite(v) ? `${v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(d)}%` : DASH);
@@ -16,7 +16,7 @@ const SRC = { insider: "Insiders", congress: "Congress", thirteenf: "13F" };
 export async function mount(container, params = {}) {
   const kind = params.kind || "convergence";
   container.innerHTML = pageHead(titles[kind], "") + skeleton("rows", { label: "Loading" });
-  try { await { convergence, "thesis-drift": drift, "fama-french": famaFrench, "agent-memory": memoryBrowser, "data-trust": trust }[kind](container); }
+  try { await { convergence, "thesis-drift": drift, "fama-french": famaFrench, "data-trust": trust }[kind](container); }
   catch (err) {
     container.innerHTML = pageHead(titles[kind], "") + errorState({ title: "Couldn't load this.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container, params));
@@ -72,35 +72,6 @@ async function famaFrench(c) {
       <p>R-squared: <strong>${n2(d.r2)}</strong> <span class="muted small">(share of the fund's return variation explained by the factors)</span></p>
       <p class="muted small">A short window gives wide error bars: a |t-stat| under 2 means the number is not distinguishable from zero. Alpha here is what the factors do not explain, before judging skill.</p></section>`
       : emptyState({ title: "Not enough data for a factor regression yet.", body: d.reason }));
-}
-
-// ---- FD-35 ----
-async function memoryBrowser(c) {
-  const st = { table: "memory", q: "", offset: 0 };
-  const paint = async () => {
-    const d = await api(`/api/agent-memory?table=${st.table}&q=${encodeURIComponent(st.q)}&offset=${st.offset}`);
-    const mem = st.table === "memory";
-    c.innerHTML = pageHead(titles["agent-memory"], "Everything the agents have stored, read-only." + (d.canDelete ? " As an admin you can delete an entry; the delete is logged." : ""))
-      + sourceLine(d.source, d.asOf)
-      + `<form id="mbForm" class="cmp-pick"><div role="group" aria-label="Table">${[["memory", "Memory"], ["blackboard", "Blackboard"]].map(([k, l]) => `<button type="button" class="btn btn-ghost btn-sm" data-t="${k}" aria-pressed="${st.table === k}">${l}</button>`).join(" ")}</div>
-        <label class="sr-only" for="mbQ">Search</label><input id="mbQ" type="search" placeholder="Search text, ticker or topic" value="${esc(st.q)}" /><button class="btn btn-ghost btn-sm">Search</button></form>`
-      + (d.rows.length ? `<div class="table-wrap"><table class="data-table"><caption class="sr-only">${mem ? "Agent memory" : "Agent blackboard"}</caption><thead><tr>${mem ? "<th>Scope</th><th>Kind</th><th>Entry</th><th>By</th><th>Status</th><th>Added</th>" : "<th>Topic</th><th>Kind</th><th>Ticker</th><th>Payload</th><th>From</th><th>Status</th><th>Added</th>"}${d.canDelete ? "<th></th>" : ""}</tr></thead><tbody>
-        ${d.rows.map((r) => `<tr>${mem
-          ? `<td>${esc(r.scope)}${r.scopeKey ? ` · ${esc(r.scopeKey)}` : ""}</td><td>${esc(r.kind)}</td><td>${esc(r.text)}${r.sourceUrl ? ` <a href="${safeUrl(r.sourceUrl)}" target="_blank" rel="noopener">Source</a>` : ""}</td><td>${esc(r.agent || r.member || DASH)}</td><td>${esc(r.status)}</td><td>${day(r.createdAt)}</td>`
-          : `<td>${esc(r.topic || DASH)}</td><td>${esc(r.kind)}</td><td>${esc(r.symbol || DASH)}</td><td>${esc(String(r.payload || "").slice(0, 200))}</td><td>${esc(r.fromAgent || DASH)}${r.toAgent ? ` → ${esc(r.toAgent)}` : ""}</td><td>${esc(r.status)}</td><td>${day(r.createdAt)}</td>`}
-          ${d.canDelete ? `<td><button type="button" class="btn btn-ghost btn-sm" data-del="${r.id}">Delete</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
-        <p class="muted small">${d.offset + 1} to ${d.offset + d.rows.length} of ${d.total}. ${d.offset > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="mbPrev">Previous</button>` : ""}${d.offset + d.rows.length < d.total ? ` <button type="button" class="btn btn-ghost btn-sm" id="mbNext">Next</button>` : ""}</p>`
-        : emptyState({ title: "Nothing stored here yet." }));
-    c.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => { st.table = b.dataset.t; st.offset = 0; paint(); }));
-    c.querySelector("#mbForm").addEventListener("submit", (e) => { e.preventDefault(); st.q = c.querySelector("#mbQ").value.trim(); st.offset = 0; paint(); });
-    c.querySelector("#mbPrev")?.addEventListener("click", () => { st.offset = Math.max(0, st.offset - d.limit); paint(); });
-    c.querySelector("#mbNext")?.addEventListener("click", () => { st.offset += d.limit; paint(); });
-    c.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
-      if (!(await confirmAction({ title: "Delete this entry?", body: "Agents will no longer see it. The delete is logged with your name.", confirmLabel: "Delete", danger: true }))) return;
-      try { await api(`/api/agent-memory/${st.table}/${b.dataset.del}`, { method: "DELETE" }); toast("Deleted."); await paint(); } catch (err) { toast(err.message, { type: "error" }); }
-    }));
-  };
-  await paint();
 }
 
 // ---- FD-23 ----

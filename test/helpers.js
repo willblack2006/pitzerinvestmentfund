@@ -15,7 +15,15 @@ const ADMIN_PASSWORD = "test-admin-password";
 const liveChildren = new Set();
 process.on("exit", () => { for (const c of liveChildren) { try { c.kill("SIGKILL"); } catch { /* gone */ } } });
 
-async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {}, shareDb = false } = {}) {
+// Random ports can collide with another test file's server; retry on EADDRINUSE.
+async function startServer(opts = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await startServerOnce(opts); }
+    catch (err) { if (attempt >= 4 || !/EADDRINUSE/.test(err.message)) throw err; }
+  }
+}
+
+async function startServerOnce({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {}, shareDb = false } = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
