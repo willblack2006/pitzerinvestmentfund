@@ -233,6 +233,7 @@ test("fund report: weekly snapshots are annualized weekly and days counts tradin
   stubCharts();
   await adb.run("DELETE FROM positions");
   await adb.run("DELETE FROM nav_history");
+  await adb.run("INSERT INTO settings (key, value) VALUES ('benchmark', 'SPY') ON CONFLICT (key) DO NOTHING"); // the PG suite's clone has no default settings rows
   const start = Date.parse("2026-05-04T12:00:00Z"); // a Monday
   let v = 100000;
   const dates = [];
