@@ -79,7 +79,7 @@ async function endSession(req) {
   if (token) await adb.run("DELETE FROM member_sessions WHERE token = ?", [sha256(token)]);
 }
 
-const publicMember = (m) => (m ? { id: m.id, name: m.name, email: m.email || null, title: m.role || "", isAdmin: !!m.isAdmin, canTrade: !!m.canTrade, canUseAi: !!(m.canUseAi || m.isAdmin) } : null);
+const publicMember = (m) => (m ? { id: m.id, name: m.name, email: m.email || null, title: m.role || "", isAdmin: !!m.isAdmin, canTrade: !!m.canTrade, canUseAi: !!(m.canUseAi || m.isAdmin), createdAt: m.createdAt || null } : null);
 
 // The signed-in member for this request (or null). Sessions slide: each use (at most once a
 // minute) pushes expiry out another 30 days.

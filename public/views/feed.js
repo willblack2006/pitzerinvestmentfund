@@ -1,6 +1,6 @@
 // #/feed: the team feed page (WS7). #/feed/:filter for a saved view (holdings, followed, mine,
 // members, agents, high), #/feed/t/:symbol for one ticker's room, #/feed/item/:id for one thread.
-import { esc, api, can, pageHead, lockedHint, errorState, skeleton, toast } from "../shared.js";
+import { esc, api, can, pageHead, lockedHint, errorState, skeleton, toast, promptAction } from "../shared.js";
 import { getView, setView } from "../ui/table.js";
 import { mountFeed, mountRunning, filterBar, itemHtml, FILTERS } from "../feed/feedUi.js";
 
@@ -40,10 +40,10 @@ export async function renderFeedPage(container, { filter = "all", base = "#/feed
     container.querySelector("[data-feed-member]")?.addEventListener("change", (e) => { q.member = e.target.value; setView({ member: q.member }, { member: "" }, "feed"); drawFilters(); start(); });
   };
   drawFilters();
-  container.querySelector("#feedFilters").addEventListener("click", (e) => {
+  container.querySelector("#feedFilters").addEventListener("click", async (e) => {
     const sv = e.target.closest("[data-save-view]"), use = e.target.closest("[data-view]"), del = e.target.closest("[data-view-del]");
     if (sv) {
-      const name = (prompt("Name this view", q.symbol || "My view") || "").trim();
+      const name = (await promptAction({ title: "Name this view", label: "View name", value: q.symbol || "My view", maxLength: 60 })) || "";
       if (!name) return;
       views = [...views.filter((x) => x.name !== name), { name, filter: q.filter, symbol: q.symbol, member: q.member }];
       savePref({ feedViews: views }); drawFilters(); toast(`Saved view "${name}".`, { type: "success" });

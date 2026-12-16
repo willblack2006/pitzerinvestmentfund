@@ -1,6 +1,6 @@
 import { daysFromToday } from "../ui/dates.js";
 import { differMarker } from "../ui/canonical.js";
-import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
+import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, icon, skeleton, errorState, bindRetry } from "../shared.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { destroyAll } from "../charts.js";
 import { priceTerminalHtml, mountPriceTerminal } from "../priceTerminal.js";
@@ -10,6 +10,8 @@ import { openPopover } from "../ui/popover.js";
 import { govContractsPanelHtml, loadGovContracts } from "./govContractsPanel.js";
 import { signalsGlanceHtml, loadSignalsGlance } from "./signalsGlance.js";
 import { outage, notFound } from "../ui/states.js";
+import { term } from "../glossary.js";
+import { leadHtml } from "../ui/researchLead.js";
 
 const TABS = [
   ["overview", "Overview"],
@@ -121,9 +123,10 @@ function renderOverview(c, { symbol, data, fund, price }) {
   c.innerHTML = `
     <div class="research-top">${priceTerminalHtml(symbol)}</div>
 
+    ${leadHtml({ summary: profile.longBusinessSummary, position: (fund?.positions || []).find((p) => p.symbol === symbol) || null, thesis: data.thesis, onWatchlist: !!fund?.watched?.has(symbol), ageDays: data.thesis?.updatedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(`${String(data.thesis.updatedAt).replace(" ", "T")}${/Z|[+-]\d\d:?\d\d$/.test(String(data.thesis.updatedAt)) ? "" : "Z"}`)) / 864e5)) : null, base })}
     <section class="keystats" aria-label="Key statistics">
       ${ks("Market cap", fmtCompact(num(sd.marketCap)))}
-      ${ks("P/E", `${peV != null ? peV.toFixed(1) : "—"}${dm("pe", (v) => v.toFixed(1))}`, fwdV ? `Forward ${fwdV.toFixed(1)}${dm("forwardPe", (v) => v.toFixed(1))}` : "", `${base}/valuation`)}
+      ${ks(term("peRatio", "P/E"), `${peV != null ? peV.toFixed(1) : "—"}${dm("pe", (v) => v.toFixed(1))}`, fwdV ? `Forward ${fwdV.toFixed(1)}${dm("forwardPe", (v) => v.toFixed(1))}` : "", `${base}/valuation`)}
       ${rangeStat(num(sd.fiftyTwoWeekLow), num(sd.fiftyTwoWeekHigh), price)}
       ${ks("Dividend yield", cv("dividendYield", num(sd.dividendYield)) ? `${(cv("dividendYield", num(sd.dividendYield)) * 100).toFixed(2)}%` : "—", `${st?.exDividendDate ? `Ex-div ${esc(st.exDividendDate)}` : ""}${dm("dividendYield", (v) => `${(v * 100).toFixed(2)}%`)}`)}
       ${ks("Analyst consensus", consensus ? consensus.label : "—",
@@ -132,9 +135,9 @@ function renderOverview(c, { symbol, data, fund, price }) {
       ${ks("Next earnings", nextEarn ? esc(nextEarn) : "—", daysToNext !== null ? `${daysToNext >= 0 ? `in ${daysToNext} days` : "date passed"}${st?.nextEarnings?.estimated ? " (estimated)" : ""}${dm("earningsDate", esc)}` : "", `${base}/street`)}
       ${fin
         ? ks("ROE (last FY)", fmtRatio(lastFy?.roe), "Key return metric for financials", `${base}/financials`)
-        : ks("ROIC (last FY)", fmtRatio(lastFy?.roic), lastFy ? `FCF margin ${fmtRatio(lastFy.fcfMargin)}` : "", `${base}/financials`)}
+        : ks(term("roic", "ROIC (last FY)"), fmtRatio(lastFy?.roic), lastFy ? `FCF margin ${fmtRatio(lastFy.fcfMargin)}` : "", `${base}/financials`)}
       ${ks("Piotroski F-score", an?.piotroski && !fin ? `${an.piotroski.score}/${an.piotroski.outOf}` : "—", an?.piotroski && !fin ? an.piotroski.verdict : fin ? "Not meaningful for financials" : "", `${base}/financials`)}
-      ${ks("Beta", betaV != null ? betaV.toFixed(2) : "—", `vs the market${dm("beta", (v) => v.toFixed(2))}`, `${base}/risk`)}
+      ${ks(term("beta", "Beta"), betaV != null ? betaV.toFixed(2) : "—", `vs the market${dm("beta", (v) => v.toFixed(2))}`, `${base}/risk`)}
     </section>
     ${signalsGlanceHtml()}
 
@@ -418,6 +421,7 @@ function renderThesisTab(c, { symbol, data, price, unlocked }) {
               <span class="status-pill status-${esc(p.status)}">${esc(p.status)}</span>
               <div class="muted small">${esc(p.author)} · ${esc(p.createdAt.slice(0, 10))}${p.basePrice ? ` · base ${fmtUSD(p.basePrice)}` : ""}</div></li>`).join("")}</ul>`
             : `<p class="muted">No pitches yet.</p>`}
+          ${can("member") ? `<p><a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(symbol)}?from=thesis">Start a pitch from this thesis</a></p>` : ""}
         </section>
         <section class="panel" aria-labelledby="tw-h">
           <h3 id="tw-h">Exit tripwires</h3>

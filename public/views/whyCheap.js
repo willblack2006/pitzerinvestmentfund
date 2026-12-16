@@ -44,7 +44,7 @@ function report(sym, r) {
 
 export async function mount(container, params) {
   const sym = String(params.symbol || "").toUpperCase();
-  const actions = `<a class="btn btn-ghost" href="#/research/${encodeURIComponent(sym)}">Research ${esc(sym)}</a>${can("ai") ? `<button class="btn btn-primary" type="button" id="wc-run">Investigate</button>` : ""}`;
+  const actions = `<a class="btn btn-ghost" href="#/research/${encodeURIComponent(sym)}">Research ${esc(sym)}</a>${can("member") ? `<a class="btn btn-ghost" href="#/pitches/new/${encodeURIComponent(sym)}?from=whycheap">Start a pitch from this</a>` : ""}${can("ai") ? `<button class="btn btn-primary" type="button" id="wc-run">Investigate</button>` : ""}`;
   container.innerHTML = pageHead(`Why is ${esc(sym)} cheap?`, "A cheap stock is either a bargain or cheap for a reason. This checks valuation against peers, estimate revisions, the balance sheet, filing red flags, insiders, short interest, price and news.", actions)
     + `<div class="page-pad" id="wc-body">${skeleton("rows", { rows: 5 })}</div>`;
   const body = container.querySelector("#wc-body"), btn = container.querySelector("#wc-run");

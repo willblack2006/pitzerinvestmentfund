@@ -227,8 +227,10 @@ function wireDcf(symbol, data, price) {
   el("dcfForm").addEventListener("input", update);
   update();
   el("dcfToPitch").addEventListener("click", () => {
-    try { sessionStorage.setItem("pif_pitch_prefill", JSON.stringify({ symbol, basePrice: last ? Number(last.toFixed(2)) : null, valuation: `DCF: ${el("dcfG").value}% growth yrs 1 to 5, ${el("dcfGT").value}% terminal, ${el("dcfR").value}% WACC → ${last ? fmtUSD(last) : "n/a"}/share.` })); } catch { /* ignore */ }
-    location.hash = `#/pitches/new/${encodeURIComponent(symbol)}`;
+    // The pitch form asks the server to prefill from these inputs (target, valuation note, size, risks, links back here).
+    const p = params();
+    const q = new URLSearchParams({ from: "dcf", dcf: last ? last.toFixed(2) : "", fcf: p.fcf, g: p.g, gT: p.gT, r: p.r, shares: p.shares, netCash: p.netCash ?? 0 });
+    location.hash = `#/pitches/new/${encodeURIComponent(symbol)}?${q}`;
   });
 }
 

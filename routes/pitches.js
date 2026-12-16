@@ -11,6 +11,7 @@ const portfolio = require("../lib/portfolio");
 const yahoo = require("../lib/sources/yahoo");
 const { readiness } = require("../lib/pitchReadiness");
 const pitchReview = require("../lib/pitchReview");
+const lifecycle = require("../lib/pitchLifecycle");
 
 const router = express.Router();
 
@@ -96,14 +97,45 @@ router.get("/pitches", optionalMember, async (req, res) => {
   res.json(out);
 });
 
-// C1: "Pitch this" from any ticker. Fills what we already know: last price, the Thesis tab's text
-// and target, so the form isn't blank. The DCF value is added client-side (it is the heavy part).
+// "Start a pitch from this": what we already know, with where each field came from. Optional ?from=dcf|whycheap|desk|ask,
+// ?ref=<run id> (ask) and the DCF inputs (dcf, fcf, g, gT, r, shares, netCash) sent by the Valuation tab.
 router.get("/pitches/prefill/:symbol", requireSignedIn, async (req, res) => {
   const symbol = String(req.params.symbol || "").toUpperCase();
   if (!/^[A-Z0-9.\-]{1,10}$/.test(symbol)) return res.status(400).json({ error: "Enter a valid ticker." });
-  const note = await adb.one("SELECT thesis AS thesis, targetPrice AS targetPrice FROM research_notes WHERE symbol = ?", [symbol]);
-  const prices = await latestPrices([symbol]).catch(() => ({}));
-  res.json({ symbol, price: prices[symbol]?.price ?? null, thesis: note?.thesis || "", targetPrice: note?.targetPrice ?? null });
+  const q = req.query;
+  const dcf = q.from === "dcf" ? { value: q.dcf, fcf: q.fcf, g: q.g, gT: q.gT, r: q.r, shares: q.shares, netCash: q.netCash } : null;
+  res.json(await lifecycle.prefill(symbol, { from: q.from, ref: q.ref, dcf, member: req.member }));
+});
+
+// Pitches a buy or sell of this symbol can be linked to, newest first, and the one to pre-select (when exactly one fits).
+router.get("/pitches/candidates/:symbol", requireSignedIn, async (req, res) => {
+  const symbol = String(req.params.symbol || "").toUpperCase();
+  if (!/^[A-Z0-9.\-]{1,10}$/.test(symbol)) return res.status(400).json({ error: "Enter a valid ticker." });
+  res.json(await lifecycle.candidates(symbol, req.query.type === "sell" ? "sell" : "buy"));
+});
+
+// Pitches whose review date has passed or that have a tripped tripwire, with no review written yet.
+router.get("/pitches/review-due", requireSignedIn, async (req, res) => res.json({ rows: await lifecycle.reviewDue() }));
+
+router.get("/pitches/:id/outcome", requireSignedIn, async (req, res) => {
+  const p = await adb.one("SELECT * FROM pitches WHERE id = ?", [req.params.id]);
+  if (!p) return res.status(404).json({ error: "Pitch not found." });
+  res.json(await lifecycle.outcome(p));
+});
+
+router.get("/pitches/:id/review-draft", requireSignedIn, async (req, res) => {
+  const p = await adb.one("SELECT * FROM pitches WHERE id = ?", [req.params.id]);
+  if (!p) return res.status(404).json({ error: "Pitch not found." });
+  const entry = await adb.one("SELECT id FROM decision_journal WHERE kind = 'review' AND pitch_id = ?", [p.id]);
+  res.json({ ...(await lifecycle.reviewDraft(p)), journalId: entry?.id ?? null });
+});
+
+// Writes the post-mortem into the decision journal, linked to the pitch.
+router.post("/pitches/:id/review", requireSignedIn, async (req, res) => {
+  const p = await adb.one("SELECT * FROM pitches WHERE id = ?", [req.params.id]);
+  if (!p) return res.status(404).json({ error: "Pitch not found." });
+  try { res.status(201).json(await lifecycle.writeReview(p, { note: req.body?.note, member: req.member })); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 router.get("/pitches/:id", optionalMember, async (req, res) => {
@@ -180,10 +212,11 @@ router.post("/pitches/:id/status", requireSignedIn, async (req, res) => {
     status = t.passing ? "approved" : "rejected";
     const note = String(req.body?.note || "").trim().slice(0, 1000);
     await adb.run("UPDATE pitches SET status=?, decisionNote=?, decidedAt=?, updatedAt=? WHERE id=?", [status, note, now, now, p.id]);
+    if (status === "approved") await lifecycle.seedFollowThrough(await adb.one("SELECT * FROM pitches WHERE id = ?", [p.id]));
   } else if (action === "executed" && p.status === "approved") {
     status = "executed";
     await adb.run("UPDATE pitches SET status='executed', updatedAt=? WHERE id=?", [now, p.id]);
-    await pitchReview.seedTripwires(p);
+    await lifecycle.seedFollowThrough(await adb.one("SELECT * FROM pitches WHERE id = ?", [p.id]));
   } else if (action === "withdraw" && ["draft", "voting"].includes(p.status)) {
     status = "withdrawn";
     await adb.run("UPDATE pitches SET status='withdrawn', decidedAt=?, updatedAt=? WHERE id=?", [now, now, p.id]);

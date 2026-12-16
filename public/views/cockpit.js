@@ -12,7 +12,7 @@ import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { WIDGETS } from "../widgets/index.js";
 import { fmt } from "../viz/core.js";
 
-export const title = "Cockpit";
+export const title = "Fund summary";
 
 const PERIODS = [["1d", "1D"], ["5d", "5D"], ["mtd", "MTD"], ["1m", "1M"], ["3m", "3M"], ["ytd", "YTD"], ["1y", "1Y"]];
 const CACHE_KEY = "pif_cockpit_last";
@@ -80,9 +80,9 @@ function seg(name, options, current, label) {
 }
 
 export async function mount(container) {
-  const head = () => `${subTabs(PORTFOLIO_TABS, "#/cockpit")}${pageHead("Fund cockpit", "The whole fund at a glance. Hover any chart for detail, click a holding to research it, or customize which panels you see.",
+  const head = () => `${subTabs(PORTFOLIO_TABS, "#/cockpit")}${pageHead("Fund summary", "The whole fund at a glance. Hover any chart for detail, click a holding to research it, or customize which panels you see.",
     `<span id="cpBenchSlot"></span><button type="button" class="btn btn-ghost btn-sm" id="cpCustomize" aria-pressed="false">Customize</button>`)}`;
-  container.innerHTML = head() + `<div class="cockpit-kpis">${skeleton("cards", { rows: 6, label: "Loading the cockpit" })}</div>`;
+  container.innerHTML = head() + `<div class="cockpit-kpis">${skeleton("cards", { rows: 6, label: "Loading the fund summary" })}</div>`;
   await loadDefs();
   layout = readLayout();
 
@@ -94,7 +94,7 @@ export async function mount(container) {
     const c = cacheRead();
     if (c?.data && c.bench === benchParam()) { data = c.data; stale = c.at; }
     else {
-      container.innerHTML = head() + errorState({ title: "Couldn't load the cockpit.", detail: err.message, retryId: "cockpit" });
+      container.innerHTML = head() + errorState({ title: "Couldn't load the fund summary.", detail: err.message, retryId: "cockpit" });
       bindRetry(container, "cockpit", () => mount(container));
       return;
     }
@@ -112,7 +112,7 @@ export async function mount(container) {
 
   container.innerHTML = `${head()}
     ${staleLine(data)}
-    ${stale ? `<p class="basis-note" role="status">Offline: showing the cockpit as of ${esc(new Date(stale).toLocaleString())}.</p>` : ""}
+    ${stale ? `<p class="basis-note" role="status">Offline: showing the fund summary as of ${esc(new Date(stale).toLocaleString())}.</p>` : ""}
     ${kpis(data)}
     <div class="cockpit-toolbar">
       ${seg("period", PERIODS, layout.period, "Period for the map, movers and waterfall")}
@@ -177,7 +177,7 @@ export async function mount(container) {
 
   function renderGrid() {
     if (!layout.widgets.length) {
-      grid.innerHTML = `<div class="widget" data-size="full">${emptyState({ icon: "sliders", title: "No panels on your cockpit", body: "Pick the charts you want to see.", action: { label: "Customize", id: "cpEmptyCustomize" } })}</div>`;
+      grid.innerHTML = `<div class="widget" data-size="full">${emptyState({ icon: "sliders", title: "No panels on your fund summary", body: "Pick the charts you want to see.", action: { label: "Customize", id: "cpEmptyCustomize" } })}</div>`;
       el("cpEmptyCustomize")?.addEventListener("click", () => toggleEdit(true));
       return;
     }
@@ -191,7 +191,7 @@ export async function mount(container) {
     p.hidden = !editing;
     if (!editing) { p.innerHTML = ""; return; }
     const on = new Set(layout.widgets.map((w) => w.key));
-    p.innerHTML = `<div class="cockpit-picker"><h3>Panels on your cockpit</h3>
+    p.innerHTML = `<div class="cockpit-picker"><h3>Panels on your fund summary</h3>
       <ul>${defs.map((d) => `<li><label><input type="checkbox" data-pick="${esc(d.key)}" ${on.has(d.key) ? "checked" : ""}/> <span>${esc(d.title)}<small>${esc(d.description || "")}</small></span></label></li>`).join("")}</ul>
       <div class="picker-actions"><button type="button" class="btn btn-primary btn-sm" id="cpDone">Done</button>
         <button type="button" class="btn btn-ghost btn-sm" id="cpReset">Reset to default</button>
@@ -206,7 +206,7 @@ export async function mount(container) {
     el("cpReset").addEventListener("click", () => {
       layout.widgets = defs.filter((d) => d.defaultOn).map((d) => ({ key: d.key }));
       saveLayout(); renderPicker(); renderGrid();
-      toast("Cockpit reset to the default panels.");
+      toast("Fund summary reset to the default panels.");
     });
   }
 

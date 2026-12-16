@@ -44,14 +44,25 @@ test("every palette page comes from the manifest, and none is hardcoded in comma
 });
 
 test("top-level nav is six sections with the agreed tab counts (D5)", async () => {
-  const { SECTIONS } = await import("../public/nav.js");
+  const nav = await import("../public/nav.js");
+  const { SECTIONS } = nav;
   assert.deepEqual(SECTIONS.map((s) => s.label), ["Today", "Portfolio", "Research", "Ideas", "Market", "Agents"]);
   const n = (k) => SECTIONS.find((s) => s.key === k).tabs.map((t) => t.label);
   assert.deepEqual(n("portfolio"), ["Holdings", "Performance", "Risk", "Allocation & policy", "Transactions"]);
-  assert.deepEqual(n("ideas"), ["Screener", "Watchlists", "Pitches", "Track record", "Paper trading"]);
+  assert.deepEqual(n("ideas"), ["Screen", "Watchlists", "Pitches", "Track record", "Paper trading"]);
   assert.deepEqual(n("market"), ["Overview", "Macro & calendar", "Smart-money signals", "Labs"]);
+  // Labs is jargon: it sits in the Advanced group of the strip, last.
+  assert.deepEqual(nav.tabsFor("market").map((t) => t[1]), ["Overview", "Macro & calendar", "Smart-money signals", "Labs"]);
+  assert.equal(nav.tabsFor("market").find((t) => t[1] === "Labs")[2], "Advanced");
   assert.deepEqual(n("research"), ["Lookup", "Compare", "Theses", "Notes"]);
-  assert.deepEqual(n("agents"), ["Ask PIF (AI)", "Runs", "Agents", "Approvals"]);
+  assert.deepEqual(n("agents"), ["Ask PIF (AI)", "Briefs", "Approvals", "Runs", "More agent tools", "Stats", "Events"]);
+  // Members see Ask / Briefs / Approvals and the tools entry; admins also get Runs, plus Stats and Events under Advanced.
+  const labels = (v) => nav.tabsFor("agents", v).map((t) => t[1]);
+  assert.deepEqual(labels({ ai: true, admin: false }), ["Ask PIF (AI)", "Briefs", "Approvals", "More agent tools"]);
+  assert.deepEqual(labels({ ai: true, admin: true }), ["Ask PIF (AI)", "Briefs", "Approvals", "Runs", "More agent tools", "Stats", "Events"]);
+  assert.deepEqual(labels({ ai: false, admin: false }), []);
+  const tools = nav.SECTIONS.find((s) => s.key === "agents").tabs.find((t) => t.label === "More agent tools");
+  assert.deepEqual(tools.segments.map((g) => g.label), ["Overview", "Workflows", "Templates", "Create agent", "Teams", "Team agents", "Team feed", "Shared memory"]);
   // Nav lands on the first tab of its section (UX-04).
   for (const s of SECTIONS) assert.equal(s.href, s.tabs[0].href, s.key);
   assert.equal(SECTIONS.find((s) => s.key === "ideas").href, "#/screen");
@@ -66,7 +77,50 @@ test("old and renamed hashes redirect to a real page; briefing is folded into To
   assert.equal(nav.redirectFor("#/today"), null);
   for (const to of Object.values(nav.REDIRECTS)) assert.ok(resolves(nav, patterns, to), to);
   // Nothing redirects from a hash that is itself a real route (that would hide the page).
-  for (const from of Object.keys(nav.REDIRECTS)) assert.ok(!resolves(nav, patterns, `#/${from}`), `#/${from} is a real route`);
+  // (Two-part keys like agents/memory go through a `:tab` pattern on purpose; the redirect runs first.)
+  for (const from of Object.keys(nav.REDIRECTS).filter((k) => !k.includes("/"))) assert.ok(!resolves(nav, patterns, `#/${from}`), `#/${from} is a real route`);
+});
+
+test("every old agent, memory, cockpit and screener hash still lands on a real page (nav simplification)", async () => {
+  const { nav, patterns } = await registeredPatterns();
+  // Merged memory browsers: both old hashes go to #/memory and keep their query.
+  assert.equal(nav.redirectFor("#/agent-memory"), "#/memory");
+  assert.equal(nav.redirectFor("#/agent-memory?table=blackboard"), "#/memory");
+  assert.equal(nav.redirectFor("#/agents/memory"), "#/memory");
+  assert.equal(nav.redirectFor("#/memory"), null);
+  assert.equal(nav.redirectFor("#/agents/ask"), null);
+  assert.equal(nav.redirectFor("#/agents/runs/12"), null);
+  // Pages that moved under "More agent tools" or Advanced keep their addresses.
+  for (const h of ["#/agents", "#/agents/ask", "#/agents/briefs", "#/agents/approvals", "#/agents/activity", "#/agents/stats", "#/agents/events",
+    "#/agents/desk", "#/agents/gallery", "#/agents/new", "#/agents/teams", "#/agents/directory", "#/agents/feed", "#/agents/runs/12",
+    "#/feed", "#/memory", "#/memory/AAPL", "#/cockpit", "#/screen", "#/screener", "#/forced-sellers", "#/index-radar", "#/backtest", "#/convergence",
+    "#/signals/matrix", "#/name-matches", "#/theses", "#/data-health"]) assert.ok(resolves(nav, patterns, h) || nav.redirectFor(h), h);
+  // The old memory browser view is gone from e6.js and its route is not registered.
+  const routes = fs.readFileSync(path.join(pub, "routes.d", "e6.js"), "utf8");
+  assert.doesNotMatch(routes, /pattern:\s*"agent-memory"/);
+});
+
+test("Advanced group, plain names and gating truth (nav simplification)", async () => {
+  const nav = await import("../public/nav.js");
+  const adv = [];
+  for (const s of nav.SECTIONS) for (const t of s.tabs) { if (t.advanced) adv.push(t.label); for (const g of t.segments || []) if (g.advanced) adv.push(g.label); }
+  for (const l of ["Labs", "Signal matrix", "Convergence", "Events", "Stats", "Forced sellers"]) assert.ok(adv.includes(l), l);
+  assert.ok(nav.ACCOUNT_ITEMS.find((a) => a.label === "Name matches").advanced);
+  // Advanced pages stay in the palette.
+  const hrefs = new Set(nav.paletteEntries().map((e) => e[1]));
+  for (const h of ["#/index-radar", "#/signals/matrix", "#/convergence", "#/agents/events", "#/agents/stats", "#/forced-sellers", "#/name-matches"]) assert.ok(hrefs.has(h), h);
+  // Cockpit is "Fund summary" under Portfolio; the second screener is "Peer ideas".
+  const port = nav.SECTIONS.find((s) => s.key === "portfolio").tabs.find((t) => t.label === "Holdings");
+  assert.ok(port.segments.some((g) => g.href === "#/cockpit" && g.label === "Fund summary"));
+  const screen = nav.SECTIONS.find((s) => s.key === "ideas").tabs[0];
+  assert.ok(screen.segments.some((g) => g.href === "#/screener" && g.label === "Peer ideas"));
+  assert.ok(!JSON.stringify(nav.SECTIONS).includes("Cockpit summary"));
+  // Theses is open to every member (the view is), so it is not AI-gated in the nav.
+  const theses = nav.SECTIONS.find((s) => s.key === "research").tabs.find((t) => t.label === "Theses");
+  assert.ok(!theses.ai);
+  assert.ok(nav.moreSheetHtml({ ai: false }).includes("Theses"));
+  const names = JSON.stringify(nav.SECTIONS);
+  for (const old of ["Gallery", "Research desk", "Memory browser"]) assert.ok(!names.includes(`"label":"${old}"`), old);
 });
 
 test("sections, bell, account menu and phone More sheet", async () => {
