@@ -586,7 +586,7 @@ export async function mount(container, params, opts = {}) {
         <p class="muted page-desc">${[profile.sector, profile.industry].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</p>
       </div>
       <div class="research-price">
-        <div class="price-tag">${price !== null ? fmtUSD(price) : "—"}</div>
+        ${price !== null ? `<div class="price-tag">${fmtUSD(price)}</div>` : `<div class="muted small">Price unavailable</div>`}
         <div class="small">
           ${data.quote?.changePct != null ? `${signed(data.quote.changePct, fmtPct(data.quote.changePct))} <span class="muted">${["REGULAR", "POST"].includes(data.quote.marketState) ? "today" : "last session"}</span>` : ""}
           ${cs ? `${data.quote?.changePct != null ? " · " : ""}${signed(cs.chg, fmtPct(cs.chg))} <span class="muted">1Y</span>` : ""}
@@ -674,34 +674,67 @@ function mountDocument(body, tctx, target, base) {
     </section>`).join("") + `<p class="rdoc-end muted small">The options chain has its own page: <a href="${base}/options">Options</a></p>`;
 
   const done = new Set();
+  const SECTION_MS = 15000; // a section that has not rendered by then gets an error and a Retry, not a spinner
+  const label = (k) => (TABS.find(([t]) => t === k)?.[1] || k).toLowerCase();
   const renderSection = async (k) => {
     if (done.has(k)) return;
     done.add(k);
     const box = body.querySelector(`#sec-${k} .rdoc-sec-body`);
     if (!box) return;
-    try {
+    // Each attempt renders into its own holder, so a slow attempt that finishes after a timeout or a retry writes to a
+    // detached node instead of over the newer content.
+    const holder = document.createElement("div");
+    holder.className = "rdoc-attempt";
+    box.innerHTML = "";
+    box.append(holder); // attached before the section runs, so code that looks elements up by id finds them
+    // Keep a loading skeleton in place until the section has content, so the reader never sees a blank block.
+    if (k !== "overview") holder.innerHTML = skeleton("rows", { rows: 3, label: `Loading ${label(k)}` });
+    const work = (async () => {
       if (k === "overview") {
-        renderOverview(box, tctx);
+        renderOverview(holder, tctx);
         if (can("member")) {
           const mem = document.createElement("section");
-          box.querySelector(".research-layout")?.before(mem);
-          import("./research/dossierCard.js").then((m) => mem.isConnected && m.render(mem, { symbol })).catch(() => mem.remove());
+          holder.querySelector(".research-layout")?.before(mem);
+          import("./research/dossierCard.js").then((m) => mem.isConnected && m.render(mem, { symbol: tctx.symbol })).catch(() => mem.remove());
         }
-      } else if (k === "thesis") renderThesisTab(box, tctx);
+      } else if (k === "thesis") renderThesisTab(holder, tctx);
       else {
         const mod = await TAB_LOADERS[k]();
-        if (!box.isConnected) return;
-        await mod.render(box, tctx);
+        await mod.render(holder, tctx);
       }
-      if (["overview", "financials", "valuation"].includes(k)) addJumpNav(box);
+    })();
+    let timer;
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "section-timeout" })), SECTION_MS); });
+    const fail = (err) => {
+      holder.remove();
+      const timedOut = err?.code === "section-timeout";
+      box.innerHTML = errorState({ title: timedOut ? `${label(k)[0].toUpperCase()}${label(k).slice(1)} is taking too long to load.` : `Couldn't load ${label(k)}.`, detail: timedOut ? "A data source is slow or unreachable right now. The rest of the page is unaffected." : err?.message, retryId: `sec-${k}` });
+      bindRetry(box, `sec-${k}`, () => { done.delete(k); box.innerHTML = skeleton("rows", { rows: 3, label: `Loading ${label(k)}` }); renderSection(k); });
+    };
+    try {
+      await Promise.race([work, timeout]);
+      if (!box.isConnected) return;
+      if (["overview", "financials", "valuation"].includes(k)) addJumpNav(holder);
     } catch (err) {
-      box.innerHTML = `<p class="muted small page-pad">Couldn't load this section: ${esc(err.message)}</p>`;
-    }
+      if (box.isConnected) fail(err);
+    } finally { clearTimeout(timer); }
   };
 
   renderSection("overview");
   if (target !== "overview") {
-    renderSection(target).then(() => body.querySelector(`#sec-${target}`)?.scrollIntoView({ block: "start" }));
+    // Deep link (e.g. an alert): go to the section now, while it loads, then settle on it again once it has content
+    // (the page grows as sections fill in) and highlight it so the reader can see where they landed.
+    const sec = () => body.querySelector(`#sec-${target}`);
+    requestAnimationFrame(() => sec()?.scrollIntoView({ block: "start" }));
+    renderSection(target).then(() => {
+      const el2 = sec();
+      if (!el2) return;
+      el2.scrollIntoView({ block: "start" });
+      el2.classList.add("is-target");
+      el2.querySelector(".rdoc-h")?.setAttribute("tabindex", "-1");
+      el2.querySelector(".rdoc-h")?.focus({ preventScroll: true });
+      setTimeout(() => el2.classList.remove("is-target"), 3500);
+    });
   }
   // Sections render a screen ahead of the reader.
   const lazy = new IntersectionObserver((entries) => entries.forEach((e) => {

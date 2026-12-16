@@ -1,4 +1,5 @@
 const express = require("express");
+const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
 const finnhub = require("../lib/sources/finnhub");
 const { scoreInsiders } = require("../lib/insiderSignals");
@@ -7,7 +8,7 @@ const router = express.Router();
 router.param("symbol", require("../lib/symbol").symbolParam);
 
 // Insider signal for one ticker (classified history + score + reasons).
-router.get("/insiders/:symbol/signal", async (req, res) => {
+router.get("/insiders/:symbol/signal", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const rows = await finnhub.getInsiderHistory(symbol);
@@ -32,7 +33,7 @@ router.get("/insider-signals", async (req, res) => {
   res.json({ scope, rows });
 });
 
-router.get("/insiders/:symbol", async (req, res) => {
+router.get("/insiders/:symbol", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const transactions = await finnhub.getInsiderTransactions(symbol);

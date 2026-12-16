@@ -308,7 +308,9 @@ el("jumpForm").addEventListener("submit", (e) => {
     el("jumpInput").focus();
     return;
   }
-  location.hash = `#/research/${encodeURIComponent(symbol)}`;
+  location.hash = `#/research/${encodeURIComponent(symbol)}/overview`; // a search opens Overview, not the last tab you used
+  document.querySelectorAll("#jumpForm .tp-list").forEach((l) => l.classList.add("hidden"));
+  el("jumpInput").setAttribute("aria-expanded", "false");
   el("jumpInput").value = "";
   el("jumpInput").blur();
   closeSearch();

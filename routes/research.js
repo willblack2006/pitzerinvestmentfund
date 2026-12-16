@@ -8,6 +8,7 @@ const { cached } = require("../lib/cache");
 const { scanRedFlags, summarize: summarizeFlags, relevantText, CHECKS: FLAG_CHECKS } = require("../lib/redFlags");
 const { getCached } = require("../lib/cache");
 const { rankSymbols, directoryMatches } = require("../lib/symbolSearch");
+const { deadline } = require("../lib/deadline");
 const { scoreEstimateRevisions } = require("../lib/estimateRevision");
 const { compareFilingSections } = require("../lib/filingDiff");
 const { parseCoverPage, buildActivistAlerts, FORMS: ACTIVIST_FORMS } = require("../lib/activistFilings");
@@ -117,7 +118,9 @@ router.get("/symbols/search", async (req, res) => {
   if (!q) return res.json({ q, results: [] });
   const owned = (await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol);
   const watched = (await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol);
-  const [dir, yh] = await Promise.allSettled([sec.getCompanyDirectory(), yahoo.search(q)]);
+  // A slow source must not hold the dropdown: give each a few seconds, then answer with what we have.
+  const slow = (p, ms = 4000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("search source timed out")), ms).unref?.())]);
+  const [dir, yh] = await Promise.allSettled([slow(sec.getCompanyDirectory()), slow(yahoo.search(q))]);
   const directory = settledValue(dir) || [];
   const names = new Map(directory.map((r) => [r.ticker, r.name]));
   const candidates = [
@@ -159,7 +162,7 @@ router.get("/research/:symbol/bars", async (req, res) => {
 });
 
 // Price / trailing EPS against its own history (weekly), for the Valuation tab.
-router.get("/research/:symbol/pe-history", async (req, res) => {
+router.get("/research/:symbol/pe-history", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const [facts, bars] = await Promise.all([sec.getCompanyFacts(symbol), yahoo.getChart(symbol, "max", "1wk")]);
@@ -294,7 +297,7 @@ async function overviewFlags(symbol, quickFilings) {
   return { ...summarizeFlags(flags), full: false };
 }
 
-router.get("/research/:symbol/red-flags", async (req, res) => {
+router.get("/research/:symbol/red-flags", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const r = await redFlagsFor(symbol);
@@ -332,7 +335,7 @@ async function filingDiffFor(symbol, form) {
   });
 }
 
-router.get("/research/:symbol/filing-diff", async (req, res) => {
+router.get("/research/:symbol/filing-diff", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   const form = req.query.form === "10-Q" ? "10-Q" : "10-K";
   try {
@@ -373,7 +376,7 @@ async function activistFilingsFor(symbol, { withCoverPages = true, sinceDays = 3
   });
 }
 
-router.get("/research/:symbol/activist-filings", async (req, res) => {
+router.get("/research/:symbol/activist-filings", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     res.json({ symbol, filings: await activistFilingsFor(symbol) });
@@ -410,7 +413,7 @@ async function supplyChainFor(symbol) {
   });
 }
 
-router.get("/research/:symbol/supply-chain", async (req, res) => {
+router.get("/research/:symbol/supply-chain", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     res.json({ symbol, ...(await supplyChainFor(symbol)) });
@@ -452,7 +455,7 @@ router.get("/research/:symbol/options", async (req, res) => {
 });
 
 // Peer comparison table: the company plus up to 8 peers on one set of metrics.
-router.get("/research/:symbol/comps", async (req, res) => {
+router.get("/research/:symbol/comps", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   let peers = [];
   try { peers = await yahoo.getPeers(symbol); } catch { /* none */ }
@@ -484,7 +487,7 @@ router.get("/research/:symbol/comps", async (req, res) => {
 });
 
 // Risk vs the benchmark and the company's sector ETF.
-router.get("/research/:symbol/risk", async (req, res) => {
+router.get("/research/:symbol/risk", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   let benchmark;
   try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
@@ -521,7 +524,7 @@ router.get("/research/:symbol/risk", async (req, res) => {
 });
 
 // Recent filings with any cached AI summaries attached.
-router.get("/research/:symbol/filings", async (req, res) => {
+router.get("/research/:symbol/filings", deadline(), async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const filings = await sec.getRecentFilings(symbol);

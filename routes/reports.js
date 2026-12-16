@@ -2,6 +2,7 @@
 const express = require("express");
 const { requireSignedIn } = require("../middleware/auth");
 const reports = require("../lib/reports");
+const { deadline } = require("../lib/deadline");
 
 const router = express.Router();
 router.param("symbol", require("../lib/symbol").symbolParam);
@@ -13,7 +14,7 @@ router.get("/reports/fund.csv", requireSignedIn, async (req, res) => {
   res.send(reports.fundCsv(r));
 });
 router.get("/reports/position/:symbol", requireSignedIn, async (req, res) => res.json(await reports.onePager(req.params.symbol)));
-router.get("/reports/pack", requireSignedIn, async (req, res) => res.json(await reports.pack(req.query)));
+router.get("/reports/pack", requireSignedIn, deadline({ ms: 25000 }), async (req, res) => res.json(await reports.pack(req.query)));
 
 router.autoMount = true;
 module.exports = router;

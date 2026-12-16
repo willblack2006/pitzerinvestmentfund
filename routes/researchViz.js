@@ -10,6 +10,7 @@ const finnhub = require("../lib/sources/finnhub");
 const fundamentals = require("../lib/fundamentals");
 const { dcfValue } = require("../lib/dcf");
 const viz = require("../lib/researchViz");
+const { deadline } = require("../lib/deadline");
 
 const router = express.Router();
 router.param("symbol", require("../lib/symbol").symbolParam);
@@ -35,13 +36,20 @@ async function agentRunsFor(symbol, from) {
     ORDER BY createdAt LIMIT 200`, [symbol, from]);
 }
 
+// One slow source must not hold every layer of the chart: each gets SOURCE_MS, then counts as failed ("timed out").
+const SOURCE_MS = () => { const n = parseInt(process.env.VIZ_SOURCE_MS, 10); return n > 0 ? n : 8000; };
+const within = (p, ms = SOURCE_MS(), what = "source") => {
+  let t;
+  return Promise.race([Promise.resolve(p), new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} timed out`)), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
+};
+
 async function annotationsFor(symbol, { years = 5 } = {}) {
   const from = new Date(Date.now() - years * 365.25 * 864e5).toISOString().slice(0, 10);
   const [filings, insiders, dividends, qs] = await Promise.allSettled([
-    sec.getAllRecentFilings(symbol),
-    finnhub.apiKey() ? finnhub.getInsiderHistory(symbol) : Promise.reject(new Error("FINNHUB_API_KEY not configured")),
-    yahoo.getDividendEvents(symbol),
-    yahoo.getQuoteSummary(symbol),
+    within(sec.getAllRecentFilings(symbol), undefined, "SEC filings"),
+    finnhub.apiKey() ? within(finnhub.getInsiderHistory(symbol), undefined, "Insider history") : Promise.reject(new Error("FINNHUB_API_KEY not configured")),
+    within(yahoo.getDividendEvents(symbol), undefined, "Dividends"),
+    within(yahoo.getQuoteSummary(symbol), undefined, "Company data"),
   ]);
   const q = val(qs);
   const history = (q?.earningsHistory?.history || []).map((h) => ({
@@ -65,7 +73,7 @@ async function annotationsFor(symbol, { years = 5 } = {}) {
   return out;
 }
 
-router.get("/research/:symbol/annotations", async (req, res) => {
+router.get("/research/:symbol/annotations", deadline({ ms: 12000 }), async (req, res) => {
   const symbol = symbolParam(req, res);
   if (!symbol) return;
   res.json(await annotationsFor(symbol));
@@ -117,7 +125,7 @@ async function compsFor(symbol) {
   return symbols.map((s, i) => ({ symbol: s, ...(val(got[i]) || {}) }));
 }
 
-router.get("/research/:symbol/valuation-viz", async (req, res) => {
+router.get("/research/:symbol/valuation-viz", deadline(), async (req, res) => {
   const symbol = symbolParam(req, res);
   if (!symbol) return;
   res.json(await valuationVizFor(symbol));
