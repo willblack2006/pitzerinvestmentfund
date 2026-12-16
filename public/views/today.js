@@ -1,3 +1,4 @@
+import { ptDay, greetingFor, daysFromToday, dayText, ago as agoPt } from "../ui/dates.js";
 import { el, esc, api, fmtUSD, safeUrl, getPref, setPref, can, currentMember, skeleton, errorState, bindRetry, emptyState } from "../shared.js";
 import { outage, sourceLine } from "../ui/states.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
@@ -25,15 +26,8 @@ const ny = (d = new Date()) => Object.fromEntries(new Intl.DateTimeFormat("en-US
 const dayLabel = (iso, todayIso) => (iso === todayIso ? "Today" : new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }));
 const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const clock = (iso) => (iso ? `${new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "");
-const ago = (iso) => {
-  if (!iso) return "";
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 60) return `${Math.max(mins, 1)}m ago`;
-  if (mins < 48 * 60) return `${Math.round(mins / 60)}h ago`;
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-};
-const nyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-const daysUntil = (iso) => Math.round((new Date(`${iso}T12:00:00Z`) - new Date(`${nyToday()}T12:00:00Z`)) / 864e5);
+const ago = (iso) => (iso ? agoPt(iso) : "");
+const daysUntil = (iso) => daysFromToday(iso);
 const ext = (url, html, cls = "") => `<a ${cls ? `class="${cls}" ` : ""}href="${safeUrl(url)}" target="_blank" rel="noopener">${html}<span class="sr-only"> (opens in new tab)</span></a>`;
 
 // Day change with a sign. Only broad indices and our own holdings get green/red (up is
@@ -95,10 +89,7 @@ function marketClock() {
   if (!weekend && mins < 960) return { open: false, text: "Market closed today" };
   return { open: false, text: weekend || t.weekday === "Fri" ? "Market closed · opens Monday 9:30 AM ET" : "Market closed · opens tomorrow 9:30 AM ET" };
 }
-function greeting() {
-  const h = Number(ny().hour) % 24;
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
+const greeting = () => greetingFor();
 
 // ---- Edition picker: ‹ day › and Premarket | Midday | Postmarket ----
 
@@ -268,8 +259,10 @@ function holdingsNewsSection(ed) {
     </section>`;
 }
 
+// Same source as the 30-second read: the captured edition's numbers when an edition is shown, else live. Mixing the
+// two put -0.86% and -0.87% on one screen.
 function portfolioSection() {
-  const p = live?.portfolio;
+  const p = current?.edition?.portfolio || live?.portfolio;
   if (!p) return "";
   const total = p.up + p.down || 1;
   const row = (r) => `<li>${logo(r.symbol, 22)}<a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a><span>${change(r.changePct, "market")}</span></li>`;
@@ -290,8 +283,8 @@ function portfolioSection() {
 function onDeckSection() {
   if (!live) return "";
   const fed = live.fed || {};
-  const todayIso = nyToday();
-  const when = (iso) => { const d = daysUntil(iso); return d === 0 ? "Today" : d === 1 ? "Tomorrow" : new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }); };
+  const todayIso = ptDay();
+  const when = (iso) => { const d = daysUntil(iso); return d === 0 ? "Today" : d === 1 ? "Tomorrow" : d > 1 && d < 7 ? `${dayText(iso)} (in ${d} days)` : dayText(iso); };
   const items = live.upcoming.map((e) => ({ date: e.date, html: e.symbol ? `<a href="#/research/${encodeURIComponent(e.symbol)}">${esc(e.title)}</a>${e.detail ? ` <span class="muted">· ${esc(e.detail)}</span>` : ""}` : esc(e.title) }));
   return `
     <section class="panel" aria-labelledby="od-h">

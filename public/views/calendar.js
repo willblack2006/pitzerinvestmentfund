@@ -1,3 +1,4 @@
+import { ptDay } from "../ui/dates.js";
 import { esc, api, pageHead, subTabs, skeleton, errorState, bindRetry } from "../shared.js";
 import { MARKET_TABS } from "./insiders.js";
 import { getView, setView } from "../ui/table.js";
@@ -13,7 +14,7 @@ let last = null; // { events, owned, watched, mine } from the latest load
 let keyHandler = null;
 
 const eventSymbol = (e) => (e.type === "earnings" || e.type === "ex-dividend" ? e.title.split(" ")[0] : null);
-export function filterEvents(events, { scope, symbol, week, owned = [], watched = [], mine = [] }, today = new Date().toISOString().slice(0, 10)) {
+export function filterEvents(events, { scope, symbol, week, owned = [], watched = [], mine = [] }, today = ptDay()) {
   const end = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
   return events.filter((e) => {
     const sym = eventSymbol(e);
@@ -122,7 +123,7 @@ function paint(box, r) {
 const persist = () => setView({ view: state.view, months: String(state.months), scope: state.scope, symbol: state.symbol, week: state.week }, DEFAULTS, "calendar");
 
 function jumpToday() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ptDay();
   const el = [...document.querySelectorAll("#calBody [data-ev]")].find((x) => x.dataset.ev.split("|")[0] >= today);
   if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus?.({ preventScroll: true }); } else toast("No upcoming events in this view.", { type: "info" });
 }

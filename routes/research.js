@@ -24,6 +24,8 @@ const { getRiskFree } = require("../lib/sources/fred");
 const benchmarks = require("../lib/benchmarks");
 const { benchmarkFor } = require("../lib/prefs");
 
+const { researchCanonical, pegFromSummary } = require("../lib/metrics/canonical");
+
 const router = express.Router();
 router.param("symbol", require("../lib/symbol").symbolParam);
 
@@ -37,6 +39,16 @@ const raw = (v) => {
   return v ?? null;
 };
 const errOf = (r) => (r.status === "rejected" ? String(r.reason?.message || r.reason) : null);
+
+// The stored Finviz row and Finnhub comp metrics for one stock, each best effort (null when absent).
+async function otherSources(symbol) {
+  const [fv, fh] = await Promise.allSettled([
+    require("../lib/data/screen").universeRows().then((rows) => rows.find((r) => r.symbol === symbol) || null),
+    finnhub.apiKey() ? finnhub.getCompMetrics(symbol) : Promise.resolve(null),
+  ]);
+  const row = settledValue(fv);
+  return { finviz: row ? { ...row, as_of: row.as_of ? String(row.as_of).slice(0, 10) : null } : null, finnhub: settledValue(fh) };
+}
 
 // Everything the "Street" panel needs, flattened out of Yahoo's quoteSummary modules.
 function streetView(qs, price) {
@@ -89,7 +101,7 @@ function streetView(qs, price) {
     },
     shortInterest: { pctFloat: raw(ks.shortPercentOfFloat), ratio: raw(ks.shortRatio), shares: raw(ks.sharesShort), priorShares: raw(ks.sharesShortPriorMonth), asOf: ks.dateShortInterest?.fmt || null },
     keyStats: {
-      beta: raw(ks.beta), forwardPE: raw(ks.forwardPE), peg: raw(ks.pegRatio), evToEbitda: raw(ks.enterpriseToEbitda), evToRevenue: raw(ks.enterpriseToRevenue),
+      beta: raw(ks.beta), forwardPE: raw(ks.forwardPE), peg: pegFromSummary(qs), evToEbitda: raw(ks.enterpriseToEbitda), evToRevenue: raw(ks.enterpriseToRevenue),
       priceToBook: raw(ks.priceToBook), enterpriseValue: raw(ks.enterpriseValue), sharesOutstanding: raw(ks.sharesOutstanding),
       grossMargin: raw(fd.grossMargins), operatingMargin: raw(fd.operatingMargins), profitMargin: raw(fd.profitMargins),
       roe: raw(fd.returnOnEquity), revenueGrowth: raw(fd.revenueGrowth), earningsGrowth: raw(fd.earningsGrowth),
@@ -190,6 +202,9 @@ router.get("/research/:symbol", async (req, res) => {
   const price = quote?.price ?? raw(qs?.financialData?.currentPrice) ?? chartPoints.at(-1)?.close ?? null;
   const marketCap = raw(qs?.summaryDetail?.marketCap) ?? raw(qs?.price?.marketCap);
   const closes = chartPoints.map((p) => p.close);
+  const analysis = fundamentals.analyze(factsValue, { marketCap });
+  const others = await otherSources(symbol);
+  const canonical = researchCanonical({ qs, price, marketCap, ttmFcf: analysis?.ttm?.fcf ?? null, finnhub: others.finnhub, finviz: others.finviz });
 
   res.json({
     symbol,
@@ -212,7 +227,8 @@ router.get("/research/:symbol", async (req, res) => {
     street: streetView(qs, price),
     technicals: closes.length ? { sma50: analytics.sma(closes, 50), sma200: analytics.sma(closes, 200), price } : null,
     financials: factsValue,
-    analysis: fundamentals.analyze(factsValue, { marketCap }),
+    analysis,
+    canonical,
     chart: chartPoints,
     news: settledValue(news) || [],
     peers: settledValue(peers) || [],
@@ -444,13 +460,27 @@ router.get("/research/:symbol/comps", async (req, res) => {
   const symbols = [...new Set([symbol, ...peers.slice(0, 8), ...extra])].slice(0, 12);
   const results = await Promise.allSettled(symbols.map((s) => finnhub.getCompMetrics(s)));
   const rows = symbols.map((s, i) => ({ symbol: s, ...(settledValue(results[i]) || {}), error: errOf(results[i]) }));
+  // Finnhub's peTTM has matched the forward P/E on some names: never show it as trailing when it equals forward.
+  for (const r of rows) if (Number.isFinite(r.peTTM) && Number.isFinite(r.forwardPE) && Math.abs(r.peTTM - r.forwardPE) < 0.05) r.peTTM = null;
+  // The company's own row uses the same canonical values as the Overview, so one metric has one value on the page.
+  let selfCanonical = null;
+  try {
+    const self = rows.find((r) => r.symbol === symbol);
+    const [qs, others] = await Promise.all([yahoo.getQuoteSummary(symbol).catch(() => null), otherSources(symbol)]);
+    selfCanonical = researchCanonical({ qs, finnhub: others.finnhub, finviz: others.finviz });
+    if (self && !self.error) {
+      if (selfCanonical.pe.value != null) self.peTTM = selfCanonical.pe.value;
+      if (selfCanonical.forwardPe.value != null) self.forwardPE = selfCanonical.forwardPe.value;
+      if (selfCanonical.evEbitda.value != null) self.evEbitda = selfCanonical.evEbitda.value;
+    }
+  } catch { /* keep the Finnhub row */ }
   const metrics = ["peTTM", "forwardPE", "psTTM", "evEbitda", "pfcf", "pb", "grossMargin", "operatingMargin", "netMargin", "roe", "revenueGrowth", "epsGrowth", "dividendYield", "return1Y"];
   const median = {};
   for (const m of metrics) {
     const vals = rows.filter((r) => r.symbol !== symbol && Number.isFinite(r[m]) && r[m] > -1e6).map((r) => r[m]).sort((a, b) => a - b);
     median[m] = vals.length ? (vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2) : null;
   }
-  res.json({ symbol, rows, peerMedian: median, keyMissing: !finnhub.apiKey() });
+  res.json({ symbol, rows, peerMedian: median, canonical: selfCanonical ? { pe: selfCanonical.pe, forwardPe: selfCanonical.forwardPe, evEbitda: selfCanonical.evEbitda } : null, keyMissing: !finnhub.apiKey() });
 });
 
 // Risk vs the benchmark and the company's sector ETF.

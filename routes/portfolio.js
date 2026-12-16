@@ -313,14 +313,16 @@ router.delete("/price-alerts/:id", requireSignedIn, async (req, res) => {
 // Meeting brief: what moved since the last meeting, what's waiting on a decision, what's next.
 router.get("/meeting-brief", async (req, res) => {
   const { movesSince } = require("../lib/meetingBrief");
-  const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || "") ? req.query.since : new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || "") ? req.query.since : require("../lib/pacific").ptDay(new Date(Date.now() - 7 * 864e5));
   const positions = await adb.many("SELECT symbol, shares FROM positions");
   const symbols = positions.map((p) => p.symbol);
   const [hist, quotes] = await Promise.all([histories(symbols, "1y"), latestPrices(symbols)]);
   const prices = Object.fromEntries(Object.entries(quotes).map(([s, q]) => [s, q.price]));
-  const moves = movesSince(hist, positions, since, prices);
-  const startTotal = moves.reduce((s, r) => s + (r.startValue || 0), 0);
-  const endTotal = moves.reduce((s, r) => s + (r.value || 0), 0);
+  const cash = Number((await require("../lib/settings").getSettings().catch(() => ({}))).cash) || 0;
+  const moves = movesSince(hist, positions, since, prices, cash);
+  // Whole fund including cash (cash held flat), the basis used for weights everywhere.
+  const startTotal = moves.reduce((s, r) => s + (r.startValue || 0), 0) + cash;
+  const endTotal = moves.reduce((s, r) => s + (r.value || 0), 0) + cash;
   let earnings = [];
   try {
     const to = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
@@ -329,6 +331,7 @@ router.get("/meeting-brief", async (req, res) => {
   res.json({
     since,
     holdingsChangePct: startTotal ? endTotal / startTotal - 1 : null,
+    basis: "nav",
     moves,
     voting: await adb.many("SELECT id, symbol, direction, author FROM pitches WHERE status = 'voting'"),
     awaitingExecution: await adb.many("SELECT id, symbol, direction, author, decidedAt FROM pitches WHERE status = 'approved'"),

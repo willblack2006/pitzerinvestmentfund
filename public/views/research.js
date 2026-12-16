@@ -1,3 +1,5 @@
+import { daysFromToday } from "../ui/dates.js";
+import { differMarker } from "../ui/canonical.js";
 import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { destroyAll } from "../charts.js";
@@ -106,24 +108,33 @@ function renderOverview(c, { symbol, data, fund, price }) {
   const daysToEarnings = next ? Math.ceil((new Date(next) - new Date()) / 864e5) : null;
 
   const base = `#/research/${encodeURIComponent(symbol)}`;
+  // One value per metric, picked on the server; a marker lists the other sources when they disagree.
+  const cn = data.canonical || {};
+  const cv = (m, fallback) => (cn[m] && cn[m].value != null ? cn[m].value : fallback);
+  const dm = (m, f) => differMarker(cn[m], f);
+  const peV = cv("pe", num(sd.trailingPE)), fwdV = cv("forwardPe", num(keyStats.forwardPE)), betaV = cv("beta", st?.keyStats?.beta ?? null);
+  const targetV = cv("target", st?.targets?.mean ?? null);
+  const upsideV = targetV && price ? targetV / price - 1 : st?.targets?.upside ?? null;
+  const nextEarn = cn.earningsDate?.value || next;
+  const daysToNext = nextEarn ? daysFromToday(nextEarn) : null;
 
   c.innerHTML = `
     <div class="research-top">${priceTerminalHtml(symbol)}</div>
 
     <section class="keystats" aria-label="Key statistics">
       ${ks("Market cap", fmtCompact(num(sd.marketCap)))}
-      ${ks("P/E", num(sd.trailingPE)?.toFixed(1) ?? "—", num(keyStats.forwardPE) ? `Forward ${num(keyStats.forwardPE).toFixed(1)}` : "", `${base}/valuation`)}
+      ${ks("P/E", `${peV != null ? peV.toFixed(1) : "—"}${dm("pe", (v) => v.toFixed(1))}`, fwdV ? `Forward ${fwdV.toFixed(1)}${dm("forwardPe", (v) => v.toFixed(1))}` : "", `${base}/valuation`)}
       ${rangeStat(num(sd.fiftyTwoWeekLow), num(sd.fiftyTwoWeekHigh), price)}
-      ${ks("Dividend yield", num(sd.dividendYield) ? `${(num(sd.dividendYield) * 100).toFixed(2)}%` : "—", st?.exDividendDate ? `Ex-div ${esc(st.exDividendDate)}` : "")}
+      ${ks("Dividend yield", cv("dividendYield", num(sd.dividendYield)) ? `${(cv("dividendYield", num(sd.dividendYield)) * 100).toFixed(2)}%` : "—", `${st?.exDividendDate ? `Ex-div ${esc(st.exDividendDate)}` : ""}${dm("dividendYield", (v) => `${(v * 100).toFixed(2)}%`)}`)}
       ${ks("Analyst consensus", consensus ? consensus.label : "—",
         consensus ? `${consensus.buy} buy · ${consensus.hold} hold · ${consensus.sell} sell<span class="consensus-bar" aria-hidden="true"><span style="flex:${consensus.buy}" class="c-buy"></span><span style="flex:${consensus.hold}" class="c-hold"></span><span style="flex:${consensus.sell}" class="c-sell"></span></span>` : "", `${base}/street`)}
-      ${ks("Upside to target", st?.targets?.upside != null ? signed(st.targets.upside * 100, fmtPct(st.targets.upside * 100), { neutral: true }) : "—", st?.targets?.mean ? `Mean ${fmtUSD(st.targets.mean)} · ${st.targets.analysts} analysts` : "", `${base}/street`)}
-      ${ks("Next earnings", next ? esc(next) : "—", daysToEarnings !== null ? `${daysToEarnings >= 0 ? `in ${daysToEarnings} days` : "date passed"}${st.nextEarnings.estimated ? " (estimated)" : ""}` : "", `${base}/street`)}
+      ${ks("Upside to target", upsideV != null ? signed(upsideV * 100, fmtPct(upsideV * 100), { neutral: true }) : "—", targetV ? `Mean ${fmtUSD(targetV)}${dm("target", fmtUSD)}${st?.targets?.analysts ? ` · ${st.targets.analysts} analysts` : ""}` : "", `${base}/street`)}
+      ${ks("Next earnings", nextEarn ? esc(nextEarn) : "—", daysToNext !== null ? `${daysToNext >= 0 ? `in ${daysToNext} days` : "date passed"}${st?.nextEarnings?.estimated ? " (estimated)" : ""}${dm("earningsDate", esc)}` : "", `${base}/street`)}
       ${fin
         ? ks("ROE (last FY)", fmtRatio(lastFy?.roe), "Key return metric for financials", `${base}/financials`)
         : ks("ROIC (last FY)", fmtRatio(lastFy?.roic), lastFy ? `FCF margin ${fmtRatio(lastFy.fcfMargin)}` : "", `${base}/financials`)}
       ${ks("Piotroski F-score", an?.piotroski && !fin ? `${an.piotroski.score}/${an.piotroski.outOf}` : "—", an?.piotroski && !fin ? an.piotroski.verdict : fin ? "Not meaningful for financials" : "", `${base}/financials`)}
-      ${ks("Beta", st?.keyStats?.beta != null ? st.keyStats.beta.toFixed(2) : "—", "vs the market, from Yahoo", `${base}/risk`)}
+      ${ks("Beta", betaV != null ? betaV.toFixed(2) : "—", `vs the market${dm("beta", (v) => v.toFixed(2))}`, `${base}/risk`)}
     </section>
     ${signalsGlanceHtml()}
 

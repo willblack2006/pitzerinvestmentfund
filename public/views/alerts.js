@@ -1,3 +1,4 @@
+import { ptDay, ago as agoPt } from "../ui/dates.js";
 import { staleLine } from "../ui/states.js";
 import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtPct, signed, icon, errorState, bindRetry, skeleton } from "../shared.js";
 
@@ -5,7 +6,7 @@ import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtP
 let lastMeeting = null;
 try { lastMeeting = localStorage.getItem("pif_meeting_since"); } catch { /* ignore */ }
 let briefSince = lastMeeting;
-const isoDaysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const isoDaysAgo = (n) => ptDay(new Date(Date.now() - n * 864e5));
 const STALE_HOURS = 36;
 
 async function loadBrief() {
@@ -30,10 +31,10 @@ async function loadBrief() {
   const movers = b.moves.filter((m) => m.changePct != null).slice(0, 6);
   const pitchLink = (p) => `<a href="#/pitches/${p.id}">${esc(p.direction.toUpperCase())} ${esc(p.symbol)}</a>`;
   box.innerHTML = `
-    <p class="small">Current holdings since ${esc(b.since)}: <strong>${pct(b.holdingsChangePct)}</strong> <span class="muted">(today's positions; ignores trades made in between)</span></p>
+    <p class="small">The fund since ${esc(b.since)}: <strong>${pct(b.holdingsChangePct)}</strong> <span class="muted">(share of fund value, cash included; today's positions, ignores trades made in between)</span></p>
     <div class="table-scroll"><table class="mini-table">
       <caption class="cap">Biggest effects on the fund since then</caption>
-      <thead><tr><th scope="col">Ticker</th><th scope="col" class="num">Price move</th><th scope="col" class="num">Effect on fund</th></tr></thead>
+      <thead><tr><th scope="col">Ticker</th><th scope="col" class="num">Price move</th><th scope="col" class="num">Effect on fund (of NAV)</th></tr></thead>
       <tbody>${movers.map((m) => `<tr><th scope="row"><a class="symbol-cell" href="#/research/${encodeURIComponent(m.symbol)}">${esc(m.symbol)}</a></th><td class="num">${pct(m.changePct)}</td><td class="num">${pct(m.contributionPct)}</td></tr>`).join("")}</tbody>
     </table></div>
     <ul class="link-list small">
@@ -52,13 +53,7 @@ export const ICON = Object.fromEntries(Object.entries(ICON_NAME).map(([k, n]) =>
 // Each alert opens the research tab whose panel explains it.
 export const TAB = { tripwire: "/thesis", earnings: "/street", revision: "/street", insider: "/ownership", activist: "/ownership", target: "/thesis", short: "/risk", filingchange: "/filings", redflag: "/filings" };
 
-function timeAgo(iso) {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
-}
+const timeAgo = (iso) => agoPt(iso);
 
 // Attention spikes are explained by the "Attention spikes" panel on Holdings.
 export function alertHref(a) {

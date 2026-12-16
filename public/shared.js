@@ -11,10 +11,12 @@ export const fmtUSD = (n, digits = 2) => (ok(n) ? `${sgn(n)}${Math.abs(n).toLoca
 // Signed percent points: 1.234 -> "+1.23%", -1.234 -> "−1.23%".
 export const fmtPct = (n, digits = 2) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
 // Unsigned percent points (negatives keep the minus): 12.34 -> "12.3%".
-export const fmtPctPts = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}%` : DASH);
+// A value that rounds to zero shows no sign ("-0.0%" reads as a bug).
+const zeroAt = (n, digits) => Number(Math.abs(n).toFixed(digits)) === 0;
+export const fmtPctPts = (n, digits = 1) => (ok(n) ? `${n < 0 && !zeroAt(n, digits) ? MINUS : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
 export const fmtNum = (n) => (ok(n) ? n.toLocaleString("en-US").replace(/^-/, MINUS) : DASH);
 // Ratios stored as fractions (0.123 -> "12.3%").
-export const fmtRatio = (n, digits = 1) => (ok(n) ? `${sgn(n)}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
+export const fmtRatio = (n, digits = 1) => (ok(n) ? `${n < 0 && !zeroAt(n * 100, digits) ? MINUS : ""}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
 export const fmtSignedRatio = (n, digits = 1) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
 export const fmtX = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}×` : DASH);
 // Compact money: 1.5e9 -> "$1.5B", -2e9 -> "−$2.0B" (never "$-2000M").

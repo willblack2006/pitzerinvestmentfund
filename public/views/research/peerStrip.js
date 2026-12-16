@@ -15,7 +15,7 @@ export async function mountPeerStrip(target, symbol) {
   if (!d.ok) { target.innerHTML = `<section class="panel peer-strip" aria-label="Peer valuation"><p class="pf-sub">Peer valuation</p><p class="muted small">${esc(d.reason || "Not available.")}</p></section>`; return; }
   const row = (l, cls = "") => `<tr class="${cls}"><td><a href="#/research/${encodeURIComponent(l.symbol)}">${esc(l.symbol)}</a> <span class="muted small">${esc(l.name || "")}</span></td><td class="num">${cap(l.marketCap)}</td><td class="num">${x(l.pe)}</td><td class="num" title="Not in the stored screener data">—</td><td class="num">${x(l.ps)}</td><td class="num">${p(l.salesGrowth)}</td><td class="num">${p(l.epsGrowthNextYear)}</td></tr>`;
   target.innerHTML = `<section class="panel peer-strip" aria-label="Peer valuation">
-    <p class="pf-sub">Peer valuation <span class="muted small">${esc(d.sector)}${d.basis === "industry" ? ` · ${esc(d.industry)}` : ""}</span></p>
+    <p class="pf-sub">Peer valuation <span class="muted small">${esc(d.sector)}${d.basis === "industry" ? ` · ${esc(d.industry)}` : ""} · Similar size, same ${esc(d.basis)}</span></p>
     <div class="table-wrap"><table class="data-table"><caption class="sr-only">${esc(symbol)} against sector peers</caption>
       <thead><tr><th>Company</th><th class="num">Market cap</th><th class="num">P/E</th><th class="num">EV/EBITDA</th><th class="num">P/S</th><th class="num">Sales growth (qtr, y/y)</th><th class="num">EPS growth next year</th></tr></thead>
       <tbody>${row(d.me, "me-row")}${d.peers.map((l) => row(l)).join("")}

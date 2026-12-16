@@ -1,5 +1,6 @@
 // Personal notifications: the bell for signed-in members opens this inbox (visitors keep the
 // bell as a link to the fund's Alerts page). New ones arrive live over /api/events.
+import { ago } from "./ui/dates.js";
 import { el, esc, api, toast, can, icon } from "./shared.js";
 import { togglePopover } from "./ui/popover.js";
 
@@ -7,14 +8,6 @@ const state = { items: [], unread: 0, hasMore: false, loaded: false, fundAlerts:
 const ICON = { mention: "at", pitchVoting: "vote", pitchResult: "check-circle", fundTrade: "briefcase", priceAlert: "trending-up", paperOrder: "flask", memberJoined: "user-plus" };
 // Types that have no other live toast of their own (chat mentions and fund trades already do).
 const TOAST = new Set(["pitchVoting", "pitchResult", "priceAlert", "paperOrder", "memberJoined"]);
-
-const ago = (utc) => {
-  const mins = Math.round((Date.now() - Date.parse(`${utc.replace(" ", "T")}Z`)) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 48 * 60) return `${Math.round(mins / 60)}h ago`;
-  return new Date(`${utc.replace(" ", "T")}Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-};
 
 export function itemHtml(n) {
   return `<li class="inbox-item ${n.readAt ? "" : "unread"}" data-note-id="${n.id}">
