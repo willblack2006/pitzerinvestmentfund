@@ -53,6 +53,11 @@ export async function loadInsiderTimeline(symbol) {
   const ann = await loadAnnotations(symbol);
   if (!document.getElementById("itlBody")) return;
   const rows = ann?.layers?.insiders || [];
+  if (ann?.error && !rows.length) {
+    box.innerHTML = `<div class="error-state" role="alert"><p class="error-state-title">Insider history didn't load.</p><p class="error-state-detail">${esc(ann.error)}</p><button type="button" class="btn btn-ghost btn-sm" data-retry-itl>Try again</button></div>`;
+    box.querySelector("[data-retry-itl]").addEventListener("click", () => { box.innerHTML = `<p class="muted">Loading insider history…</p>`; loadInsiderTimeline(symbol); }, { once: true });
+    return;
+  }
   if (!rows.length) {
     box.innerHTML = `<p class="muted">${ann?.errors?.insiders ? (/FINNHUB/.test(ann.errors.insiders) ? "Insider history needs a Finnhub API key on the server." : `Insider history unavailable: ${esc(ann.errors.insiders)}`) : "No open-market insider buys or sales in five years. Grants, option exercises and tax withholding are left out."}</p>`;
     return;

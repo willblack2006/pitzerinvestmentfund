@@ -149,19 +149,37 @@ export function sessionReady() { return (firstLoad ||= loadSession()); }
 // that round-trip cost without caching anything beyond the moment both callers are waiting.
 const inflightGets = new Map();
 
+// Plain objects and arrays become JSON text; strings, FormData, Blobs and undefined pass through untouched.
+const DEFAULT_GET_TIMEOUT_MS = 30000;
+export function jsonBody(body) {
+  if (body === null || typeof body !== "object") return body;
+  const proto = Object.getPrototypeOf(body);
+  return proto === Object.prototype || proto === null || Array.isArray(body) ? JSON.stringify(body) : body;
+}
+
 export async function api(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
-  if (method === "GET" && inflightGets.has(path)) return inflightGets.get(path);
+  // Identical GETs in flight share one request, unless it has been out for 10s (a Retry must not join a hung one).
+  if (method === "GET" && inflightGets.has(path) && Date.now() - inflightGets.get(path).at < 10000) return inflightGets.get(path).promise;
   // boot.js starts the first screen's requests before the modules download; take each one once.
   const early = method === "GET" && window.__pifEarly?.[path];
   if (early) { delete window.__pifEarly[path]; return early.catch(() => api(path, options)); }
 
   const promise = (async () => {
     // x-pif-app: proves the request came from this app (session cookies alone don't).
-    const { idempotencyKey, ...fetchOptions } = options;
+    const { idempotencyKey, timeoutMs, ...fetchOptions } = options;
+    fetchOptions.body = jsonBody(fetchOptions.body); // a plain object body is JSON-encoded here (was sent as "[object Object]")
+    // GETs give up after 30s (pass timeoutMs: 0 to wait longer) so a hung source ends in an error with a Retry, not a spinner.
+    const ms = timeoutMs === undefined ? (method === "GET" ? DEFAULT_GET_TIMEOUT_MS : 0) : timeoutMs;
+    if (ms && !fetchOptions.signal && typeof AbortSignal !== "undefined" && AbortSignal.timeout) fetchOptions.signal = AbortSignal.timeout(ms);
     const headers = Object.assign({ "Content-Type": "application/json", "x-pif-app": "1" }, options.headers || {});
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey; // a repeat with the same key is not written twice
-    const res = await fetch(path, { ...fetchOptions, headers, credentials: "same-origin" });
+    let res;
+    try { res = await fetch(path, { ...fetchOptions, headers, credentials: "same-origin" }); }
+    catch (err) {
+      if (err?.name === "TimeoutError" || err?.name === "AbortError") throw Object.assign(new Error("This is taking too long. Try again."), { code: "timeout", status: 0 });
+      throw err;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       // Signed out elsewhere, expired, or deactivated: drop the stale session in the UI.
@@ -175,8 +193,9 @@ export async function api(path, options = {}) {
   })();
 
   if (method === "GET") {
-    inflightGets.set(path, promise);
-    promise.finally(() => inflightGets.delete(path)).catch(() => {});
+    const entry = { promise, at: Date.now() };
+    inflightGets.set(path, entry);
+    promise.finally(() => { if (inflightGets.get(path) === entry) inflightGets.delete(path); }).catch(() => {});
   }
   return promise;
 }
@@ -387,7 +406,8 @@ export function skeleton(kind = "rows", { rows = 4, label = "Loading" } = {}) {
   else if (kind === "cards") body = `<div class="skeleton-cards">${Array.from({ length: Math.min(n, 6) }, () => `<span class="skeleton-block skeleton-card"></span>`).join("")}</div>`;
   else if (kind === "text") body = Array.from({ length: n }, (_, i) => bar(i === n - 1 ? "skeleton-short" : "")).join("");
   else body = Array.from({ length: n }, () => `<span class="skeleton-row">${bar("skeleton-w1")}${bar("skeleton-w2")}${bar("skeleton-w3")}</span>`).join("");
-  return `<div class="skeleton skeleton-${esc(kind)}" role="status"><span class="sr-only">${esc(label)}</span><div class="skeleton-shapes" aria-hidden="true">${body}</div></div>`;
+  // A visible caption (not only sr-only text) so a grey block reads as "loading", and a second line that appears by itself after 8s.
+  return `<div class="skeleton skeleton-${esc(kind)}" role="status"><span class="sr-only">${esc(label)}</span><div class="skeleton-shapes" aria-hidden="true">${body}<span class="skeleton-caption">${esc(label)}<span class="skeleton-slow">. Still working, this is taking longer than usual.</span></span></div></div>`;
 }
 
 // Nothing here yet. action is { label, href } (link) or { label, id } (button).

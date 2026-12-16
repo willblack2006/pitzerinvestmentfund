@@ -5,7 +5,8 @@
 // ARIA 1.2 combobox: the input owns a listbox; arrow keys move, Enter or click picks, Escape
 // closes. The list is position: fixed next to the input so it isn't clipped by scroll boxes and
 // still sits in a modal <dialog>'s top layer.
-import { api, esc, fundContext, recentTickers } from "./shared.js";
+import { api, esc, can, fundContext, recentTickers } from "./shared.js";
+import { rankRows } from "./ui/tickerRank.js";
 
 const cache = new Map(); // query → results
 let uid = 0;
@@ -14,7 +15,7 @@ async function search(q) {
   const key = q.trim().toLowerCase();
   if (!key) return [];
   if (!cache.has(key)) {
-    cache.set(key, api(`/api/symbols/search?q=${encodeURIComponent(key)}`).then((r) => r.results || []).catch((err) => { cache.delete(key); throw err; }));
+    cache.set(key, api(`/api/symbols/search?q=${encodeURIComponent(key)}`, { timeoutMs: 8000 }).then((r) => r.results || []).catch((err) => { cache.delete(key); throw err; }));
   }
   return cache.get(key);
 }
@@ -26,7 +27,7 @@ export async function resolveTicker(value) {
   const v = value.trim();
   if (!v) return v;
   try {
-    const results = await search(v);
+    const results = await Promise.race([search(v), new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 2500))]);
     const exact = results.find((r) => r.symbol === norm(v) || r.symbol.replace(/[.-]/g, "") === norm(v).replace(/[.-]/g, ""));
     if (exact) return exact.symbol;
     return results[0]?.symbol || v.toUpperCase();
@@ -120,19 +121,38 @@ function attach(input) {
     input.dispatchEvent(new CustomEvent("ticker:pick", { bubbles: true, detail: { symbol } }));
   };
 
+  // What we can show before the server answers: the fund's own tickers and recent ones, matched against the text.
+  let local = [];
+  const loadLocal = async () => {
+    const ctx = await fundContext().catch(() => null);
+    const status = (symbol, name) => ({ symbol, name: name || null, owned: !!ctx?.owned.has(symbol), watching: !ctx?.owned.has(symbol) && !!ctx?.watched.has(symbol) });
+    local = [...(ctx?.positions || []).map((p) => status(p.symbol, p.name)), ...(ctx?.watchlist || []).map((w) => status(w.symbol, w.name)), ...recentTickers().map((s) => status(s))];
+  };
+  const lastServer = { q: "", rows: [] };
+  // Rows for the text as typed right now: server rows we already have for this or an earlier prefix, plus local ones, re-ranked.
+  // Nothing known yet (the fund's lists can take a few seconds on a slow server): a ticker-shaped text still offers itself,
+  // so the dropdown is never blank and Enter opens what was typed.
+  const typedTicker = (q) => { const t = q.trim().toUpperCase(); return /^[A-Z][A-Z0-9.\-]{0,5}$/.test(t) ? [{ symbol: t, name: "Open research" }] : []; };
+  const current = (q) => { const rows = rankRows(q, [...lastServer.rows, ...local]); return rows.length ? rows : typedTicker(q); };
+  const show = (rows) => { results = rows; sections = [{ rows }]; render(); };
+  const SEARCH_MS = 120;
   input.addEventListener("input", (e) => {
     if (e instanceof CustomEvent || !e.isTrusted) return;
     delete input.dataset.tickerResolved;
     clearTimeout(timer);
     const q = input.value;
-    if (!q.trim()) { results = []; close(); showSuggestions(); return; }
+    if (!q.trim()) { results = []; lastServer.rows = []; close(); showSuggestions(); return; }
     const mine = ++seq;
+    show(current(q)); // filters as you type, no waiting on the network
     timer = setTimeout(async () => {
-      try { results = await search(q); } catch { results = []; }
-      sections = [{ rows: results }];
-      if (mine === seq) render();
-    }, 150);
+      let rows = [];
+      try { rows = await search(q); } catch { rows = []; }
+      if (mine !== seq) return; // the text moved on
+      lastServer.q = q; lastServer.rows = rows;
+      show(current(q));
+    }, SEARCH_MS);
   });
+  loadLocal();
   input.addEventListener("keydown", (e) => {
     const open = !list.classList.contains("hidden");
     if (e.key === "ArrowDown" && results.length) {
@@ -146,9 +166,11 @@ function attach(input) {
       e.preventDefault();
       e.stopPropagation(); // don't also close a surrounding dialog
       close();
-    } else if (e.key === "Enter" && open && active >= 0) {
-      // Fill the ticker and let the form submit as usual.
-      pick(results[active].symbol);
+    } else if (e.key === "Enter" && input.value.trim()) {
+      // Enter opens the highlighted row, else the top visible row for what is typed. Never wait on the server.
+      const rows = current(input.value);
+      const row = active >= 0 && open ? results[active] : rows[0];
+      if (row) { clearTimeout(timer); seq++; pick(row.symbol); }
     }
   });
   list.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the input
@@ -168,6 +190,8 @@ function attach(input) {
 }
 
 export function initTickerPicker() {
+  // Warm the fund's holdings and watchlist so filtering as you type has them straight away.
+  (window.requestIdleCallback || ((fn) => setTimeout(fn, 800)))(() => { if (can("member")) fundContext().catch(() => {}); });
   document.addEventListener("focusin", (e) => {
     if (e.target.matches?.("input[data-ticker]")) attach(e.target);
   });
