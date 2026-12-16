@@ -2,6 +2,7 @@ const express = require("express");
 const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
 const { requireSignedIn, requireTrader, logActivity } = require("../middleware/auth");
+const { idempotent } = require("../lib/idempotency");
 const trades = require("../lib/trades");
 const rules = require("../lib/tradeRules");
 const { fundChanged } = require("../lib/events");
@@ -78,7 +79,7 @@ router.post("/transactions/preview", requireTrader, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-router.post("/transactions", requireTrader, async (req, res) => {
+router.post("/transactions", requireTrader, idempotent(), async (req, res) => {
   try {
     const t = txFromBody(req.body || {}, req.member);
     const overrides = [];
@@ -129,7 +130,7 @@ router.post("/transactions/import/preview", requireTrader, async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
-router.post("/transactions/import", requireTrader, async (req, res) => {
+router.post("/transactions/import", requireTrader, idempotent(), async (req, res) => {
   try {
     const rows = await checkRows(req.body?.text);
     if (!rows.length) return res.status(400).json({ error: "Nothing to import." });

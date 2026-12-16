@@ -1,6 +1,6 @@
 import { bindSwipeRows } from "../ui/swipeRows.js";
 import { tableToolsHtml, bindTableTools, visibleColumns, copyLinkHtml, bindCopyLink, getView, setView } from "../ui/table.js";
-import { el, esc, api, fmtUSD, can, currentMember, toast, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon } from "../shared.js";
+import { el, esc, api, fmtUSD, can, currentMember, toast, lockedHint, pageHead, subTabs, invalidateContext, signed, errorState, bindRetry, skeleton, emptyState, icon, guardSubmit, newIdemKey } from "../shared.js";
 import { PORTFOLIO_TABS } from "./portfolioTabs.js";
 import { mountTransactionsViz } from "./transactionsViz.js";
 
@@ -123,14 +123,14 @@ function gateDialog(container, err) {
 }
 
 // POST with the gate flow: a 409 gate_blocked asks (admins can override with a reason) and retries.
-async function postWithGate(container, path, body) {
+async function postWithGate(container, path, body, idempotencyKey) {
   try {
-    return await api(path, { method: "POST", body: JSON.stringify(body) });
+    return await api(path, { method: "POST", body: JSON.stringify(body), idempotencyKey });
   } catch (e) {
     if (e.code !== "gate_blocked" && e.payload?.code !== "gate_blocked") throw e;
     const reason = await gateDialog(container, e.payload || e);
     if (!reason) return null;
-    return api(path, { method: "POST", body: JSON.stringify({ ...body, override: { reason } }) });
+    return api(path, { method: "POST", body: JSON.stringify({ ...body, override: { reason } }), idempotencyKey });
   }
 }
 
@@ -320,13 +320,12 @@ export async function mount(container) {
     refreshPreview(form);
   });
   form.elements.date.addEventListener("change", () => refreshPreview(form));
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  form.addEventListener("submit", guardSubmit(form, async (key) => {
     const body = readForm(form);
     const errors = localErrors(body);
     if (Object.keys(errors).length) { showErrors(form, errors); return; }
     try {
-      const saved = await postWithGate(container, "/api/transactions", body);
+      const saved = await postWithGate(container, "/api/transactions", body, key);
       if (!saved) return;
       invalidateContext();
       toast(`${TYPES[body.type]} recorded.${saved.warning ? ` ${saved.warning}` : ""}`, { type: "success" });
@@ -339,7 +338,7 @@ export async function mount(container) {
       }
       toast(err.message, { type: "error" });
     }
-  });
+  }));
 
   // Paste import: preview parses and checks every row; Record sends them all in one database transaction.
   let impText = "";
@@ -351,15 +350,16 @@ export async function mount(container) {
       out.innerHTML = `${importTable(r)}
         <p class="small">${r.valid} ready${r.invalid ? `, <span class="tx-bad">${r.invalid} with problems</span> (fix them in the box above and preview again)` : ""}.</p>
         <button type="button" class="btn btn-primary" id="impGo" ${r.invalid || !r.valid ? "disabled" : ""}>Record ${r.valid} ${r.valid === 1 ? "trade" : "trades"}</button>`;
-      el("impGo")?.addEventListener("click", async () => {
+      const go = el("impGo");
+      go?.addEventListener("click", guardSubmit(go, async (key) => {
         try {
-          const done = await postWithGate(container, "/api/transactions/import", { text: impText });
+          const done = await postWithGate(container, "/api/transactions/import", { text: impText }, key);
           if (!done) return;
           invalidateContext();
           toast(`${done.count} ${done.count === 1 ? "entry" : "entries"} recorded.`, { type: "success" });
           mount(container);
         } catch (err) { toast(err.message, { type: "error" }); }
-      });
+      }));
     } catch (err) { out.innerHTML = `<p class="tx-bad">${esc(err.message)}</p>`; }
   });
 
@@ -379,7 +379,7 @@ export async function mount(container) {
             const { type, date, symbol, shares, price, amount, note, pitchId } = r;
             try {
               // The same entry again; an admin's override covers the gate for a buy that was already cleared.
-              await api("/api/transactions", { method: "POST", body: JSON.stringify({ type, date, symbol, shares, price, amount, note, pitchId, override: { reason: "Undo of a deleted entry" } }) });
+              await api("/api/transactions", { method: "POST", body: JSON.stringify({ type, date, symbol, shares, price, amount, note, pitchId, override: { reason: "Undo of a deleted entry" } }), idempotencyKey: newIdemKey() });
               invalidateContext();
               toast(`${TYPES[type]} ${symbol || ""} restored.`, { type: "success" });
               if (location.hash.startsWith("#/transactions")) mount(container);

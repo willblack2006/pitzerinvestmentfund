@@ -199,7 +199,7 @@ function tilesSection() {
 function recapSection(ed, aiEnabled) {
   const r = ed?.recap;
   if (!r) {
-    const msg = !ed ? "" : ed.recapError === "disabled" || !aiEnabled ? "AI summary of the news: coming soon." : "The AI summary couldn't be written for this edition. The stories below are complete.";
+    const msg = !ed ? "" : ed.recapError === "ai_quota" ? "The AI summary is paused (out of AI credits). The 30-second read above is built from the numbers." : ed.recapError === "disabled" || !aiEnabled ? "AI summary of the news: coming soon." : "The AI summary couldn't be written for this edition. The stories below are complete.";
     return msg ? `<p class="muted small recap-note">${msg}</p>` : "";
   }
   const cite = (nums) => nums.map((n) => {

@@ -11,6 +11,10 @@ const ADMIN_PASSWORD = "test-admin-password";
 // `dir` reuses an existing database folder (to restart against the same data).
 // On Postgres each server process gets its own cloned database (the suite preload runs in the child too); shareDb: true
 // makes it use the test process's database instead, for tests that read or write rows directly (dbRun/dbOne).
+// Servers a failed test never stopped must not keep the test process (and CI) alive.
+const liveChildren = new Set();
+process.on("exit", () => { for (const c of liveChildren) { try { c.kill("SIGKILL"); } catch { /* gone */ } } });
+
 async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-test-")), env = {}, shareDb = false } = {}) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["server.js"], {
@@ -28,6 +32,8 @@ async function startServer({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "pif-te
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
+  liveChildren.add(child);
+  child.on("exit", () => liveChildren.delete(child));
   let log = "";
   child.stdout.on("data", (d) => (log += d));
   child.stderr.on("data", (d) => (log += d));

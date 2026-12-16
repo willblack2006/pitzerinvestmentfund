@@ -25,6 +25,7 @@ function shareTable(caption, rows, name, link = null) {
 }
 
 function banner(s) {
+  if (s.quota?.paused) return `<p class="spend-banner is-bad" role="alert"><strong>AI is paused: the AI provider says the account is out of credits.</strong> Add credits with the provider, then <button type="button" class="btn btn-sm" data-resume-ai>AI credits are back, resume</button> <span class="muted small" data-resume-note></span></p>`;
   if (s.level === "over") return `<p class="spend-banner is-bad" role="alert"><strong>The monthly AI budget is used up.</strong> Agents and Ask PIF are refusing new runs until the month ends or the cap is raised in <a href="#/settings">Settings</a>.</p>`;
   if (s.level === "warn") return `<p class="spend-banner is-bad" role="alert"><strong>${pct(s.pct)} of the monthly AI budget is used.</strong> At this pace the month ends near ${money(s.projectedUsd)} against a ${money(s.capUsd)} cap. Raise it in <a href="#/settings">Settings</a> or pause the costliest agents.</p>`;
   if (s.level === "pace") return `<p class="spend-banner is-warn"><strong>On pace to pass the cap.</strong> ${money(s.spentUsd)} so far; at the last week's rate the month ends near ${money(s.projectedUsd)} against ${money(s.capUsd)}.</p>`;
@@ -87,6 +88,14 @@ export async function mount(container) {
     </div>
     <div id="routesBox"></div>
   </div>`;
+  container.querySelector("[data-resume-ai]")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget, note = container.querySelector("[data-resume-note]");
+    b.disabled = true; note.textContent = "Checking...";
+    try {
+      const r = await api("/api/admin/ai-quota/resume", { method: "POST" });
+      if (r.paused) { note.textContent = "Still out of credits."; b.disabled = false; } else { note.textContent = "Resumed."; setTimeout(() => location.reload(), 600); }
+    } catch (err) { note.textContent = err.message; b.disabled = false; }
+  });
   const box = container.querySelector("#routesBox");
   const loadRoutes = async () => {
     try { box.innerHTML = routesPanel(await api("/api/admin/llm-routes")); } catch { box.innerHTML = ""; }

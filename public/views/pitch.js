@@ -1,4 +1,4 @@
-import { el, esc, api, fmtUSD, fmtPct, signed, toast, confirmAction, currentMember, requestSignIn, icon, skeleton, errorState, can, safeUrl } from "../shared.js";
+import { el, esc, api, fmtUSD, fmtPct, signed, toast, confirmAction, currentMember, requestSignIn, icon, skeleton, errorState, can, safeUrl, guardSubmit } from "../shared.js";
 import { FIRST_PITCH } from "../learnContent.js";
 import { statusPill } from "./pitches.js";
 import { withProgress, aiErrorHtml, sourceLink } from "../ai.js";
@@ -309,8 +309,7 @@ export async function mount(container, params) {
     });
   }
 
-  el("pitchForm")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  el("pitchForm")?.addEventListener("submit", guardSubmit(el("pitchForm"), async (key, e) => {
     const checked = [...e.target.querySelectorAll('[name="bearChecklistItem"]:checked')].map((x) => Number(x.value));
     const body = Object.fromEntries(new FormData(e.target).entries());
     delete body.bearChecklistItem;
@@ -322,7 +321,7 @@ export async function mount(container, params) {
     }
     try {
       const saved = isNew
-        ? await api("/api/pitches", { method: "POST", body: JSON.stringify(body) })
+        ? await api("/api/pitches", { method: "POST", body: JSON.stringify(body), idempotencyKey: key })
         : await api(`/api/pitches/${p.id}`, { method: "PUT", body: JSON.stringify(body) });
       try { sessionStorage.removeItem("pif_pitch_prefill"); } catch { /* ignore */ }
       delete container.dataset.editing;
@@ -332,7 +331,7 @@ export async function mount(container, params) {
     } catch (err) {
       toast(err.message, { type: "error" });
     }
-  });
+  }));
 
   container.querySelectorAll("[data-action]").forEach((b) => b.addEventListener("click", async () => {
     const action = b.dataset.action;
@@ -384,20 +383,19 @@ export async function mount(container, params) {
     vf.addEventListener("change", (e) => { if (e.target.name === "vote") status.textContent = `${e.target.value} selected. Press Enter to cast.`; });
   }
 
-  el("voteForm")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  el("voteForm")?.addEventListener("submit", guardSubmit(el("voteForm"), async (key, e) => {
     const f = new FormData(e.target);
     if (!f.get("vote")) { toast("Choose yes, no or abstain.", { type: "error" }); return; }
     if (f.get("vote") === "no" && String(f.get("comment") || "").trim().length < 5) { toast("Say why you're voting no, in a few words.", { type: "error" }); return; }
     try {
-      await api(`/api/pitches/${p.id}/vote`, { method: "POST", body: JSON.stringify({ vote: f.get("vote"), comment: f.get("comment") }) });
+      await api(`/api/pitches/${p.id}/vote`, { method: "POST", body: JSON.stringify({ vote: f.get("vote"), comment: f.get("comment") }), idempotencyKey: key });
       toast("Vote recorded.", { type: "success" });
       mount(container, params);
     } catch (err) {
       if (err.code === "signin_required") requestSignIn();
       toast(err.message, { type: "error" });
     }
-  });
+  }));
 }
 
 function fitHtml(f) {

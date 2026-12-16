@@ -19,7 +19,7 @@ const BRIEF_WORKFLOWS = ["filing_flash", "earnings_flash", "earnings_preview", "
 const runSummary = (r) => ({
   id: r.id, workflow: r.workflow, eventId: r.eventId, memberId: r.memberId, symbol: r.symbol, status: r.status,
   model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd,
-  error: r.error, createdAt: r.createdAt, finishedAt: r.finishedAt,
+  error: require("../lib/llm/quota").safeText(r.error), createdAt: r.createdAt, finishedAt: r.finishedAt,
 });
 
 async function feedbackFor(runIds, memberId) {
@@ -179,7 +179,7 @@ router.get("/agents/asks", requireAi, async (req, res) => {
   const rows = await adb.many(`SELECT id, status, output, error, costUsd, createdAt FROM agent_runs WHERE workflow = 'ask_pif' AND memberId = ? ${before ? "AND id < ?" : ""} ORDER BY id DESC LIMIT ?`, [req.member.id, ...(before ? [before] : []), limit + 1]);
   const more = rows.length > limit;
   if (more) rows.pop();
-  res.json({ nextCursor: more ? rows[rows.length - 1].id : null, asks: rows.map((r) => ({ runId: r.id, status: r.status, error: r.error, costUsd: r.costUsd, createdAt: r.createdAt, output: r.output ? JSON.parse(r.output) : null })) });
+  res.json({ nextCursor: more ? rows[rows.length - 1].id : null, asks: rows.map((r) => ({ runId: r.id, status: r.status, error: require("../lib/llm/quota").safeText(r.error), costUsd: r.costUsd, createdAt: r.createdAt, output: r.output ? JSON.parse(r.output) : null })) });
 });
 
 router.post("/agents/primer", requireAi, (req, res) => {

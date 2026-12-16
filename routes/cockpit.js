@@ -51,7 +51,7 @@ async function fundEvents(since) {
     .map((t) => ({ date: t.trippedAt.slice(0, 10), kind: "tripwire", symbol: t.symbol, href: `#/research/${encodeURIComponent(t.symbol)}`, title: `${t.symbol} tripwire tripped${t.trippedDetail ? `: ${t.trippedDetail}` : ""}` })));
   // High-importance agent alerts from the team feed (agent platform), when that exists.
   if (await hasTable("feed_items")) {
-    await add(async () => (await adb.many("SELECT id, kind, symbol, title, createdAt FROM feed_items WHERE importance = 'high' AND kind IN ('agent_alert','thesis_change','tripwire_tripped') AND createdAt >= ? ORDER BY createdAt DESC LIMIT 60", [since]))
+    await add(async () => (await adb.many("SELECT id, kind, symbol, title, createdAt FROM feed_items WHERE importance = 'high' AND kind IN ('agent_alert','thesis_change','tripwire_tripped') AND COALESCE(body, '') NOT LIKE ? AND createdAt >= ? ORDER BY createdAt DESC LIMIT 60", ['%"health":"%', since]))
       .map((f) => ({ date: f.createdAt.slice(0, 10), kind: f.kind === "tripwire_tripped" ? "tripwire" : "agent", symbol: f.symbol || null, href: "#/agents", title: f.title })));
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
