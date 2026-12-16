@@ -27,7 +27,7 @@ router.get("/sizing/:symbol", requireSignedIn, wrap((req) => {
   return sizing.forSymbol(req.params.symbol, { conviction: req.query.conviction, direction });
 }));
 
-router.get("/portfolio/review-queue", requireSignedIn, wrap(() => queue.build()));
+router.get("/portfolio/review-queue", requireSignedIn, wrap(async () => ({ ...(await queue.build()), pitchReviews: await require("../lib/pitchLifecycle").reviewDue().catch(() => []) })));
 
 router.get("/bear-cases", requireSignedIn, wrap(async () => ({ month: bear.month(), items: await bear.latest() })));
 

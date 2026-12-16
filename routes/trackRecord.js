@@ -72,7 +72,9 @@ router.get("/track-record", async (req, res) => {
   }
 
   const items = rows.map((r) => ({ p: r.confidencePct / 100, outcome: r.outcome ? 1 : 0, analyst: r.author, sector: r.sector, direction: r.direction }));
+  const reviews = Object.fromEntries((await adb.many("SELECT id, pitch_id FROM decision_journal WHERE kind = 'review' AND pitch_id IS NOT NULL").catch(() => [])).map((x) => [x.pitch_id, x.id]));
   res.json({
+    reviews,
     scoring, scorings: SCORING,
     scoringNote: scoring === "horizon"
       ? "A call is a hit when the close at its horizon is at or beyond the target (below it for sells)."

@@ -418,6 +418,7 @@ function renderThesisTab(c, { symbol, data, price, unlocked }) {
               <span class="status-pill status-${esc(p.status)}">${esc(p.status)}</span>
               <div class="muted small">${esc(p.author)} · ${esc(p.createdAt.slice(0, 10))}${p.basePrice ? ` · base ${fmtUSD(p.basePrice)}` : ""}</div></li>`).join("")}</ul>`
             : `<p class="muted">No pitches yet.</p>`}
+          ${can("member") ? `<p><a class="btn btn-ghost btn-sm" href="#/pitches/new/${encodeURIComponent(symbol)}?from=thesis">Start a pitch from this thesis</a></p>` : ""}
         </section>
         <section class="panel" aria-labelledby="tw-h">
           <h3 id="tw-h">Exit tripwires</h3>

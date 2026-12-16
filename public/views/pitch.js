@@ -49,6 +49,18 @@ function priceInfoHtml(current, basePrice) {
   return `<span class="small">Current price: <strong>${fmtUSD(current)}</strong>${upside !== null ? ` · Upside to base case: ${signed(upside * 100, fmtPct(upside * 100), { neutral: true })}` : ""}</span>`;
 }
 
+const FIELD_LABEL = { thesis: "Thesis", basePrice: "Base-case target", valuation: "Valuation", risks: "Risks", sizePct: "Proposed size", variantView: "Market view", title: "One-line pitch" };
+// Which fields were prefilled and from where, with links back to the evidence.
+function prefillPanel(p) {
+  const src = p.prefillSources || {};
+  const keys = Object.keys(src);
+  if (!keys.length && !(p.prefillNotes || []).length) return "";
+  return `<section class="panel prefill-panel" id="prefillPanel" aria-labelledby="prefill-h"><h3 id="prefill-h">What was prefilled</h3>
+    <ul class="small">${keys.map((k) => `<li><strong>${esc(FIELD_LABEL[k] || k)}</strong> from ${src[k].href ? `<a href="${esc(src[k].href)}">${esc(src[k].label)}</a>` : esc(src[k].label)}</li>`).join("")}</ul>
+    ${(p.prefillNotes || []).map((n) => `<p class="muted small">${esc(n)}</p>`).join("")}
+    ${(p.prefillLinks || []).length ? `<p class="small">Evidence: ${p.prefillLinks.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(" · ")}</p>` : ""}</section>`;
+}
+
 function editor(p, isNew, current) {
   const field = ([key, label, hint, rows]) => `
     <label class="field-block">${label}
@@ -187,16 +199,15 @@ export async function mount(container, params) {
   const isNew = !params.id;
   let p;
   if (isNew) {
-    let prefill = {};
-    try { prefill = JSON.parse(sessionStorage.getItem("pif_pitch_prefill") || "{}"); } catch { /* ignore */ }
-    if (prefill.symbol && params.symbol && prefill.symbol !== params.symbol.toUpperCase()) prefill = {};
-    p = { symbol: (params.symbol || "").toUpperCase(), direction: "buy", ...prefill };
-    // C1: carry over price, Thesis-tab text and target (and later the DCF) when the form would be blank.
-    if (p.symbol && !p.thesis) {
-      const pre = await Promise.race([api(`/api/pitches/prefill/${encodeURIComponent(p.symbol)}`).catch(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]);
+    p = { symbol: (params.symbol || "").toUpperCase(), direction: "buy" };
+    // "Start a pitch from this": the server fills what it knows and says where each field came from
+    // (?from=dcf|whycheap|desk|ask, ?ref=, DCF inputs). A form that still looks blank gets the same call without a source.
+    if (p.symbol) {
+      const qs = location.hash.split("?")[1] || "";
+      const pre = await Promise.race([api(`/api/pitches/prefill/${encodeURIComponent(p.symbol)}${qs ? `?${qs}` : ""}`).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]);
       if (pre) {
-        p = { ...p, thesis: p.thesis || pre.thesis || "", basePrice: p.basePrice ?? pre.targetPrice ?? null, priceNow: pre.price };
-        if (pre.thesis || pre.price) p.prefillNote = `Prefilled from ${[pre.price != null ? `the latest price (${fmtUSD(pre.price)})` : null, pre.thesis ? "the Thesis tab" : null, pre.targetPrice ? "your target" : null].filter(Boolean).join(", ")}. Edit anything.`;
+        p = { ...p, ...pre.fields, priceNow: pre.price, prefillSources: pre.sources || {}, prefillLinks: pre.links || [], prefillNotes: pre.notes || [] };
+        if (Object.keys(pre.fields || {}).length) p.prefillNote = "Prefilled below. Edit anything; nothing is saved until you press save.";
       }
     }
   } else {
@@ -249,7 +260,7 @@ export async function mount(container, params) {
       <div>
         <p class="crumb small"><a href="#/pitches">← All pitches</a></p>
         <h2>${isNew ? "New pitch" : `<span class="pitch-dir dir-${esc(p.direction)}">${esc(p.direction)}</span> ${esc(p.symbol)}`}${!isNew && p.title ? ` <span class="company-name">${esc(p.title)}</span>` : ""}</h2>
-        ${!isNew ? `<p class="muted page-desc">${statusPill(p.status)} by ${p.authorId ? `<a href="#/members/${p.authorId}">${esc(p.author)}</a>` : esc(p.author)} · ${esc(p.createdAt.slice(0, 10))} · <a href="#/research/${encodeURIComponent(p.symbol)}">Research ${esc(p.symbol)}</a></p>` : `<p class="muted page-desc">Saved as a draft; open the vote when it's ready for the committee.${p.prefillNote ? ` <span id="prefillNote">${esc(p.prefillNote)}</span>` : ""}</p>`}
+        ${!isNew ? `<p class="muted page-desc">${statusPill(p.status)} by ${p.authorId ? `<a href="#/members/${p.authorId}">${esc(p.author)}</a>` : esc(p.author)} · ${esc(p.createdAt.slice(0, 10))} · <a href="#/research/${encodeURIComponent(p.symbol)}">Research ${esc(p.symbol)}</a></p>` : `<p class="muted page-desc">Saved as a draft; open the vote when it's ready for the committee.${p.prefillNote ? ` <span id="prefillNote">${esc(p.prefillNote)}</span>` : ""}</p>${prefillPanel(p)}`}
       </div>
       ${!isNew && canEdit && !editing ? `<div class="page-actions">
         ${canManage && ["draft", "voting"].includes(p.status) ? `<button class="btn btn-ghost" id="editBtn">Edit</button>` : ""}
@@ -273,12 +284,14 @@ export async function mount(container, params) {
         ${p.status !== "draft" ? `<section class="panel" id="rubricPanel" aria-labelledby="rub-h"></section>` : ""}
         ${["draft", "voting", "approved"].includes(p.status) ? `<section class="panel" aria-labelledby="fit-h"><div class="panel-head"><h3 id="fit-h">Fit with the fund</h3></div><div id="fitBody">${skeleton("text", { rows: 2, label: "Checking fit" })}</div></section>` : ""}
         ${can("ai") ? `<section class="panel" aria-labelledby="rt-h"><div class="panel-head"><h3 id="rt-h">Red team</h3></div><div id="redTeamBody">${skeleton("text", { rows: 3, label: "Loading the red team report" })}</div></section>` : ""}
-        ${p.status === "approved" ? `<section class="panel"><h3>Next step</h3><p class="small">Place the trade, then record it under <a href="#/transactions">Transactions</a> and mark this pitch executed.</p></section>` : ""}
+        ${["approved", "executed"].includes(p.status) ? `<section class="panel" id="outcomePanel" aria-labelledby="outc-h"><h3 id="outc-h">Trades and outcome</h3>${skeleton("text", { rows: 2, label: "Loading trades" })}</section>` : ""}
+        ${p.status === "approved" ? `<section class="panel"><h3>Next step</h3><p class="small">Place the trade, then record it under <a href="#/transactions?symbol=${encodeURIComponent(p.symbol)}">Transactions</a> and pick this pitch under "Linked pitch". Recording a linked buy marks the pitch executed and sets up its tripwires and review date.</p></section>` : ""}
       </aside>` : ""}
     </div>`;
 
   if (!isNew && el("fitBody")) loadFit(p);
   if (!isNew && el("rubricPanel")) import("./pitch/rubric.js").then((m) => m.mount(el("rubricPanel"), p.id)).catch((err) => console.warn("[pitch] rubric panel", err)); // E4
+  if (!isNew && el("outcomePanel")) import("./pitch/outcome.js").then((m) => m.mount(el("outcomePanel"), p)).catch((err) => console.warn("[pitch] outcome panel", err));
   if (!isNew && can("ai")) loadRedTeam(p);
   if (!isNew && can("ai")) import("./pitch/committee.js").then((m) => m.mount(container, p)).catch((err) => console.warn("[pitch] committee panel", err)); // WS6
   el("primerBtn")?.addEventListener("click", () => draftWithAi(el("pitchForm")));
