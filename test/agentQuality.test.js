@@ -22,7 +22,7 @@ const { fitParts } = require("../lib/agents/workflows/flash");
 const { setSettings } = require("../lib/settings");
 
 const realFetch = global.fetch;
-test.beforeEach(async () => { await adb.exec("DELETE FROM agent_runs; DELETE FROM agent_events;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 0.5 }); });
+test.beforeEach(async () => { await require("../lib/llm/quota").clear(); await adb.exec("DELETE FROM agent_runs; DELETE FROM agent_events;"); setSettings({ aiMonthlyCapUsd: 25, aiMemberDailyUsd: 0.5 }); });
 test.afterEach(async () => { global.fetch = realFetch; });
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -109,7 +109,8 @@ test("openai: retries 5xx and rate limits with backoff, not bad requests or exha
 
   calls = 0;
   global.fetch = async () => { calls++; return json({ error: { message: "You exceeded your current quota", code: "insufficient_quota" } }, 429); };
-  await assert.rejects(openai.postResponses({}, { sleep: async () => {} }), /quota/); assert.equal(calls, 1);
+  await assert.rejects(openai.postResponses({}, { sleep: async () => {} }), /AI credits have run out/); assert.equal(calls, 1);
+  await require("../lib/llm/quota").clear();
 
   calls = 0;
   global.fetch = async () => { calls++; throw new TypeError("fetch failed"); };
