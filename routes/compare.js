@@ -1,5 +1,5 @@
-// Compare view (WS10): GET /api/compare?symbols=NVDA,AMD,INTC&frame=1Y. Normalised prices
-// (each line starts at 100) and a set of key metrics per ticker for small multiples and a
+// Compare view (WS10): GET /api/compare?symbols=NVDA,AMD,INTC&frame=1Y. Normalised total
+// return (adjusted closes, each line starts at 100; `basis` per ticker says "raw" if Yahoo had none) and a set of key metrics per ticker for small multiples and a
 // growth-vs-margin scatter. 2 to 5 tickers. Yahoo only, all cached.
 const express = require("express");
 const yahoo = require("../lib/sources/yahoo");
@@ -15,15 +15,16 @@ router.get("/compare", async (req, res) => {
   const frame = FRAMES[String(req.query.frame || "1Y").toUpperCase()] ? String(req.query.frame || "1Y").toUpperCase() : "1Y";
   const [range, interval] = FRAMES[frame];
   const [bars, summaries, quotes] = await Promise.all([
-    Promise.allSettled(symbols.map((s) => yahoo.getChart(s, range, interval))),
+    Promise.allSettled(symbols.map((s) => yahoo.getChart(s, range, interval).then(yahoo.totalReturnSeries))),
     Promise.allSettled(symbols.map((s) => yahoo.getQuoteSummary(s))),
     yahoo.getQuotes(symbols).catch(() => ({})),
   ]);
-  const series = compareSeries(symbols.map((s, i) => ({ symbol: s, bars: val(bars[i]) || [] })));
+  const series = compareSeries(symbols.map((s, i) => ({ symbol: s, bars: val(bars[i])?.bars || [] })));
   const metrics = symbols.map((s, i) => compareMetrics(s, val(summaries[i]), quotes?.[s] || null, series.find((x) => x.symbol === s)));
   res.json({
     symbols, frame, series, metrics,
-    errors: Object.fromEntries(symbols.map((s, i) => [s, bars[i].status === "rejected" ? String(bars[i].reason?.message || bars[i].reason) : val(bars[i])?.length ? null : "No prices"])),
+    basis: Object.fromEntries(symbols.map((s, i) => [s, val(bars[i])?.basis || null])),
+    errors: Object.fromEntries(symbols.map((s, i) => [s, bars[i].status === "rejected" ? String(bars[i].reason?.message || bars[i].reason) : val(bars[i])?.bars?.length ? null : "No prices"])),
   });
 });
 

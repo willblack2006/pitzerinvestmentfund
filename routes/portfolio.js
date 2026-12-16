@@ -11,7 +11,7 @@ const analytics = require("../lib/analytics");
 const finnhub = require("../lib/sources/finnhub");
 const { storedSignals, refreshSignals } = require("../lib/signals");
 const ai = require("../lib/sources/openai");
-const { latestPrices, histories } = require("../lib/prices");
+const { latestPrices, histories, trHistories, basisOf, rangeCovering } = require("../lib/prices");
 const { basesFor, PERIODS } = require("../lib/periods");
 const { getSettings } = require("../lib/settings");
 const benchmarks = require("../lib/benchmarks");
@@ -169,13 +169,19 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
   let benchmark;
   try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   const positions = await adb.many("SELECT symbol, shares, totalCost, marketValue FROM positions");
-  const [hist, bench2y, rf] = await Promise.all([
-    histories(positions.map((p) => p.symbol)),
-    benchmarks.series(benchmark, "2y").catch(() => []),
+  // Read-only: the valuation snapshot is written by the scheduler (and after a trade), never by a
+  // GET, so a page view with a partial quote failure can't write a bad NAV row (N-11).
+  const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
+  // The TWR benchmark has to reach back to the first snapshot (H5), so fetch whatever covers it.
+  const firstSnap = navHistory.find((h) => h.totalValue > 0)?.date;
+  const benchRange = rangeCovering(firstSnap, { min: "2y" });
+  const [hist, benchLong, rf] = await Promise.all([
+    trHistories(positions.map((p) => p.symbol)),
+    benchmarks.series(benchmark, benchRange).catch(() => []),
     getRiskFree().catch(() => null),
   ]);
   const yearAgo = marketDateDaysAgo(366);
-  const bench = bench2y.filter((p) => p.date >= yearAgo);
+  const bench = benchLong.filter((p) => p.date >= yearAgo);
 
   // "Current holdings over the past year": what today's share counts would have been worth
   // each day, PLUS today's cash (B-05: one risk basis, the whole fund including cash, the same
@@ -196,9 +202,6 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
   const top = [...positions].sort((a, b) => b.marketValue - a.marketValue).slice(0, 12).map((p) => p.symbol).filter((sym) => hist[sym]);
   const corr = analytics.correlationMatrix(Object.fromEntries(top.map((sym) => [sym, hist[sym]])));
 
-  // Read-only: the valuation snapshot is written by the scheduler (and after a trade), never by a
-  // GET, so a page view with a partial quote failure can't write a bad NAV row (N-11).
-  const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
   const realized = (await adb.one("SELECT COALESCE(SUM(realizedGain), 0) AS g FROM transactions WHERE type = 'sell'")).g;
   const dividends = (await adb.one("SELECT COALESCE(SUM(amount), 0) AS d FROM transactions WHERE type = 'dividend'")).d;
 
@@ -209,14 +212,16 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
     fundBenchmark: s.benchmark,
     holdingsCovered: covered.length,
     holdingsTotal: positions.length,
-    // Basis for every risk number on this page (beta, volatility, drawdown, Sharpe): the whole
-    // fund including cash, on today's holdings. Benchmark is total return (adjusted closes);
-    // holdings are priced on plain closes (their dividends arrive in cash, see the ledger TWR).
-    basis: { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings", cash, benchmark: "total return (dividends reinvested)" },
+    // Basis for every risk number on this page (beta, volatility, drawdown, Sharpe, contributions,
+    // correlation): the whole fund including cash, on today's holdings. Holdings and benchmark are
+    // both total return (adjusted closes, dividends reinvested), so a split or dividend can't show
+    // as a gap between them. `returns` is "raw" (with the symbols) when Yahoo had no adjusted
+    // closes for a holding and its whole series stayed on plain closes.
+    basis: { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings", cash, benchmark: "total return (dividends reinvested)", holdings: "total return (dividends reinvested)", returns: basisOf(hist).basis, rawSymbols: basisOf(hist).rawSymbols || [] },
     backtest: risk,
     contributions,
     correlation: corr,
-    ledger: { twr: portfolio.twr(navHistory, bench2y), snapshots: navHistory.filter((h) => h.totalValue > 0).length, realizedGains: realized, dividends },
+    ledger: { twr: portfolio.twr(navHistory, benchLong), snapshots: navHistory.filter((h) => h.totalValue > 0).length, realizedGains: realized, dividends },
   });
 });
 
@@ -228,16 +233,16 @@ router.get("/portfolio/risk", async (req, res) => {
     if (!stored.length) return res.json({ risk: null, reason: "No holdings yet." });
     const symbols = stored.map((p) => p.symbol);
     const [hist, live, spy, spyLong, growth] = await Promise.all([
-      histories(symbols, "1y"),
+      trHistories(symbols, "1y"),
       latestPrices(symbols).catch(() => ({})),
       yahooSrc.getChart("SPY", "1y", "1d").then(yahooSrc.totalReturn).catch(() => []),
-      yahooSrc.getChart("SPY", "10y", "1d").catch(() => null),
+      yahooSrc.getChart("SPY", "10y", "1d").then(yahooSrc.totalReturn).catch(() => null),
       yahooSrc.getChart("QQQ", "1y", "1d").then(yahooSrc.totalReturn).catch(() => null),
     ]);
     const values = Object.fromEntries(stored.map((p) => [p.symbol, live[p.symbol]?.price ? live[p.symbol].price * p.shares : p.marketValue]));
     const st = await getSettings();
     const risk = portfolioRisk({ histories: hist, spy, spyLong, growth, values, cash: st.cash || 0, limits: { maxPositionPct: st.maxPositionPct } });
-    res.json({ risk, reason: risk ? null : "Not enough overlapping price history yet." });
+    res.json({ risk, ...basisOf(hist), reason: risk ? null : "Not enough overlapping price history yet." });
   } catch (e) {
     res.status(502).json({ error: `Risk is unavailable: ${e.message}` });
   }

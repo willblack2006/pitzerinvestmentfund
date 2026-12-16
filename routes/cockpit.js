@@ -9,7 +9,7 @@ const { deadline } = require("../lib/deadline");
 const adb = require("../lib/db");
 const { hasTable } = require("../lib/db/introspect");
 const portfolio = require("../lib/portfolio");
-const { latestPrices, histories } = require("../lib/prices");
+const { latestPrices, trHistories, basisOf, rangeCovering } = require("../lib/prices");
 const benchmarks = require("../lib/benchmarks");
 const { getSettings } = require("../lib/settings");
 const { benchmarkFor } = require("../lib/prefs");
@@ -72,10 +72,12 @@ async function gather(benchmark) {
   const s = await getSettings();
   const positions = await adb.many("SELECT symbol, shares, avgCost, totalCost, lastPrice, marketValue, updatedAt FROM positions ORDER BY symbol");
   const symbols = positions.map((p) => p.symbol);
+  // Returns on total return (C1); the benchmark reaches back to the first NAV snapshot (H5).
+  const firstSnap = (await adb.one("SELECT MIN(date) AS d FROM nav_history WHERE totalValue > 0"))?.d;
   const [hist, live, bench, alloc] = await Promise.all([
-    histories(symbols, "2y"),
+    trHistories(symbols, "2y"),
     latestPrices(symbols).catch(() => ({})),
-    benchmarks.series(benchmark, "2y").catch(() => []),
+    benchmarks.series(benchmark, rangeCovering(firstSnap, { min: "2y" })).catch(() => []),
     portfolio.allocation(benchmark).catch(() => null),
   ]);
   const prices = Object.fromEntries(Object.entries(live).filter(([, q]) => Number.isFinite(q?.price)).map(([k, q]) => [k, q.price]));
@@ -144,8 +146,9 @@ router.get("/cockpit", deadline(), async (req, res) => {
       day: periods["1d"], mtd: periods.mtd, ytd: periods.ytd,
       activeShare, activeShareBasis: "sector",
       ips: ips ? { tightest: ips.tightest, breaches: ips.breaches, count: ips.items.length } : null,
-      twr: twr ? { totalReturn: twr.totalReturn, benchReturn: twr.benchReturn, since: twr.series[0].date, points: twr.series.length } : null,
+      twr: twr ? { totalReturn: twr.totalReturn, benchReturn: twr.benchReturn, benchStart: twr.benchStart, since: twr.series[0].date, points: twr.series.length } : null,
     },
+    returnsBasis: basisOf(hist),
     periods,
     holdings: rows,
     cashRow: { symbol: "Cash", isCash: true, value: cash, weight: v.cashWeight },
@@ -175,7 +178,7 @@ router.get("/cockpit/contribution", async (req, res) => {
   const s = await getSettings();
   const positions = await adb.many("SELECT symbol, shares FROM positions");
   const [hist, live, bench, alloc] = await Promise.all([
-    histories(positions.map((p) => p.symbol), "2y"),
+    trHistories(positions.map((p) => p.symbol), "2y"),
     to ? Promise.resolve({}) : latestPrices(positions.map((p) => p.symbol)).catch(() => ({})),
     benchmarks.series(benchmark, "2y").catch(() => []),
     portfolio.allocation(benchmark).catch(() => null),
@@ -193,7 +196,7 @@ router.get("/cockpit/contribution", async (req, res) => {
   const sectors = Object.fromEntries((alloc?.positions || []).map((p) => [p.symbol, p.sector]));
   const label = period ? A.PERIOD_LABELS[period].toLowerCase() : `from ${from}${to ? ` to ${to}` : ""}`;
   res.json({
-    period, from: c.rows[0]?.baseDate || from, to: to || latest, benchmark: benchmarks.shortName(benchmark), benchReturn,
+    period, from: c.rows[0]?.baseDate || from, to: to || latest, benchmark: benchmarks.shortName(benchmark), benchReturn, returnsBasis: basisOf(hist),
     fundReturn: c.fundReturn, cashWeight: c.cashWeight, missing: c.missing, coverage: c.coverage,
     rows: c.rows.map((r) => ({ symbol: r.symbol, sector: sectors[r.symbol] || "Unclassified", contribution: r.contribution, return: r.return, startWeight: r.startWeight })),
     explain: A.explainMove(c, { benchReturn, benchName: benchmarks.shortName(benchmark), periodLabel: period === "1d" ? "on the latest session" : period ? `over ${label}` : label, sectors }),
@@ -236,7 +239,7 @@ router.get("/cockpit/performance", deadline(), async (req, res) => {
   const s = await getSettings();
   const positions = await adb.many("SELECT symbol, shares FROM positions");
   const [hist, bench, rf] = await Promise.all([
-    histories(positions.map((p) => p.symbol), "2y"),
+    trHistories(positions.map((p) => p.symbol), "2y"),
     benchmarks.series(benchmark, "2y").catch(() => []),
     getRiskFree().catch(() => null),
   ]);
@@ -250,7 +253,7 @@ router.get("/cockpit/performance", deadline(), async (req, res) => {
   res.json({
     ready: true, benchmark: benchmarks.shortName(benchmark), benchmarkLabel: benchmarks.label(benchmark),
     covered: covered.length, total: positions.length, start: hv[0].date, end: hv.at(-1).date,
-    basis: BASIS, benchmarkBasis: "total return (adjusted closes)",
+    basis: BASIS, benchmarkBasis: "total return (adjusted closes)", returnsBasis: basisOf(hist),
     riskFree: { rf: rf?.latest ?? null, rfSource: rf?.source || "fallback", series: "3-month T-bill (FRED DTB3)", asOf: rf?.asOf || null },
     rebased: reb,
     rolling: Object.fromEntries(Object.entries(roll).map(([w, v]) => [w, v])),
@@ -269,14 +272,12 @@ router.get("/cockpit/attribution", deadline(), async (req, res) => {
   const positions = await adb.many("SELECT symbol, shares FROM positions");
   const etfs = Object.values(SECTOR_ETF);
   const [hist, etfHist, bench, alloc] = await Promise.all([
-    histories(positions.map((p) => p.symbol), "2y"),
-    histories(etfs, "2y"),
+    trHistories(positions.map((p) => p.symbol), "2y"),
+    trHistories(etfs, "2y"),
     benchmarks.series(benchmark, "2y").catch(() => []),
     portfolio.allocation(benchmark).catch(() => null),
   ]);
   if (!alloc) return res.status(502).json({ error: "Allocation is unavailable right now." });
-  // Sector ETFs on total return, like the benchmark (D3).
-  for (const k of Object.keys(etfHist)) etfHist[k] = yahoo.totalReturn(etfHist[k]);
   const latest = bench.at(-1)?.date || null;
   const c = A.contribution({ positions, histories: hist, cash: Number(s.cash) || 0, from: period, to: null });
   const sectorOf = Object.fromEntries(alloc.positions.map((p) => [p.symbol, p.sector]));
@@ -305,7 +306,7 @@ router.get("/cockpit/attribution", deadline(), async (req, res) => {
   res.json({ ready: true, period, label: A.PERIOD_LABELS[period], benchmark: benchmarks.shortName(benchmark), sectorBenchmark: alloc.sectorBenchmarkLabel,
     ...result, fundReturn: c.fundReturn, benchReturn: benchTotal, active: Number.isFinite(c.fundReturn) ? c.fundReturn - benchTotal : null,
     residual: Number.isFinite(c.fundReturn) ? result.residual : null, residualRow: Number.isFinite(c.fundReturn) ? result.residualRow : null,
-    missing: c.missing });
+    missing: c.missing, returnsBasis: basisOf(hist) });
 });
 
 // One holding: price history with the fund's trades and its average cost over time.
