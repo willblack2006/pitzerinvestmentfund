@@ -44,7 +44,8 @@ test("screen sends the token as a query parameter, retries a 429, and never leak
   };
   const rows = await finviz.screen({ filters: { marketCap: "large" }, limit: 2 }, { fetchImpl });
   assert.strictEqual(rows.length, 2);
-  assert.strictEqual(urls.length, 2);
+  // one 429 retry, then one request per column slice (the Ticker plus up to 28 columns each)
+  assert.strictEqual(urls.length, 1 + Math.ceil((Object.keys(finviz.COLUMN_IDS).length - 1) / 28));
   assert.match(urls[1], /auth=secret-token/);
   assert.match(urls[1], /f=cap_large/);
   await assert.rejects(finviz.screen({}, { fetchImpl: async () => ({ status: 500, ok: false, headers: { get: () => null } }) }), (e) => !String(e.message).includes("secret-token"));

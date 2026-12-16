@@ -25,11 +25,12 @@ router.get("/data/screen", requireSignedIn, async (req, res) => {
   const offset = Math.max(Math.floor(Number(req.query.offset)) || 0, 0);
   const keep = (r) => canExpose(r, "members");
   const sort = String(req.query.sort || "-marketCap").slice(0, 40);
-  let out = await runScreen({ filters, sort, limit, offset, keep });
+  const universe = req.query.universe === "all" ? "all" : "stocks";
+  let out = await runScreen({ filters, sort, limit, offset, keep, universe });
   // Nothing stored yet but the key is set: one unfiltered pull stores the universe, then screen it.
   if (!out.total && configured()) {
     const pulled = await screen({}, { limit: 1 });
-    out = await runScreen({ filters, sort, limit, offset, keep });
+    out = await runScreen({ filters, sort, limit, offset, keep, universe });
     if (pulled.error) out.error = pulled.error;
   }
   const held = new Set((await adb.many("SELECT symbol FROM positions")).map((x) => x.symbol));
