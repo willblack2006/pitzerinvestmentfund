@@ -26,3 +26,13 @@
 
 /* Highlight toolbar icons */
 .sel-bar button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Today: "Needs you" list and next-meeting card (attention hygiene) */
+.needs-you { margin: 16px var(--gutter) 0; }
+.need-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.need-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
+.need-row:first-child { border-top: 0; }
+.need-main { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; flex: 1 1 260px; }
+.need-actions { display: flex; gap: 8px; }
+.need-stale { white-space: nowrap; }
+.meeting-card p { margin: 4px 0; }

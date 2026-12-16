@@ -75,7 +75,7 @@ test("sections, bell, account menu and phone More sheet", async () => {
   for (const l of ["Today", "Portfolio", "Research", "Ideas", "Market", "Agents", "More"]) assert.match(html, new RegExp(`>${l}</`));
   assert.match(html, /href="#\/screen"[^>]*data-section="ideas"/);
   assert.match(html, /id="agentsNav"[^>]*data-requires="ai"/);
-  assert.deepEqual(nav.BELL.map((b) => b.label), ["Needs attention", "Notifications"]);
+  assert.deepEqual(nav.BELL.map((b) => b.label), ["Needs you", "Notifications"]);
   const more = nav.moreItems().map((i) => i.label);
   for (const l of ["Market", "Agents", "Notes", "Theses", "Start here", "Glossary", "Settings"]) assert.ok(more.includes(l), l);
   assert.ok(!nav.moreSheetHtml({ ai: false }).includes("Agents"));

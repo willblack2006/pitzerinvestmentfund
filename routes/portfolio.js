@@ -411,13 +411,23 @@ router.get("/alerts", deadline(), async (req, res) => {
   const voting = await adb.many("SELECT id, symbol, direction FROM pitches WHERE status = 'voting'");
   for (const p of voting) alerts.push({ type: "vote", level: "action", symbol: p.symbol, pitchId: p.id, title: `Vote open: ${p.direction} ${p.symbol}`, detail: "Members can cast their vote on the pitch page." });
 
+  // One row per finding: the same alert can arrive from the stored signals and from a live check (or twice from a
+  // rescanned filing), which made the page say "1 serious" in one place and "3 serious" in another.
+  const seen = new Set();
+  for (let i = alerts.length - 1; i >= 0; i--) {
+    const a = alerts[i];
+    const key = [a.type, a.symbol || "", a.alertId ?? "", a.pitchId ?? "", String(a.title || "").toLowerCase().replace(/\s+/g, " ")].join("|");
+    if (seen.has(key)) alerts.splice(i, 1); else seen.add(key);
+  }
   const order = { action: 0, watch: 1 };
   // Action first, then holdings before watchlist names, then grouped by ticker.
   const ownedSet = new Set(positions);
   alerts.sort((a, b) => order[a.level] - order[b.level]
     || (ownedSet.has(b.symbol) ? 1 : 0) - (ownedSet.has(a.symbol) ? 1 : 0)
     || (a.symbol || "").localeCompare(b.symbol || ""));
-  res.json({ alerts, generatedAt: new Date().toISOString(), signalsAsOf, aiEnabled: ai.configured() });
+  // The one set of counts every screen shows (the bell, the Alerts headings, "N serious").
+  const counts = { action: alerts.filter((a) => a.level === "action").length, watch: alerts.filter((a) => a.level === "watch").length, serious: alerts.filter((a) => a.type === "redflag" && a.level === "action").length };
+  res.json({ alerts, counts, generatedAt: new Date().toISOString(), signalsAsOf, aiEnabled: ai.configured() });
 });
 
 // Manual "Refresh signals" (Alerts page). Short budget per call; the page calls it in a loop
