@@ -13,12 +13,12 @@ const TTL = 7 * 24 * 60 * 60; // a headline's score never changes; keep it a wee
 // Scores whichever of `news` aren't already cached (one batched AI call per symbol),
 // caches each result by headline key, and returns every headline with its score attached.
 async function triageSymbol(symbol, news) {
-  const results = news.map((n) => ({ ...n, key: headlineKey(n.url || n.headline) }));
+  const results = news.map((n) => ({ ...n, key: headlineKey(symbol, n.url || n.headline) }));
   const uncached = [];
   for (const n of results) if (!(await getCached(`news_triage_${n.key}`))) uncached.push(n);
   if (uncached.length) {
     const text = await ai.triageHeadlines(symbol, uncached.map((n) => n.headline));
-    const parsed = parseTriageResponse(text, uncached.length);
+    const parsed = parseTriageResponse(text, uncached.length, { strict: true });
     if (parsed) for (const [i, n] of uncached.entries()) await setCached(`news_triage_${n.key}`, parsed[i], TTL, "news_triage");
     try { if (parsed) uncached.forEach((n, i) => { if (parsed[i].materiality >= 7) require("../lib/platform/bus").emit("news_high", { symbol, headline: n.headline, url: n.url, materiality: parsed[i].materiality, direction: parsed[i].direction, key: n.key }); }); } catch { /* agent triggers are optional */ }
   }
@@ -30,7 +30,7 @@ router.get("/research/:symbol/news-triage", async (req, res) => {
   const symbol = req.params.symbol.toUpperCase().trim();
   try {
     const news = finnhub.apiKey() ? await finnhub.getCompanyNews(symbol) : [];
-    const scored = await Promise.all(news.map(async (n) => ({ ...n, ...((await getCached(`news_triage_${headlineKey(n.url || n.headline)}`)) || { materiality: null, direction: null, reason: null }) })));
+    const scored = await Promise.all(news.map(async (n) => ({ ...n, ...((await getCached(`news_triage_${headlineKey(symbol, n.url || n.headline)}`)) || { materiality: null, direction: null, reason: null }) })));
     res.json({ symbol, items: scored, top: topItems(scored.filter((n) => n.materiality !== null), 5), aiEnabled: ai.configured() });
   } catch (err) {
     res.json({ symbol, items: [], top: [], error: err.message, aiEnabled: ai.configured() });

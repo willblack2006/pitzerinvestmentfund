@@ -636,8 +636,14 @@ test("news triage: response parsing, ranking, and stable headline keys", () => {
   const ranked = topItems([{ materiality: 2 }, { materiality: 9 }, { materiality: 0 }, { materiality: 5 }], 2);
   assert.deepEqual(ranked.map((r) => r.materiality), [9, 5]);
 
-  assert.equal(headlineKey("same string"), headlineKey("same string"));
-  assert.notEqual(headlineKey("string a"), headlineKey("string b"));
+  assert.equal(headlineKey("AAPL", "same string"), headlineKey("aapl", " Same  string "));
+  assert.notEqual(headlineKey("AAPL", "string a"), headlineKey("AAPL", "string b"));
+  assert.notEqual(headlineKey("AAPL", "same string"), headlineKey("MSFT", "same string"));
+  assert.match(headlineKey("AAPL", "x"), /^AAPL_[0-9a-f]{32}$/);
+
+  // Strict mode refuses a reply whose row count does not match the headlines (positional mapping unsafe).
+  assert.equal(parseTriageResponse('[{"materiality":5}]', 2, { strict: true }), null);
+  assert.equal(parseTriageResponse('[{"materiality":5},{"materiality":2}]', 2, { strict: true }).length, 2);
 });
 
 test("supply-chain: customer-concentration extraction and economic-link gap", () => {

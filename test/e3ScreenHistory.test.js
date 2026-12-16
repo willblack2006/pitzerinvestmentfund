@@ -1,3 +1,4 @@
+process.env.FINVIZ_MIN_INTERVAL_MS = process.env.FINVIZ_MIN_INTERVAL_MS || "5"; // tests: do not wait the real 5 s between Finviz calls
 // E3 features on screen_history: saved-screen alerts (FD-9), weekly what-changed (FD-19), field-change alerts
 // (FD-20), sentence builder (FD-36), Ask tool (FD-32), revision heatmap (FD-14), point-in-time backtest (FD-10).
 require("./tmpdb");

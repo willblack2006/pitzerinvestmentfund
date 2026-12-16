@@ -1,3 +1,4 @@
+process.env.FINVIZ_MIN_INTERVAL_MS = process.env.FINVIZ_MIN_INTERVAL_MS || "5"; // tests: do not wait the real 5 s between Finviz calls
 // Live checks (lib/evalLive.js): scoring, the free contract checks with stubbed sources, the run/report cycle,
 // the GitHub issue post, and the admin-only routes. No network and no model.
 const test = require("node:test");
