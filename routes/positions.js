@@ -29,7 +29,8 @@ router.get("/positions", async (req, res) => {
 // move (fundDay), the position cap from settings and share-class groups checked against it.
 router.get("/positions/summary", async (req, res) => {
   const { rows, v, s } = await valued();
-  const positions = merge(rows, v);
+  const names = await require("../lib/sectors").namesFor(rows.map((r) => r.symbol)).catch(() => ({}));
+  const positions = merge(rows, v).map((p) => ({ ...p, name: names[String(p.symbol).toUpperCase()] || "" }));
   res.json({
     positions, nav: v.nav, invested: v.invested, cash: v.cash, cashWeight: v.cashWeight,
     cashRow: M.cashRow(v), fundDay: M.fundDay(v.rows, v.cash),

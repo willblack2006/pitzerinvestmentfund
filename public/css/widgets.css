@@ -36,3 +36,20 @@
 .need-actions { display: flex; gap: 8px; }
 .need-stale { white-space: nowrap; }
 .meeting-card p { margin: 4px 0; }
+
+/* Morning check-in and First week (Today) */
+.check-in, .first-week { margin-bottom: var(--sp-3, 12px); }
+.ci-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.ci-card { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
+.ci-card:first-child { border-top: 0; }
+.ci-body { flex: 1 1 280px; min-width: 0; }
+.ci-why { margin: 2px 0 0; color: var(--text-2, inherit); }
+.ci-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ci-decisions .ci-badge { background: var(--accent-soft); color: var(--accent); }
+.ci-degraded { margin-top: 8px; }
+.fw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fw-list li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.fw-done a, .fw-done .btn-link { text-decoration: line-through; color: var(--text-2, inherit); }
+.research-lead { margin-bottom: var(--sp-3, 12px); }
+.research-lead p { margin: 0 0 6px; }
+@media (max-width: 600px) { .ci-actions { width: 100%; } .ci-actions .btn { flex: 1 1 auto; min-height: 40px; } }
