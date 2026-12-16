@@ -44,14 +44,21 @@ test("suggested trades: whole shares, respect cash reserve, never sell more than
   assert.ok(o.trades[0].shares <= 100);
 });
 
-test("calendar: dividends add cash and dilute weights; trip prices are levels, not dates", () => {
+test("calendar: a dividend still in the price moves value into cash (NAV flat); an owed one adds cash and NAV", () => {
   const v = valued([{ symbol: "AAA", shares: 100, price: 10 }], 1000);
+  // Ex-date ahead: the $100 is inside today's price, so paying it shifts AAA's value into cash.
   const c = R.projectCalendar({ nav: v.nav, cash: v.cash, rows: v.rows, targets: { AAA: 50, Cash: 50 }, today: "2026-12-01", thresholdPts: 2,
-    events: [{ date: "2026-12-10", symbol: "AAA", amount: 100, kind: "pay", dateKind: "pay date" }, { date: "2027-06-01", symbol: "AAA", amount: 999, kind: "pay" }] });
+    events: [{ date: "2026-12-10", symbol: "AAA", amount: 100, kind: "ex", exDate: "2026-12-05", dateKind: "pay date" }, { date: "2027-06-01", symbol: "AAA", amount: 999, kind: "ex" }] });
   assert.equal(c.days.length, 2);              // today + one event inside the 90 day window
   assert.equal(c.totalExpected, 100);
-  near(c.days[1].cashPct, (1100 / 2100) * 100);
-  assert.ok(c.days[1].over.some((o) => o.symbol === "Cash") === false || c.days[1].newlyOver.length >= 0);
+  near(c.days[1].nav, 2000);                   // NAV flat across the dividend
+  near(c.days[1].cashPct, (1100 / 2000) * 100);
+  assert.deepEqual(c.days[1].over.map((o) => [o.symbol, Math.round(o.driftPts)]), [["AAA", -5], ["Cash", 5]]);
+  // Ex-date already passed (logged, owed, not booked): the price already dropped, so cash and NAV rise.
+  const p = R.projectCalendar({ nav: v.nav, cash: v.cash, rows: v.rows, targets: { AAA: 50, Cash: 50 }, today: "2026-12-01", thresholdPts: 2,
+    events: [{ date: "2026-12-10", symbol: "AAA", amount: 100, kind: "pay", exDate: "2026-11-20", dateKind: "pay date" }] });
+  near(p.days[1].nav, 2100);
+  near(p.days[1].cashPct, (1100 / 2100) * 100);
   const t = c.tripPrices[0];
   near((t.upPrice * 100) / (1000 + t.upPrice * 100) * 100, 52, 1e-6);
 });
