@@ -157,7 +157,9 @@ router.post("/auth/invite/:token", loginLimiter("invite"), async (req, res) => {
 
 const JOIN_DAYS = [7, 30, 90];
 const liveJoinLink = async () => await adb.one("SELECT * FROM join_links WHERE revokedAt IS NULL AND expiresAt > ? ORDER BY createdAt DESC LIMIT 1", [new Date().toISOString()]);
-const joinView = (l) => (l ? { token: l.token, expiresAt: l.expiresAt, uses: l.uses, createdAt: l.createdAt } : null);
+// Only a sha256 of the link is stored, so the token is shown once, when the link is made (`token` param).
+const joinView = (l, token) => (l ? { ...(token ? { token } : {}), expiresAt: l.expiresAt, uses: l.uses, maxUses: l.maxUses ?? null, createdAt: l.createdAt } : null);
+const DEFAULT_JOIN_MAX_USES = 30;
 
 router.get("/auth/join-link", requireAdmin, async (req, res) => res.json({ link: joinView(await liveJoinLink()) }));
 
@@ -166,9 +168,12 @@ router.post("/auth/join-link", requireAdmin, async (req, res) => {
   const days = JOIN_DAYS.includes(Number(req.body?.days)) ? Number(req.body.days) : 30;
   await adb.run("UPDATE join_links SET revokedAt = ? WHERE revokedAt IS NULL", [sqlNow()]);
   const token = crypto.randomBytes(18).toString("base64url");
-  await adb.run("INSERT INTO join_links (token, createdBy, expiresAt) VALUES (?, ?, ?)", [token, req.member.id, new Date(Date.now() + days * 864e5).toISOString()]);
-  await logActivity(req, "joinLink.create", { days });
-  res.status(201).json({ link: joinView(await liveJoinLink()) });
+  // maxUses: omitted = 30, 0 or "" = unlimited, otherwise 1-1000.
+  const raw = req.body?.maxUses;
+  const maxUses = raw === undefined || raw === null ? DEFAULT_JOIN_MAX_USES : Number(raw) === 0 || raw === "" ? null : Math.min(1000, Math.max(1, Math.floor(Number(raw)) || DEFAULT_JOIN_MAX_USES));
+  await adb.run("INSERT INTO join_links (token, createdBy, expiresAt, maxUses) VALUES (?, ?, ?, ?)", [sha256(token), req.member.id, new Date(Date.now() + days * 864e5).toISOString(), maxUses]);
+  await logActivity(req, "joinLink.create", { days, maxUses });
+  res.status(201).json({ link: joinView(await liveJoinLink(), token) });
 });
 
 router.delete("/auth/join-link", requireAdmin, async (req, res) => {
@@ -179,7 +184,8 @@ router.delete("/auth/join-link", requireAdmin, async (req, res) => {
 
 const openJoin = async (token) => {
   const l = await liveJoinLink();
-  return l && typeof token === "string" && safeEqual(token, l.token) ? l : null;
+  if (!l || typeof token !== "string" || !safeEqual(sha256(token), l.token)) return null;
+  return l.maxUses != null && l.uses >= l.maxUses ? null : l;
 };
 const JOIN_DEAD = "This sign-up link has expired or been turned off. Ask an admin for the new one.";
 
@@ -206,15 +212,19 @@ router.post("/auth/join/:token", loginLimiter("join"), async (req, res) => {
   const byName = await adb.one("SELECT * FROM members WHERE lower(name) = lower(?)", [cleanName]);
   // An old PIN-era member with no email or password is taken over; anyone else keeps their name.
   if (byName && (byName.passwordHash || byName.email)) return res.status(409).json({ error: `Someone in the club already goes by "${cleanName}". Add your last initial or full last name.` });
+  // Claim a use first so a capped link can't be over-used by parallel requests.
+  const claimed = await adb.run("UPDATE join_links SET uses = uses + 1 WHERE token = ? AND (maxUses IS NULL OR uses < maxUses)", [link.token]);
+  if (!claimed.changes) { req.loginFailed(); return res.status(404).json({ error: JOIN_DEAD }); }
   req.loginSucceeded();
   let id;
   if (byName) {
     id = byName.id;
-    await adb.run("UPDATE members SET name = ?, email = ?, passwordHash = ?, role = 'Analyst', active = 1 WHERE id = ?", [cleanName, e, pwHash, id]);
+    // Taking over an old row must not inherit its access: same flags as a brand-new joiner.
+    await adb.run("UPDATE members SET name = ?, email = ?, passwordHash = ?, role = 'Analyst', active = 1, isAdmin = 0, canTrade = 0, canUseAi = 0 WHERE id = ?", [cleanName, e, pwHash, id]);
+    await adb.run("DELETE FROM member_sessions WHERE memberId = ?", [id]);
   } else {
     id = Number((await adb.one("INSERT INTO members (name, role, pinHash, email, passwordHash, isAdmin, canTrade) VALUES (?, 'Analyst', '', ?, ?, 0, 0) RETURNING id", [cleanName, e, pwHash])).id);
   }
-  await adb.run("UPDATE join_links SET uses = uses + 1 WHERE token = ?", [link.token]);
   const m = await adb.one("SELECT * FROM members WHERE id = ?", [id]);
   await logActivity({ member: m }, "member.join", { id, name: cleanName });
   const admins = (await adb.many("SELECT id FROM members WHERE isAdmin = 1 AND active = 1")).map((a) => a.id);

@@ -45,16 +45,20 @@ const joinUrl = (token) => `${location.origin}${location.pathname}#/join/${token
 const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 // The club's shared sign-up link: post it in the group chat; anyone with it joins as an Analyst.
-function joinLinkHtml(link) {
+function joinLinkHtml(link, token) {
   const days = `<label class="field-inline">Works for <select id="joinDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label>`;
+  const cap = `<label class="field-inline">Up to <input type="number" id="joinMax" min="0" max="1000" value="30" style="width:5rem" aria-label="Most people who can join with this link (0 for no limit)" /> people (0 = no limit)</label>`;
+  const left = link ? ` ${link.maxUses ? `${link.uses} of ${link.maxUses} places used.` : `${link.uses} joined so far.`}` : "";
   return `<div class="join-link">
     <p class="pf-sub">Sign-up link for the club</p>
-    ${link ? `<p class="small">Post this in the group chat. Anyone who opens it can make an account and starts as an <strong>Analyst</strong>; give out other roles below. Works until ${esc(day(link.expiresAt))} · ${link.uses} joined so far.</p>
-      <div class="invite-row"><input type="text" readonly value="${esc(joinUrl(link.token))}" aria-label="Club sign-up link" /><button type="button" class="btn btn-primary btn-sm" data-copy="${esc(joinUrl(link.token))}">Copy link</button></div>
-      <div class="inline-form join-actions">${days}<button type="button" class="btn btn-ghost btn-sm" id="joinNew">Make a new link</button><button type="button" class="btn btn-danger btn-sm" id="joinOff">Turn off</button></div>
+    ${link ? `<p class="small">Post the link in the group chat. Anyone who opens it can make an account and starts as an <strong>Analyst</strong>; give out other roles below. Works until ${esc(day(link.expiresAt))}.${left}</p>
+      ${token ? `<div class="invite-row"><input type="text" readonly value="${esc(joinUrl(token))}" aria-label="Club sign-up link" /><button type="button" class="btn btn-primary btn-sm" data-copy="${esc(joinUrl(token))}">Copy link</button></div>
+      <p class="small">Copy it now. For security it is only shown once.</p>`
+      : `<p class="muted small">The link itself isn't shown again. Make a new link if you need to copy it.</p>`}
+      <div class="inline-form join-actions">${days}${cap}<button type="button" class="btn btn-ghost btn-sm" id="joinNew">Make a new link</button><button type="button" class="btn btn-danger btn-sm" id="joinOff">Turn off</button></div>
       <p class="muted small">Anyone who gets the link can join, so turn it off (or make a new one) once everyone's in. A new link stops the old one working.</p>`
     : `<p class="small">Make one link to post in the group chat. Anyone who opens it can create their own account as an Analyst, so you don't have to add people one by one.</p>
-      <div class="inline-form join-actions">${days}<button type="button" class="btn btn-primary btn-sm" id="joinNew">Make a sign-up link</button></div>`}
+      <div class="inline-form join-actions">${days}${cap}<button type="button" class="btn btn-primary btn-sm" id="joinNew">Make a sign-up link</button></div>`}
   </div>`;
 }
 
@@ -275,11 +279,11 @@ export async function mount(container) {
 async function wireJoinLink() {
   const box = el("joinLinkBox");
   if (!box) return;
-  const draw = (link) => {
-    box.innerHTML = joinLinkHtml(link);
+  const draw = (link, token) => {
+    box.innerHTML = joinLinkHtml(link, token);
     el("joinNew").addEventListener("click", async () => {
       if (link && !(await confirmAction({ title: "Make a new sign-up link?", body: "The current link stops working. Anyone who already joined keeps their account.", confirmLabel: "Make new link" }))) return;
-      try { draw((await api("/api/auth/join-link", { method: "POST", body: JSON.stringify({ days: Number(el("joinDays").value) }) })).link); toast("New sign-up link ready. Copy it into the group chat.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
+      try { const made = (await api("/api/auth/join-link", { method: "POST", body: JSON.stringify({ days: Number(el("joinDays").value), maxUses: Number(el("joinMax").value) || 0 }) })).link; draw(made, made.token); toast("New sign-up link ready. Copy it into the group chat.", { type: "success" }); } catch (err) { toast(err.message, { type: "error" }); }
     });
     el("joinOff")?.addEventListener("click", async () => {
       if (!(await confirmAction({ title: "Turn off the sign-up link?", body: "Nobody new can join with it. Existing accounts aren't affected.", confirmLabel: "Turn off", danger: true }))) return;

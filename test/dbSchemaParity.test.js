@@ -7,9 +7,9 @@ const os = require("os");
 const path = require("path");
 const { listMigrations, migrate } = require("../lib/db/migrate");
 
-test("migration files are numbered without gaps and are not empty", () => {
-  const m = listMigrations();
-  m.forEach((x, i) => { assert.strictEqual(x.version, i + 1, x.file); assert.ok(x.sql.trim().length > 0, x.file); });
+test("migration files are numbered in strictly increasing order and are not empty", () => {
+  const m = listMigrations(); // gaps are allowed (parallel branches reserve number ranges)
+  m.forEach((x, i) => { if (i) assert.ok(x.version > m[i - 1].version, x.file); assert.ok(x.sql.trim().length > 0, x.file); });
 });
 
 const url = process.env.PG_TEST_URL;

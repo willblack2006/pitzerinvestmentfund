@@ -489,6 +489,14 @@ db.exec(`
     uses INTEGER NOT NULL DEFAULT 0
   );
 `);
+// Join-link hardening (2026-12-16): `token` now holds the sha256 of the link (like invite tokens), and links can
+// have a use cap (null = unlimited). Old plaintext tokens are hashed once at boot (settings marker).
+addColumn("join_links", "maxUses", "INTEGER");
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'joinLinksHashed'").get()) {
+  const hashLink = db.prepare("UPDATE join_links SET token = ? WHERE token = ?");
+  for (const r of db.prepare("SELECT token FROM join_links WHERE length(token) <> 64").all()) hashLink.run(require("crypto").createHash("sha256").update(r.token).digest("hex"), r.token);
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('joinLinksHashed', '1')").run();
+}
 
 // Personal notifications (the inbox) and personal price alerts.
 addColumn("pitches", "authorId", "INTEGER");
@@ -615,8 +623,12 @@ const { DEFAULT_SETTINGS } = require("./lib/db/defaults");
 const insertSetting = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insertSetting.run(k, v);
 
+// Seed positions only once ever: an emptied portfolio must stay empty across restarts. Existing databases that
+// already hold positions just get the marker.
 const count = db.prepare("SELECT COUNT(*) AS c FROM positions").get().c;
-if (count === 0) {
+const seededMarker = db.prepare("SELECT 1 FROM settings WHERE key = 'seededPositions'").get();
+if (!seededMarker) db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('seededPositions', '1')").run();
+if (count === 0 && !seededMarker) {
   const seed = require("./seed");
   const insert = db.prepare(`
     INSERT INTO positions (symbol, shares, lastPrice, avgCost, totalCost, marketValue, divIncome)

@@ -156,8 +156,10 @@ export async function api(path, options = {}) {
 
   const promise = (async () => {
     // x-pif-app: proves the request came from this app (session cookies alone don't).
+    const { idempotencyKey, ...fetchOptions } = options;
     const headers = Object.assign({ "Content-Type": "application/json", "x-pif-app": "1" }, options.headers || {});
-    const res = await fetch(path, { ...options, headers, credentials: "same-origin" });
+    if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey; // a repeat with the same key is not written twice
+    const res = await fetch(path, { ...fetchOptions, headers, credentials: "same-origin" });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       // Signed out elsewhere, expired, or deactivated: drop the stale session in the UI.
@@ -175,6 +177,29 @@ export async function api(path, options = {}) {
     promise.finally(() => inflightGets.delete(path)).catch(() => {});
   }
   return promise;
+}
+
+// One key per user action: the server answers a repeat POST with the same key from the original result.
+export const newIdemKey = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+
+// Wraps a submit handler: ignores a second submit while the first is in flight, disables the form's buttons until
+// it settles, and hands run() a fresh idempotency key for this action (pass it to api() as `idempotencyKey`).
+// `scope` is the form or the button that starts the action.
+export function guardSubmit(scope, run) {
+  let busy = false;
+  return async (e) => {
+    e?.preventDefault?.();
+    if (busy) return;
+    busy = true;
+    const btns = scope.matches?.("button") ? [scope] : [...scope.querySelectorAll('button:not([type="button"]), button.btn-primary')];
+    const was = btns.map((b) => b.disabled);
+    btns.forEach((b) => { b.disabled = true; });
+    try { return await run(newIdemKey(), e); }
+    finally {
+      busy = false;
+      btns.forEach((b, i) => { if (b.isConnected) b.disabled = was[i]; });
+    }
+  };
 }
 
 // ---- Feedback: toasts (announced via role=status) and an in-app confirm dialog ----
