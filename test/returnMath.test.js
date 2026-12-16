@@ -215,3 +215,42 @@ test("trade preview values existing shares at market, not the trade price", asyn
   assert.ok(p.breaches.some((b) => b.rule === "Max position size"), "41% is over the 40% cap at market");
   await require("../lib/settings").setSettings({ maxPositionPct: null });
 });
+
+// ---- 7. reports Sharpe/vol by actual snapshot spacing ----
+test("spacing: daily series annualize by 252, weekly by ~50; daily Sharpe unchanged", () => {
+  const R = require("../lib/metrics/risk");
+  assert.equal(R.weekdaysBetween("2026-12-04", "2026-12-07"), 1); // Fri -> Mon
+  assert.equal(R.weekdaysBetween("2026-12-01", "2026-12-08"), 5);
+  const daily = R.spacing(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07"]);
+  assert.equal(daily.periodsPerYear, 252);
+  assert.equal(daily.tradingDays, 4);
+  assert.equal(R.spacing(["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24"]).periodsPerYear, 252 / 5);
+  const rets = [0.01, -0.005, 0.002, 0.004, -0.001];
+  assert.equal(R.sharpe(rets, { rf: 0.04 }).value, R.sharpe(rets, { rf: 0.04, gaps: [1, 1, 1, 1, 1], periodsPerYear: 252 }).value);
+});
+
+test("fund report: weekly snapshots are annualized weekly and days counts trading days", async () => {
+  stubCharts();
+  await adb.run("DELETE FROM positions");
+  await adb.run("DELETE FROM nav_history");
+  const start = Date.parse("2026-05-04T12:00:00Z"); // a Monday
+  let v = 100000;
+  const dates = [];
+  for (let k = 0; k < 30; k++) {
+    const date = new Date(start + k * 7 * DAYMS).toISOString().slice(0, 10);
+    if (k) v *= 1 + (k % 2 ? 0.02 : -0.01);
+    dates.push(date);
+    await adb.run("INSERT INTO nav_history (date, totalValue, cash, netFlow) VALUES (?, ?, 0, 0)", [date, v]);
+  }
+  const { fundReport } = require("../lib/reports");
+  const r = await fundReport({ from: dates[1], to: dates.at(-1) });
+  const p = r.performance;
+  assert.equal(p.returns, 29);
+  assert.equal(p.days, 29 * 5);
+  assert.ok(Math.abs(p.periodsPerYear - 50.4) < 1e-9);
+  const R = require("../lib/metrics/risk");
+  const rets = [];
+  for (let k = 1; k < 30; k++) rets.push(k % 2 ? 0.02 : -0.01);
+  assert.ok(Math.abs(p.volatility - R.stdev(rets) * Math.sqrt(50.4)) < 1e-9, `vol ${p.volatility}`);
+  assert.ok(p.sharpe < R.sharpe(rets, { rf: 0.04 }).value / 2, "weekly Sharpe is not inflated by √5");
+});

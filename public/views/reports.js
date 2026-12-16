@@ -71,7 +71,7 @@ function reportHtml(r, { heading = "Fund report" } = {}) {
     ${p.missing.map((m) => `<p class="muted rpt-missing">${esc(m)}</p>`).join("")}
     <h3>Risk</h3>
     <div class="rpt-stats">
-      ${stat("Sharpe", k.sharpe === null ? DASH : k.sharpe.toFixed(2), k.rf !== null ? `vs 3-month T-bill (${esc(k.rfSource || "FRED")}) ${(k.rf).toFixed(2)}%` : "needs 20+ daily returns")}
+      ${stat("Sharpe", k.sharpe === null ? DASH : k.sharpe.toFixed(2), k.rf !== null ? `vs 3-month T-bill (${esc(k.rfSource || "FRED")}) ${(k.rf).toFixed(2)}%` : "needs 20+ returns")}
       ${stat("Volatility (annual)", pct(k.volatility))}
       ${stat("Max drawdown", pct(k.maxDrawdown))}
       ${stat("Largest position", k.largestPosition ? `${esc(k.largestPosition.symbol)} ${pct(k.largestPosition.weight)}` : DASH, k.maxPositionPct ? `policy cap ${esc(k.maxPositionPct)}%` : "")}
