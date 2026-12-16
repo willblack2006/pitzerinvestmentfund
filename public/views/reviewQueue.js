@@ -16,6 +16,7 @@ export async function mount(container) {
       <div class="ew-wrap">
       ${d.missing.length ? `<ul class="muted small">${d.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
       <p class="small">Go to the <a href="${d.links.coverage}">coverage matrix</a> to assign or mark reviewed, or the <a href="${d.links.journal}">decision journal</a> to see what we expected.</p>
+      ${pitchReviewPanel(d.pitchReviews || [])}
       ${d.rows.length ? `<div class="table-scroll"><table class="mini-table"><caption class="sr-only">Holdings ordered by review need</caption>
         <thead><tr><th scope="col" class="left">Holding</th><th scope="col" class="num">Need</th><th scope="col" class="left">Why</th><th scope="col" class="num">vs cost</th><th scope="col" class="num">From 1y high</th><th scope="col" class="left">Last reviewed</th><th scope="col" class="left">Points</th></tr></thead>
         <tbody>${d.rows.map((r) => `<tr><th scope="row" class="left"><a href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a></th>
@@ -43,4 +44,13 @@ function bearPanel(b) {
     <p class="muted small">Once a month the agent system argues the case against each holding, within the AI budget. Results post to the <a href="#/feed">feed</a>. When AI is off or the budget is spent, the month is skipped and the reason is recorded here.</p>
     ${items.length ? `<ul class="link-list">${items.map((i) => `<li>${i.symbol ? `<a href="#/research/${encodeURIComponent(i.symbol)}/thesis">${esc(i.symbol)}</a>: ${i.status === "done" ? esc(String(i.body?.bearCase || "").slice(0, 240)) : esc(i.status)}` : `Skipped: ${esc(i.reason)}`}</li>`).join("")}</ul>` : `<p class="muted small">Nothing recorded for ${esc(b.month)} yet.</p>`}
     ${can("admin") ? `<p class="no-print"><button class="btn btn-ghost btn-sm" id="bcDry">Dry run</button> <span class="muted small" id="bcOut">Lists who would be asked and checks the budget. No model is called and nothing is saved.</span></p>` : ""}</section>`;
+}
+
+// Pitches whose review date passed or whose tripwire tripped, with no review written yet.
+function pitchReviewPanel(rows) {
+  if (!rows.length) return "";
+  return `<section class="panel"><h3>Pitches to review</h3>
+    <p class="muted small">A pitch's review date has passed or one of its tripwires tripped. Writing the review saves a decision-journal entry that starts from the thesis and the numbers.</p>
+    <ul class="link-list">${rows.map((r) => `<li><a href="#/pitches/${r.pitchId}">${esc(r.direction)} ${esc(r.symbol)}${r.title ? `: ${esc(r.title)}` : ""}</a> <span class="muted small">${esc(r.reasons.join("; "))}</span>
+      ${can("member") ? ` <a class="btn btn-ghost btn-sm" href="#/pitches/${r.pitchId}">Write review</a>` : ""}</li>`).join("")}</ul></section>`;
 }

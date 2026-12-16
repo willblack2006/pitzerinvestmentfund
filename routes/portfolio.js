@@ -86,10 +86,11 @@ router.post("/transactions", requireTrader, idempotent(), async (req, res) => {
     const gated = t.type === "buy" || t.type === "sell";
     const gate = gated ? trades.makeGate({ ctx: await trades.loadContext([t.symbol]), isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) }) : undefined;
     const saved = await portfolio.recordTransaction(t, { gate });
+    const followed = await require("../lib/pitchLifecycle").afterTrade(saved, req.member);
     for (const o of overrides) await logActivity(req, "trade.override", { transactionId: saved.id, type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, gate: o.reasons.map((r) => r.text) });
     await fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
     portfolio.snapshot().catch(() => {}); // keep today's valuation current
-    res.status(201).json(saved);
+    res.status(201).json(followed?.flipped ? { ...saved, pitchExecuted: followed.pitchId } : saved);
   } catch (e) { fail(res, e); }
 });
 
@@ -142,6 +143,7 @@ router.post("/transactions/import", requireTrader, idempotent(), async (req, res
     const ctx = await trades.loadContext(list.map((t) => t.symbol));
     const gate = trades.makeGate({ ctx, isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) });
     const saved = await portfolio.recordMany(list, { gate });
+    for (const x of saved) await require("../lib/pitchLifecycle").afterTrade(x, req.member);
     for (const o of overrides) await logActivity(req, "trade.override", { type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, import: true, gate: o.reasons.map((r) => r.text) });
     await fundChanged(req, "transaction.import", { count: saved.length });
     portfolio.snapshot().catch(() => {});

@@ -71,7 +71,7 @@ export async function mount(container) {
         <section class="panel span-full" aria-labelledby="rows-h">
           <h3 id="rows-h">Graded calls</h3>
           <div class="table-scroll"><table class="mini-table">
-            <thead><tr><th scope="col">Ticker</th><th scope="col">Analyst</th><th scope="col">Confidence</th><th scope="col">Horizon</th><th scope="col">Target hit?</th><th scope="col" class="num">Return</th><th scope="col" class="num">Vs benchmark</th></tr></thead>
+            <thead><tr><th scope="col">Ticker</th><th scope="col">Analyst</th><th scope="col">Confidence</th><th scope="col">Horizon</th><th scope="col">Target hit?</th><th scope="col" class="num">Return</th><th scope="col" class="num">Vs benchmark</th><th scope="col">Review</th></tr></thead>
             <tbody>${r.rows.map((row) => `
               <tr>
                 <th scope="row"><a class="symbol-cell" href="#/research/${encodeURIComponent(row.symbol)}">${esc(row.symbol)}</a></th>
@@ -81,6 +81,7 @@ export async function mount(container) {
                 <td>${row.outcome ? `<span class="tone-good">Yes</span>` : `<span class="tone-bad">No</span>`}</td>
                 <td class="num">${row.return != null ? signed(row.return * 100, fmtPct(row.return * 100)) : "—"}</td>
                 <td class="num">${row.excessReturn != null ? signed(row.excessReturn * 100, fmtPct(row.excessReturn * 100)) : "—"}</td>
+                <td>${(r.reviews || {})[row.id ?? row.pitchId] ? `<a href="#/journal">Written</a>` : `<a href="#/pitches/${row.id ?? row.pitchId}">Write review</a>`}</td>
               </tr>`).join("")}</tbody>
           </table></div>
         </section>
