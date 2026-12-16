@@ -107,7 +107,9 @@ test("boot cleanup marks old failure and data-check notices read for non-admins 
   await put(member, "agentHealth", "bear_case failed 936 runs in a row"); await put(member, "agentBrief", "Data check: 66 mismatches"); await put(member, "agentBrief", "NVDA 10-Q: strong quarter");
   await put(admin, "agentHealth", "bear_case failed 936 runs in a row");
   await adb.run("DELETE FROM settings WHERE key = 'notify_noise_cleanup_2026_12'");
-  require("../lib/schema/zNotifyCleanup")(require("../db"));
+  // SQLite runs the sync step while db.js loads; Postgres runs the async one from lib/db/bootstrap.js at boot.
+  if (adb.driver === "postgres") await require("../lib/db/notifyCleanup").cleanupNotifyNoise();
+  else require("../lib/schema/zNotifyCleanup")(require("../db"));
   const unread = async (id) => (await adb.many("SELECT title FROM notifications WHERE memberId = ? AND readAt IS NULL", [id])).map((r) => r.title);
   assert.deepEqual(await unread(member), ["NVDA 10-Q: strong quarter"]);
   assert.equal((await unread(admin)).length, 1);
