@@ -19,6 +19,7 @@ function formFields(type, pre = {}) {
     ${trade ? `<label>Shares <input name="shares" type="number" step="any" min="0.0001" required inputmode="decimal" aria-describedby="err-shares"${v("shares")} />${err("shares")}</label>
       <label>Price per share ($) <input name="price" type="number" step="any" min="0.0001" required inputmode="decimal" aria-describedby="err-price"${v("price")} />${err("price")}</label>
       <label>Commission / fees ($) <input name="amount" type="number" step="any" min="0" value="0" inputmode="decimal" aria-describedby="hint-fees" /><span class="field-hint" id="hint-fees">Added to a buy's cost basis</span></label>
+      <label>Linked pitch <select name="pitchId" id="pitchPick" aria-describedby="hint-pitch"><option value="">No pitch</option></select><span class="field-hint" id="hint-pitch">Approved or executed pitches for this ticker</span></label>
       <div id="execHint" class="field-block small muted"></div>`
       : `<label>Amount ($) <input name="amount" type="number" step="any" min="0.01" required inputmode="decimal" aria-describedby="err-amount" />${err("amount")}</label>`}
   `;
@@ -33,6 +34,7 @@ function readForm(form) {
   const body = Object.fromEntries(new FormData(form).entries());
   for (const k of ["shares", "price", "amount"]) if (body[k] !== undefined) body[k] = body[k] === "" ? NaN : Number(body[k]);
   if (body.symbol) body.symbol = body.symbol.trim().toUpperCase();
+  if (body.pitchId === "" || body.pitchId === undefined) delete body.pitchId; else body.pitchId = Number(body.pitchId);
   return body;
 }
 
@@ -132,6 +134,28 @@ async function postWithGate(container, path, body, idempotencyKey) {
     if (!reason) return null;
     return api(path, { method: "POST", body: JSON.stringify({ ...body, override: { reason } }), idempotencyKey });
   }
+}
+
+// Fills the "Linked pitch" list for the ticker and side: newest first, pre-selected when exactly one pitch fits.
+let pitchTimer = null, pitchSeq = 0;
+function refreshPitchPick(form) {
+  const sel = el("pitchPick");
+  if (!sel) return;
+  clearTimeout(pitchTimer);
+  pitchTimer = setTimeout(async () => {
+    const sym = (form.elements.symbol?.value || "").trim().toUpperCase(), type = form.elements.type.value;
+    const seq = ++pitchSeq;
+    if (!sym) { sel.innerHTML = `<option value="">No pitch</option>`; return; }
+    try {
+      const r = await api(`/api/pitches/candidates/${encodeURIComponent(sym)}?type=${type === "sell" ? "sell" : "buy"}`);
+      if (seq !== pitchSeq || !el("pitchPick")) return;
+      const keep = sel.value;
+      sel.innerHTML = `<option value="">${r.candidates.length ? "Don't link a pitch" : "No approved pitch"}</option>` + r.candidates.map((p) =>
+        `<option value="${p.id}">#${p.id} ${esc(p.direction)} ${esc(p.status)}, ${esc(String(p.createdAt).slice(0, 10))}${p.title ? `: ${esc(p.title.slice(0, 50))}` : ""}</option>`).join("");
+      const want = keep && r.candidates.some((p) => String(p.id) === keep) ? keep : r.defaultId ? String(r.defaultId) : "";
+      sel.value = want;
+    } catch { /* leave the list as it was */ }
+  }, 250);
 }
 
 let execTimer = null;
@@ -310,13 +334,14 @@ export async function mount(container) {
   if (!unlocked) return;
 
   const form = el("txForm");
-  if (pre.symbol) refreshPreview(form);
-  el("txType").addEventListener("change", (e) => { el("txFields").innerHTML = formFields(e.target.value); showErrors(form, {}); el("txPreview").textContent = ""; refreshPreview(form); });
+  if (pre.symbol) { refreshPreview(form); refreshPitchPick(form); }
+  el("txType").addEventListener("change", (e) => { el("txFields").innerHTML = formFields(e.target.value); refreshPitchPick(form); showErrors(form, {}); el("txPreview").textContent = ""; refreshPreview(form); });
   el("txFields").addEventListener("input", (e) => {
     e.target.removeAttribute("aria-invalid");
     const slot = form.querySelector(`#err-${e.target.name}`);
     if (slot) slot.textContent = "";
     if (e.target.name === "symbol" || e.target.name === "shares") refreshExecHint(form);
+    if (e.target.name === "symbol") refreshPitchPick(form);
     refreshPreview(form);
   });
   form.elements.date.addEventListener("change", () => refreshPreview(form));
@@ -328,7 +353,7 @@ export async function mount(container) {
       const saved = await postWithGate(container, "/api/transactions", body, key);
       if (!saved) return;
       invalidateContext();
-      toast(`${TYPES[body.type]} recorded.${saved.warning ? ` ${saved.warning}` : ""}`, { type: "success" });
+      toast(`${TYPES[body.type]} recorded.${saved.pitchExecuted ? ` Pitch #${saved.pitchExecuted} is now marked executed.` : ""}${saved.warning ? ` ${saved.warning}` : ""}`, { type: "success" });
       if (location.hash.includes("?")) history.replaceState(null, "", "#/transactions");
       mount(container);
     } catch (err) {

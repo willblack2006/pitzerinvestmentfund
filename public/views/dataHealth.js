@@ -75,6 +75,9 @@ function render(container, s) {
       <p class="muted small">Pulled once a weekday after the US close. If the first pull fails, the error shows here.</p>
       <button type="button" class="btn btn-sm" data-pull>Pull Finviz now</button>
       <button type="button" class="btn btn-sm" data-probe>Test screener, news, insider and price exports</button><div data-probe-out class="small"></div></section>
+    <section class="panel"><h3>Nightly data checks</h3>
+      <p class="muted small">Sanity checks on the stored data (units, duplicates, missing prices). They run every night; run them now to see the result straight away.</p>
+      <button type="button" class="btn btn-sm" data-checks-run>Run data checks now</button></section>
     <section class="panel" data-evals><h3>Live checks</h3><p class="muted small">Loading</p></section>
     <section class="panel"><h3>Recent runs</h3>${runsList(s.runs, labels)}</section>`;
   loadEvals(container);
@@ -82,6 +85,12 @@ function render(container, s) {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Pulling";
     try { const r = await api("/api/admin/universe/pull", { method: "POST" }); toast(`Pulled ${num(r.rows)} stocks for ${r.day}.`, { type: "success" }); }
     catch (err) { toast(`Pull failed: ${err.message}`, { type: "error" }); }
+    load(container);
+  });
+  container.querySelector("[data-checks-run]")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Checking";
+    try { const r = await api("/api/admin/data-checks/run", { method: "POST", body: "{}" }); toast(r.ok ? "All data checks pass." : `${r.failures} data check${r.failures === 1 ? "" : "s"} failing. See the tile above.`, { type: r.ok ? "success" : "error" }); }
+    catch (err) { toast(`Checks failed: ${err.message}`, { type: "error" }); }
     load(container);
   });
   container.querySelector("[data-probe]")?.addEventListener("click", async (e) => {

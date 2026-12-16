@@ -1,11 +1,14 @@
+import { ptDay, ago as agoPt } from "../ui/dates.js";
 import { staleLine } from "../ui/states.js";
+import { loadNeeds, staleLabel } from "../needsYou.js";
+import { mySectors, sectorChip, loadSectorMap } from "../ui/sectorLens.js";
 import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtPct, signed, icon, errorState, bindRetry, skeleton } from "../shared.js";
 
 // lastMeeting is the date typed into the box last time; briefSince is what the brief shows now.
 let lastMeeting = null;
 try { lastMeeting = localStorage.getItem("pif_meeting_since"); } catch { /* ignore */ }
 let briefSince = lastMeeting;
-const isoDaysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const isoDaysAgo = (n) => ptDay(new Date(Date.now() - n * 864e5));
 const STALE_HOURS = 36;
 
 async function loadBrief() {
@@ -30,10 +33,10 @@ async function loadBrief() {
   const movers = b.moves.filter((m) => m.changePct != null).slice(0, 6);
   const pitchLink = (p) => `<a href="#/pitches/${p.id}">${esc(p.direction.toUpperCase())} ${esc(p.symbol)}</a>`;
   box.innerHTML = `
-    <p class="small">Current holdings since ${esc(b.since)}: <strong>${pct(b.holdingsChangePct)}</strong> <span class="muted">(today's positions; ignores trades made in between)</span></p>
+    <p class="small">The fund since ${esc(b.since)}: <strong>${pct(b.holdingsChangePct)}</strong> <span class="muted">(share of fund value, cash included; today's positions, ignores trades made in between)</span></p>
     <div class="table-scroll"><table class="mini-table">
       <caption class="cap">Biggest effects on the fund since then</caption>
-      <thead><tr><th scope="col">Ticker</th><th scope="col" class="num">Price move</th><th scope="col" class="num">Effect on fund</th></tr></thead>
+      <thead><tr><th scope="col">Ticker</th><th scope="col" class="num">Price move</th><th scope="col" class="num">Effect on fund (of NAV)</th></tr></thead>
       <tbody>${movers.map((m) => `<tr><th scope="row"><a class="symbol-cell" href="#/research/${encodeURIComponent(m.symbol)}">${esc(m.symbol)}</a></th><td class="num">${pct(m.changePct)}</td><td class="num">${pct(m.contributionPct)}</td></tr>`).join("")}</tbody>
     </table></div>
     <ul class="link-list small">
@@ -52,13 +55,7 @@ export const ICON = Object.fromEntries(Object.entries(ICON_NAME).map(([k, n]) =>
 // Each alert opens the research tab whose panel explains it.
 export const TAB = { tripwire: "/thesis", earnings: "/street", revision: "/street", insider: "/ownership", activist: "/ownership", target: "/thesis", short: "/risk", filingchange: "/filings", redflag: "/filings" };
 
-function timeAgo(iso) {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
-}
+const timeAgo = (iso) => agoPt(iso);
 
 // Attention spikes are explained by the "Attention spikes" panel on Holdings.
 export function alertHref(a) {
@@ -75,6 +72,19 @@ export function alertItem(a) {
   </li>`;
 }
 
+// A row in "Needs you": a fund alert, or an approval, vote or mention waiting on this member.
+function needRow(i) {
+  if (i.kind === "alert") return alertItem(i.alert);
+  const label = { vote: "Vote", approval: "Approval", mention: "Mention" }[i.kind] || "";
+  const age = staleLabel(i);
+  return `<li class="alert-item alert-action">
+    <span class="alert-icon" aria-hidden="true">${icon(i.kind === "vote" ? "vote" : i.kind === "mention" ? "at" : "check-circle", { size: 16 })}</span>
+    <div><div class="alert-title">${i.href ? `<a href="${esc(i.href)}">${esc(i.title)}</a>` : esc(i.title)}</div>
+    <div class="muted small">${esc(label)}${i.detail ? ` · ${esc(i.detail)}` : ""}${age ? ` · <strong>${esc(age)}</strong>` : ""}${i.kind === "approval" ? ` · <a href="${esc(i.approvalsHref || "#/agents/approvals")}">Open approvals</a>` : ""}</div></div>
+    <span class="sr-only">Needs action</span>
+  </li>`;
+}
+
 function signalsStatus(asOf) {
   const refresh = can("member") ? ` <button type="button" class="btn btn-ghost btn-sm" id="refreshSignalsBtn">Refresh signals</button>` : "";
   const ageHours = asOf ? (Date.now() - new Date(asOf).getTime()) / 36e5 : Infinity;
@@ -88,17 +98,36 @@ function signalsStatus(asOf) {
   </div>`;
 }
 
+function earningsTable(earnings, rows, filtered) {
+  return `
+${rows.length ? `
+          <div class="table-scroll"><table class="mini-table">
+            <caption class="sr-only">Upcoming earnings reports</caption>
+            <thead><tr><th scope="col">Date</th><th scope="col">Ticker</th><th scope="col">When</th><th scope="col" class="num">EPS est.</th><th scope="col" class="num">Revenue est.</th><th scope="col">Status</th></tr></thead>
+            <tbody>${rows.map((e) => `<tr>
+              <td>${esc(e.date)}</td>
+              <td><a class="symbol-cell" href="#/research/${encodeURIComponent(e.symbol)}/street">${esc(e.symbol)}</a></td>
+              <td>${e.hour === "bmo" ? "Before open" : e.hour === "amc" ? "After close" : "—"}</td>
+              <td class="num">${e.epsEstimate != null ? `$${e.epsEstimate.toFixed(2)}` : "—"}</td>
+              <td class="num">${fmtMoneyCompact(e.revenueEstimate)}</td>
+              <td>${e.owned ? `<span class="badge badge-owned">Owned</span>` : `<span class="badge badge-watch">Watching</span>`}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>` : `<p class="muted">${filtered ? "No holdings or watchlist names in your sectors report in the next 45 days." : earnings.error ? "The earnings calendar needs a Finnhub API key." : "No reports scheduled in the next 45 days."}</p>`}`;
+}
+
 export async function mount(container) {
   container.innerHTML = skeleton("rows", { rows: 5, label: "Checking prices, policy limits, earnings dates and insider filings" });
-  let alerts, earnings;
+  let alerts, earnings, needs;
   try {
-    [alerts, earnings] = await Promise.all([api("/api/alerts"), api("/api/portfolio/earnings")]);
+    [alerts, earnings, needs] = await Promise.all([api("/api/alerts"), api("/api/portfolio/earnings"), loadNeeds({ force: true }).catch(() => null)]);
   } catch (err) {
     container.innerHTML = pageHead("Alerts") + errorState({ title: "Couldn't load alerts.", detail: err.message, retryId: "page" });
     bindRetry(container, "page", () => mount(container));
     return;
   }
-  const action = alerts.alerts.filter((a) => a.level === "action");
+  // One list for "needs you": the same combined items the bell and Today use. Counts come from the server (alerts.counts).
+  const action = needs ? needs.items : alerts.alerts.filter((a) => a.level === "action").map((a) => ({ kind: "alert", alert: a }));
+  const serious = alerts.counts?.serious ?? alerts.alerts.filter((a) => a.type === "redflag" && a.level === "action").length;
   const watch = alerts.alerts.filter((a) => a.level === "watch");
 
   container.innerHTML = `
@@ -119,8 +148,9 @@ export async function mount(container) {
     </section>
     <div class="tab-grid">
       <section class="panel" aria-labelledby="act-h">
-        <h3 id="act-h">Needs action <span class="count-pill">${action.length}</span></h3>
-        ${action.length ? `<ul class="alert-list">${action.map(alertItem).join("")}</ul>` : `<p class="muted">Nothing needs action right now.</p>`}
+        <div class="panel-head"><h3 id="act-h">Needs you <span class="count-pill" id="actCount">${action.length}</span></h3><span id="sectorChipSlot"></span></div>
+        ${serious ? `<p class="small muted">${serious} serious filing flag${serious === 1 ? "" : "s"} among the alerts below.</p>` : ""}
+        <div id="actList"></div>
       </section>
       <section class="panel" aria-labelledby="watch-h">
         <h3 id="watch-h">Keep an eye on <span class="count-pill">${watch.length}</span></h3>
@@ -128,19 +158,7 @@ export async function mount(container) {
       </section>
       <section class="panel span-full" aria-labelledby="cal-h">
         <div class="panel-head"><h3 id="cal-h">Earnings calendar</h3><span class="muted small">Holdings and watchlist, next 45 days</span></div>
-        ${earnings.events.length ? `
-          <div class="table-scroll"><table class="mini-table">
-            <caption class="sr-only">Upcoming earnings reports</caption>
-            <thead><tr><th scope="col">Date</th><th scope="col">Ticker</th><th scope="col">When</th><th scope="col" class="num">EPS est.</th><th scope="col" class="num">Revenue est.</th><th scope="col">Status</th></tr></thead>
-            <tbody>${earnings.events.map((e) => `<tr>
-              <td>${esc(e.date)}</td>
-              <td><a class="symbol-cell" href="#/research/${encodeURIComponent(e.symbol)}/street">${esc(e.symbol)}</a></td>
-              <td>${e.hour === "bmo" ? "Before open" : e.hour === "amc" ? "After close" : "—"}</td>
-              <td class="num">${e.epsEstimate != null ? `$${e.epsEstimate.toFixed(2)}` : "—"}</td>
-              <td class="num">${fmtMoneyCompact(e.revenueEstimate)}</td>
-              <td>${e.owned ? `<span class="badge badge-owned">Owned</span>` : `<span class="badge badge-watch">Watching</span>`}</td>
-            </tr>`).join("")}</tbody>
-          </table></div>` : `<p class="muted">${earnings.error ? "The earnings calendar needs a Finnhub API key." : "No reports scheduled in the next 45 days."}</p>`}
+        <div id="earnList">${earningsTable(earnings, earnings.events, false)}</div>
       </section>
       <section class="panel span-full" aria-labelledby="news-h">
         <div class="panel-head"><h3 id="news-h">AI news triage</h3>${can("ai") && alerts.aiEnabled !== false ? `<button type="button" class="btn btn-ghost btn-sm" id="runTriageBtn">Run today's triage</button>` : ""}</div>
@@ -149,6 +167,21 @@ export async function mount(container) {
           : `Click "Run today's triage" to score each holding's recent headlines for materiality with AI (one batched call per stock; costs a little API credit).`}</div>
       </section>
     </div>`;
+
+  // "My sector" lens: filters the needs-you list and the earnings table to names in the member's sectors.
+  let lens = false, sectorMap = {};
+  const paintLists = () => {
+    const mine = mySectors();
+    const keep = (sym) => !lens || (sym && mine.includes(sectorMap[String(sym).toUpperCase()]));
+    const rows = action.filter((i) => keep(i.symbol || i.alert?.symbol));
+    document.getElementById("actCount").textContent = String(rows.length);
+    document.getElementById("actList").innerHTML = rows.length ? `<ul class="alert-list">${rows.map(needRow).join("")}</ul>` : `<p class="muted">${lens ? "Nothing in your sectors needs action." : "Nothing needs action right now."}</p>`;
+    const ev = earnings.events.filter((e) => keep(e.symbol));
+    document.getElementById("earnList").innerHTML = earningsTable(earnings, ev, lens);
+    document.getElementById("sectorChipSlot").innerHTML = sectorChip(lens);
+    document.getElementById("mySectorChip")?.addEventListener("click", async () => { if (lens === false && !Object.keys(sectorMap).length) sectorMap = await loadSectorMap(); lens = !lens; paintLists(); });
+  };
+  paintLists();
 
   document.getElementById("refreshSignalsBtn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;

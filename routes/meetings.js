@@ -126,9 +126,22 @@ router.post("/ideas/pipeline/move", requireSignedIn, wrap(async (req, res) => {
 // ---- Coverage ----
 router.get("/coverage", requireSignedIn, wrap(async (req, res) => {
   const d = Number(req.query.staleDays);
-  res.json(await desk.coverage({ staleDays: Number.isFinite(d) && d >= 7 && d <= 730 ? d : desk.STALE_DAYS }));
+  const out = await desk.coverage({ staleDays: Number.isFinite(d) && d >= 7 && d <= 730 ? d : desk.STALE_DAYS });
+  // ?sector=Technology,Energy (a member's "my sectors"): same classification as Allocation.
+  const want = String(req.query.sector || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (want.length) {
+    const { filterBySector } = require("../lib/sectors");
+    const sectorOf = Object.fromEntries(out.rows.map((r) => [r.symbol, r.sector]));
+    out.rows = filterBySector(out.rows, sectorOf, want);
+    out.sectors = out.sectors.filter((x) => want.some((w) => w.toLowerCase() === x.sector.toLowerCase()));
+    out.totals = { holdings: out.rows.length, uncovered: out.rows.filter((r) => r.uncovered).length, stale: out.rows.filter((r) => r.stale).length, noOwner: out.rows.filter((r) => !r.owner).length };
+    out.filteredSectors = want;
+  }
+  res.json(out);
 }));
 router.put("/coverage", requireSignedIn, wrap(async (req, res) => res.json(await desk.setCoverage(req.body || {}, req.member))));
+router.put("/coverage/owner", requireSignedIn, wrap(async (req, res) => res.json(await desk.setOwner(req.body || {}, req.member))));
+router.post("/coverage/mark-reviewed", requireSignedIn, wrap(async (req, res) => res.json(await desk.markHoldingReviewed(req.body?.symbol, req.member))));
 router.post("/coverage/reviewed", requireSignedIn, wrap(async (req, res) => res.json(await desk.markReviewed(req.body?.symbol, req.member))));
 
 // ---- Pitch rubric ----

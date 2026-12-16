@@ -14,5 +14,7 @@
   start("/api/auth/session");
   var route = location.hash.replace(/^#/, "") || "/";
   // (Signed-out visitors get a 401 here, which is ignored; the landing view loads nothing else.)
-  if (route === "/") { start("/api/positions"); start("/api/settings"); start("/api/alerts"); }
+  // The bare address lands on Today for members (router.js startPageFor); "#/" is Holdings.
+  if (!location.hash || location.hash === "#") { start("/api/today/editions"); start("/api/today/live"); start("/api/needs-you"); }
+  else if (route === "/") { start("/api/positions"); start("/api/settings"); start("/api/alerts"); }
 })();

@@ -121,3 +121,5 @@ tr[draggable="true"] { cursor: grab; }
 .screen-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .screen-universe { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .screen-field-search { width: 100%; }
+.screen-start-fold .screen-start-h { display: none; }
+.screen-start-fold summary { cursor: pointer; color: var(--accent); min-height: 24px; }

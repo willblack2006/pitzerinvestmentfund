@@ -11,10 +11,12 @@ export const fmtUSD = (n, digits = 2) => (ok(n) ? `${sgn(n)}${Math.abs(n).toLoca
 // Signed percent points: 1.234 -> "+1.23%", -1.234 -> "−1.23%".
 export const fmtPct = (n, digits = 2) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
 // Unsigned percent points (negatives keep the minus): 12.34 -> "12.3%".
-export const fmtPctPts = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}%` : DASH);
+// A value that rounds to zero shows no sign ("-0.0%" reads as a bug).
+const zeroAt = (n, digits) => Number(Math.abs(n).toFixed(digits)) === 0;
+export const fmtPctPts = (n, digits = 1) => (ok(n) ? `${n < 0 && !zeroAt(n, digits) ? MINUS : ""}${Math.abs(n).toFixed(digits)}%` : DASH);
 export const fmtNum = (n) => (ok(n) ? n.toLocaleString("en-US").replace(/^-/, MINUS) : DASH);
 // Ratios stored as fractions (0.123 -> "12.3%").
-export const fmtRatio = (n, digits = 1) => (ok(n) ? `${sgn(n)}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
+export const fmtRatio = (n, digits = 1) => (ok(n) ? `${n < 0 && !zeroAt(n * 100, digits) ? MINUS : ""}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
 export const fmtSignedRatio = (n, digits = 1) => (ok(n) ? `${n < 0 ? MINUS : n > 0 ? "+" : ""}${(Math.abs(n) * 100).toFixed(digits)}%` : DASH);
 export const fmtX = (n, digits = 1) => (ok(n) ? `${sgn(n)}${Math.abs(n).toFixed(digits)}×` : DASH);
 // Compact money: 1.5e9 -> "$1.5B", -2e9 -> "−$2.0B" (never "$-2000M").
@@ -147,19 +149,37 @@ export function sessionReady() { return (firstLoad ||= loadSession()); }
 // that round-trip cost without caching anything beyond the moment both callers are waiting.
 const inflightGets = new Map();
 
+// Plain objects and arrays become JSON text; strings, FormData, Blobs and undefined pass through untouched.
+const DEFAULT_GET_TIMEOUT_MS = 30000;
+export function jsonBody(body) {
+  if (body === null || typeof body !== "object") return body;
+  const proto = Object.getPrototypeOf(body);
+  return proto === Object.prototype || proto === null || Array.isArray(body) ? JSON.stringify(body) : body;
+}
+
 export async function api(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
-  if (method === "GET" && inflightGets.has(path)) return inflightGets.get(path);
+  // Identical GETs in flight share one request, unless it has been out for 10s (a Retry must not join a hung one).
+  if (method === "GET" && inflightGets.has(path) && Date.now() - inflightGets.get(path).at < 10000) return inflightGets.get(path).promise;
   // boot.js starts the first screen's requests before the modules download; take each one once.
   const early = method === "GET" && window.__pifEarly?.[path];
   if (early) { delete window.__pifEarly[path]; return early.catch(() => api(path, options)); }
 
   const promise = (async () => {
     // x-pif-app: proves the request came from this app (session cookies alone don't).
-    const { idempotencyKey, ...fetchOptions } = options;
+    const { idempotencyKey, timeoutMs, ...fetchOptions } = options;
+    fetchOptions.body = jsonBody(fetchOptions.body); // a plain object body is JSON-encoded here (was sent as "[object Object]")
+    // GETs give up after 30s (pass timeoutMs: 0 to wait longer) so a hung source ends in an error with a Retry, not a spinner.
+    const ms = timeoutMs === undefined ? (method === "GET" ? DEFAULT_GET_TIMEOUT_MS : 0) : timeoutMs;
+    if (ms && !fetchOptions.signal && typeof AbortSignal !== "undefined" && AbortSignal.timeout) fetchOptions.signal = AbortSignal.timeout(ms);
     const headers = Object.assign({ "Content-Type": "application/json", "x-pif-app": "1" }, options.headers || {});
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey; // a repeat with the same key is not written twice
-    const res = await fetch(path, { ...fetchOptions, headers, credentials: "same-origin" });
+    let res;
+    try { res = await fetch(path, { ...fetchOptions, headers, credentials: "same-origin" }); }
+    catch (err) {
+      if (err?.name === "TimeoutError" || err?.name === "AbortError") throw Object.assign(new Error("This is taking too long. Try again."), { code: "timeout", status: 0 });
+      throw err;
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       // Signed out elsewhere, expired, or deactivated: drop the stale session in the UI.
@@ -173,8 +193,9 @@ export async function api(path, options = {}) {
   })();
 
   if (method === "GET") {
-    inflightGets.set(path, promise);
-    promise.finally(() => inflightGets.delete(path)).catch(() => {});
+    const entry = { promise, at: Date.now() };
+    inflightGets.set(path, entry);
+    promise.finally(() => { if (inflightGets.get(path) === entry) inflightGets.delete(path); }).catch(() => {});
   }
   return promise;
 }
@@ -252,6 +273,29 @@ export function confirmAction({ title, body, confirmLabel = "Confirm", danger = 
     dialog.addEventListener("close", onClose);
     dialog.showModal();
     el("confirmCancel").focus();
+  });
+}
+
+// Ask for one line of text in a dialog (the replacement for the browser's prompt()). Resolves to the
+// trimmed text, or null if cancelled. Same look and focus handling as confirmAction.
+export function promptAction({ title, body = "", label = "", value = "", confirmLabel = "Save", placeholder = "", multiline = false, maxLength = 500 }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-labelledby", "promptTitle");
+    const field = multiline ? `<textarea name="v" rows="4" maxlength="${maxLength}" placeholder="${esc(placeholder)}"></textarea>` : `<input name="v" maxlength="${maxLength}" autocomplete="off" placeholder="${esc(placeholder)}" />`;
+    dialog.innerHTML = `<form method="dialog" novalidate><h2 id="promptTitle">${esc(title)}</h2>${body ? `<p class="muted">${esc(body)}</p>` : ""}
+      <label>${esc(label || title)}${field}</label>
+      <div class="dialog-actions"><button type="button" class="btn btn-ghost" data-prompt-cancel>Cancel</button><button type="submit" class="btn btn-primary">${esc(confirmLabel)}</button></div></form>`;
+    document.body.append(dialog);
+    const input = dialog.querySelector("[name=v]");
+    input.value = value;
+    const returnFocus = document.activeElement;
+    let result = null;
+    dialog.addEventListener("close", () => { dialog.remove(); if (returnFocus?.isConnected) returnFocus.focus(); resolve(result); });
+    dialog.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); result = input.value.trim(); dialog.close(); });
+    dialog.querySelector("[data-prompt-cancel]").addEventListener("click", () => dialog.close());
+    dialog.showModal();
+    input.focus(); input.select?.();
   });
 }
 
@@ -385,7 +429,8 @@ export function skeleton(kind = "rows", { rows = 4, label = "Loading" } = {}) {
   else if (kind === "cards") body = `<div class="skeleton-cards">${Array.from({ length: Math.min(n, 6) }, () => `<span class="skeleton-block skeleton-card"></span>`).join("")}</div>`;
   else if (kind === "text") body = Array.from({ length: n }, (_, i) => bar(i === n - 1 ? "skeleton-short" : "")).join("");
   else body = Array.from({ length: n }, () => `<span class="skeleton-row">${bar("skeleton-w1")}${bar("skeleton-w2")}${bar("skeleton-w3")}</span>`).join("");
-  return `<div class="skeleton skeleton-${esc(kind)}" role="status"><span class="sr-only">${esc(label)}</span><div class="skeleton-shapes" aria-hidden="true">${body}</div></div>`;
+  // A visible caption (not only sr-only text) so a grey block reads as "loading", and a second line that appears by itself after 8s.
+  return `<div class="skeleton skeleton-${esc(kind)}" role="status"><span class="sr-only">${esc(label)}</span><div class="skeleton-shapes" aria-hidden="true">${body}<span class="skeleton-caption">${esc(label)}<span class="skeleton-slow">. Still working, this is taking longer than usual.</span></span></div></div>`;
 }
 
 // Nothing here yet. action is { label, href } (link) or { label, id } (button).
@@ -424,14 +469,20 @@ export function subTabs(items, activeHref) {
   // Items may come from the nav manifest: [href, label, group, desc, also[], segments[]]. A tab is
   // current on its own page and on pages listed in `also`/`segments`; its segments (e.g. Insiders /
   // Short interest / 13F) show as a segmented header, and its one-line description under the strip.
+  // Tabs in the "Advanced" group and segments marked `advanced` sit behind an "Advanced" disclosure
+  // that opens by itself when you are on one of them.
   const isCur = (it) => it[0] === activeHref || (it[4] || []).includes(activeHref);
   const cur = items.find((it) => it[0] === activeHref) || items.find(isCur);
   const segs = cur?.[5];
-  const seg = segs?.length > 1 ? `<div class="subtabs-seg seg" role="group" aria-label="${esc(cur[1])} views">${segs.map((g) => `<a class="seg-btn" href="${g.href}" ${g.desc ? `title="${esc(g.desc)}"` : ""} ${g.href === activeHref ? 'aria-current="page"' : ""}>${esc(g.label)}</a>`).join("")}</div>` : "";
+  const segLink = (g) => `<a class="seg-btn" href="${g.href}" ${g.desc ? `title="${esc(g.desc)}"` : ""} ${g.href === activeHref ? 'aria-current="page"' : ""}>${esc(g.label)}</a>`;
+  const mainSegs = (segs || []).filter((g) => !g.advanced), advSegs = (segs || []).filter((g) => g.advanced);
+  const seg = segs?.length > 1 ? `<div class="subtabs-seg seg" role="group" aria-label="${esc(cur[1])} views">${mainSegs.map(segLink).join("")}${advSegs.length ? `<details class="adv-group"${advSegs.some((g) => g.href === activeHref) ? " open" : ""}><summary class="seg-btn">Advanced</summary>${advSegs.map(segLink).join("")}</details>` : ""}</div>` : "";
   const curSeg = segs?.find((g) => g.href === activeHref);
   const desc = curSeg?.desc || cur?.[3];
+  const tabLink = (it) => { const [href, label, , tip] = it; return `<a href="${href}" class="subtab" ${tip ? `title="${esc(tip)}"` : ""} ${it === cur ? 'aria-current="page"' : ""}>${label}</a>`; };
+  const main = items.filter((it) => it[2] !== "Advanced"), adv = items.filter((it) => it[2] === "Advanced");
   return `<nav class="subtabs" aria-label="Section">
-    ${items.map((it, i) => { const [href, label, group, tip] = it; return `${group && group !== items[i - 1]?.[2] ? `<span class="subtab-group">${esc(group)}</span>` : ""}<a href="${href}" class="subtab" ${tip ? `title="${esc(tip)}"` : ""} ${it === cur ? 'aria-current="page"' : ""}>${label}</a>`; }).join("")}
+    ${main.map((it, i) => `${it[2] && it[2] !== main[i - 1]?.[2] ? `<span class="subtab-group">${esc(it[2])}</span>` : ""}${tabLink(it)}`).join("")}${adv.length ? `<details class="adv-group"${adv.includes(cur) ? " open" : ""}><summary class="subtab">Advanced</summary>${adv.map(tabLink).join("")}</details>` : ""}
   </nav>${seg}${desc ? `<p class="subtabs-desc muted small">${esc(desc)}</p>` : ""}`;
 }
 

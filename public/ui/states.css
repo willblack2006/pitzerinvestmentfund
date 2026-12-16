@@ -5,7 +5,10 @@
 /* Skeleton: shapes stay invisible for 300ms, then fade in, so quick loads show nothing. */
 .skeleton { display: block; }
 .skeleton-shapes { display: grid; gap: 10px; opacity: 0; animation: skeleton-in 0.2s ease 0.3s forwards; }
-.skeleton-bar, .skeleton-block { display: block; border-radius: var(--r-sm, 6px); background: var(--surface-2, var(--panel-2)); position: relative; overflow: hidden; }
+/* A mid-grey tint of the text colour: visible on light and dark pages (the old surface fills went near-black in dark mode). */
+.skeleton-bar, .skeleton-block { display: block; border-radius: var(--r-sm, 6px); background: color-mix(in srgb, var(--text, #888) 9%, var(--surface-1, transparent)) !important; position: relative; overflow: hidden; }
+.skeleton-caption { font-size: var(--fs-sm, 13px); color: var(--text-2, var(--muted)); }
+.skeleton-slow { opacity: 0; animation: skeleton-in 0.3s ease 8s forwards; }
 .skeleton-bar { height: 12px; }
 .skeleton-short { width: 60%; }
 .skeleton-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; align-items: center; padding: 6px 0; }
@@ -17,7 +20,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .skeleton-bar::after, .skeleton-block::after {
     content: ""; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-2, var(--muted)) 14%, transparent), transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-2, var(--muted)) 22%, transparent), transparent);
     animation: skeleton-shimmer 1.4s ease-in-out infinite;
   }
 }

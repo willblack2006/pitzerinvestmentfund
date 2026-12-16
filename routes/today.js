@@ -23,6 +23,8 @@ router.get("/today/editions", async (req, res) => {
   } else {
     edition = await today.latestEdition();
   }
+  // Editions saved before the share-class fix still hold the same story under GOOG and GOOGL.
+  if (edition?.holdingNews) edition = { ...edition, holdingNews: require("../lib/marketNews").dedupeHoldingNews(edition.holdingNews) };
   res.json({
     editions,
     edition,
@@ -59,6 +61,14 @@ router.get("/today/foryou", requireSignedIn, async (req, res) => {
     try { const n = (await finnhub.getCompanyNews(t, 3))[0]; if (n) news[t] = { headline: n.headline, url: n.url, source: n.source, datetime: n.datetime }; } catch { /* no key or no news */ }
   }));
 
+  // GOOG and GOOGL carry the same headline: show it once, under the first ticker that has it.
+  const usedNews = new Set();
+  for (const t of tickers) {
+    const n = news[t]; if (!n) continue;
+    const k = String(n.url || n.headline).toLowerCase().replace(/[?#].*$/, "");
+    if (usedNews.has(k)) delete news[t]; else usedNews.add(k);
+  }
+
   const notes = (await adb.many("SELECT id, symbol, pageRef, pageTitle, body, quote, updatedAt FROM notes WHERE memberId = ? ORDER BY pinned DESC, updatedAt DESC LIMIT 3", [me.id]))
     .map((n) => ({ ...n, body: n.body.slice(0, 160), quote: n.quote.slice(0, 120) }));
 
@@ -84,5 +94,47 @@ router.get("/today/foryou", requireSignedIn, async (req, res) => {
     notes, chat: { unread, mentions }, toVote, paper,
   });
 });
+
+// The next planned meeting (today or later, Pacific calendar day), for the Today card. Meetings carry a date, not a
+// time of day, so the card shows the day only.
+router.get("/today/next-meeting", requireSignedIn, async (req, res) => {
+  const day = require("../lib/pacific").ptDay();
+  const m = await adb.one(`SELECT m.id, m.title, m.meeting_date, (SELECT COUNT(*) FROM meeting_items i WHERE i.meeting_id = m.id) AS items
+    FROM meetings m WHERE m.status = 'planned' AND m.meeting_date >= ? ORDER BY m.meeting_date, m.id LIMIT 1`, [day]);
+  res.json({ meeting: m ? { id: m.id, title: m.title, date: m.meeting_date, items: Number(m.items), link: `#/meetings/${m.id}` } : null, today: day, canAdd: !!req.member.isAdmin });
+});
+
+// Morning check-in: one ranked stack of cards (decisions, my names, the fund, one brief). No AI calls. Each section
+// has its own deadline and falls back to empty (named in `degraded`), so a slow source never holds the page.
+router.get("/today/check-in", requireSignedIn, async (req, res) => {
+  try { res.json(await require("../lib/checkIn").build(req.member)); }
+  catch (err) { res.status(500).json({ error: `Couldn't build the check-in: ${err.message}` }); }
+});
+
+// Snooze one check-in card for a day (stored in the member's prefs, cleaned of expired entries).
+router.post("/today/check-in/snooze", requireSignedIn, async (req, res) => {
+  const id = String(req.body?.id || "");
+  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(id)) return res.status(400).json({ error: "Say which card to snooze." });
+  const { withSnooze } = require("../lib/checkIn");
+  const { setPrefs } = require("../lib/prefs");
+  const next = withSnooze((await getPrefs(req.member.id)).checkInSnoozed, id);
+  await setPrefs(req.member.id, { checkInSnoozed: next });
+  res.json({ id, until: next[id] });
+});
+
+// The sectors a member can pick for "my sector": the Allocation classification's names.
+// symbol -> sector for the fund's holdings, watchlist and the member's follows (same classification as Allocation).
+// Cached classification first; names it cannot classify within the deadline come back "" so the page can still draw.
+router.get("/sectors/map", requireSignedIn, async (req, res) => {
+  const sectors = require("../lib/sectors");
+  const symbols = [...new Set([
+    ...(await adb.many("SELECT symbol FROM positions")).map((r) => r.symbol),
+    ...(await adb.many("SELECT symbol FROM watchlist")).map((r) => r.symbol),
+    ...(((await getPrefs(req.member.id)).myTickers) || []),
+  ].map((s) => String(s).toUpperCase()))];
+  const m = await sectors.classify(symbols, { timeoutMs: 3000 });
+  res.json({ map: Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.sector])), sectors: sectors.SECTORS });
+});
+router.get("/sectors", (req, res) => res.json({ sectors: require("../lib/sectors").SECTORS }));
 
 module.exports = router;

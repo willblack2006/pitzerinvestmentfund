@@ -8,7 +8,6 @@ export { answerCard, feedbackButtons, bindFeedback, money };
 
 export const title = "Agents";
 
-const TABS = [["briefs", "#/agents", "Briefs &amp; reports"], ["ask", "#/agents/ask", "Ask PIF"], ["desk", "#/agents/desk", "Research desk"], ["approvals", "#/agents/approvals", "Approvals"], ["activity", "#/agents/activity", "Activity"], ["events", "#/agents/events", "Events"]];
 const WORKFLOW_LABEL = {
   filing_flash: "Filing flash", earnings_flash: "Earnings flash", ask_pif: "Ask PIF", red_team: "Red team", pitch_primer: "Pitch primer",
   earnings_preview: "Earnings preview", thesis_check: "Thesis check", weekly_memo: "Weekly memo", data_qa: "Data check", macro_brief: "Macro brief", market_scan: "Market scan",
@@ -154,21 +153,7 @@ async function mountRun(container, id) {
 
 // ---- The Agents hub shell (WS11) ----
 // A thin shell over the tab registry (public/views/agents/index.js): each tab is its own module
-// (home, ask, briefs, desk, approvals, activity, events, plus any other workstream's tab). Links
-// to other agent-section pages (Feed, Theses, Cockpit) show once their route is registered.
-
-const SECTION_LINKS = [["feed", "#/feed", "Feed", 15], ["theses", "#/theses", "Theses", 45], ["memory", "#/memory", "Memory", 50], ["cockpit", "#/cockpit", "Cockpit", 95]];
-let sectionLinksCache = null;
-async function registeredSectionLinks() {
-  if (sectionLinksCache) return sectionLinksCache;
-  const firsts = new Set();
-  try {
-    const { ROUTE_FILES } = await import("../routes.d/index.js");
-    const mods = await Promise.allSettled(ROUTE_FILES.map((f) => import(`../routes.d/${f}`)));
-    for (const m of mods) if (m.status === "fulfilled") for (const e of [].concat(m.value.default || [])) firsts.add(String(e?.pattern || "").split("/").filter(Boolean)[0]);
-  } catch { /* no registry */ }
-  return (sectionLinksCache = SECTION_LINKS.filter(([k]) => firsts.has(k)));
-}
+// (home, ask, briefs, desk, approvals, activity, events, plus any other workstream's tab).
 
 // "#/agents/ask?thread=3" arrives as tab "ask?thread=3".
 function splitTab(raw = "") {
@@ -184,16 +169,16 @@ export async function mount(container, params = {}) {
   // A run's page is its trace (WS8); the old run view stays as a fallback.
   if (params.id) { try { return await (await import("./agents/trace.js")).mount(container, params); } catch { return mountRun(container, params.id); } }
   const { key: wanted, query } = splitTab(params.tab);
-  const [{ loadTabs }, links] = await Promise.all([import("./agents/index.js"), registeredSectionLinks()]);
+  const { loadTabs } = await import("./agents/index.js");
   const tabs = await loadTabs();
   // "#/agents/new" opens the builder tab when it's there (WS3).
   const alias = wanted === "new" ? tabs.find((t) => ["build", "builder"].includes(t.key)) : null;
   const tab = alias || tabs.find((t) => t.key === wanted) || tabs.find((t) => t.key === "home") || tabs[0];
   if (!tab) { container.innerHTML = pageHead("Agents") + errorState({ title: "Couldn't load the agents page." }); return; }
-  // Tab strip comes from the nav manifest (Ask PIF, Runs, Agents, Approvals); every other tab is a segment of "Agents".
+  // Tab strip comes from the nav manifest (Ask PIF, Briefs, Approvals, and for admins Runs, Stats, Events); every other tab is a segment of "More agent tools".
   const activeHref = tab.key === "home" ? "#/agents" : `#/agents/${tab.key === "builder" ? "new" : tab.key}`;
   container.innerHTML = pageHead("Agents", "Your fund's research agents and the team's: what they found, what is running, what needs you. Every source is shown, every run and its cost is logged, and nothing changes in the app without a member's approval.")
-    + `<div class="page-pad agents-top" id="agentTop"></div>${subTabs(tabsFor("agents"), activeHref)}<div class="page-pad agents-tab agents-tab-${esc(tab.key)}" id="agentBody">${skeleton("cards", { rows: 3 })}</div>`;
+    + `<div class="page-pad agents-top" id="agentTop"></div>${subTabs(tabsFor("agents", { ai: true, admin: can("admin") }), activeHref)}<div class="page-pad agents-tab agents-tab-${esc(tab.key)}" id="agentBody">${skeleton("cards", { rows: 3 })}</div>`;
   const top = container.querySelector("#agentTop"), body = container.querySelector("#agentBody");
   let overview = null;
   const loadOverview = async () => {

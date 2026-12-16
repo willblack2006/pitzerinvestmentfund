@@ -2,6 +2,7 @@ import { el, esc, api, can, currentMember, toast, lockedHint, pageHead, confirmA
 
 import { ROLE_PRESETS, presetFor, presetFlags, parseInviteList } from "../ui/rolePresets.js";
 import { toCsv, download } from "../ui/table.js";
+import { TYPICAL_STUDENT_FUND_IPS } from "../ui/ipsPreset.js";
 export const title = "Settings";
 
 const POLICY = [
@@ -96,7 +97,8 @@ export async function mount(container) {
         <h3 id="ips-h">Investment policy limits</h3>
         ${admin ? `<form id="policyForm" class="stack-form">
           ${POLICY.map(([k, label, hint]) => `<label>${label}<input name="${k}" type="number" step="any" min="0" value="${s[k] ?? ""}" placeholder="Not set" inputmode="decimal" /><span class="field-hint">${hint} Leave blank for no limit.</span></label>`).join("")}
-          <button class="btn btn-primary">Save limits</button>
+          <div class="inline-form"><button class="btn btn-primary">Save limits</button><button type="button" class="btn btn-ghost" id="ipsPreset">Use a typical student-fund policy</button></div>
+          <p class="muted small">The button fills the boxes with a 10% cap on one position, 30% on one sector, 2% minimum cash and 20 to 45 holdings. Edit them if you like, then press Save limits.</p>
         </form>` : `<dl class="kv-list">${POLICY.map(([k, label]) => kvRow(label, s[k] == null ? null : Number(s[k]).toLocaleString("en-US", { maximumFractionDigits: 2 }))).join("")}</dl>
         ${member ? lockedHint("", "admin") : ""}`}
         <p class="muted small">Breaches show on <a href="#/allocation">Allocation &amp; policy</a> and in <a href="#/alerts">Alerts</a>.</p>
@@ -208,6 +210,11 @@ export async function mount(container) {
       mount(container);
     } catch (err) { toast(err.message, { type: "error" }); }
   };
+  el("ipsPreset")?.addEventListener("click", () => {
+    const form = el("policyForm");
+    for (const [k, v] of Object.entries(TYPICAL_STUDENT_FUND_IPS)) if (form.elements[k]) form.elements[k].value = String(v);
+    toast("Typical limits filled in. Press Save limits to keep them.");
+  });
   el("policyForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const body = {};

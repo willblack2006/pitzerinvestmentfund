@@ -65,9 +65,14 @@ function results(q) {
     for (const th of hits?.threads || []) out.push({ group: "Conversations", label: th.title, hint: "Ask PIF", href: `#/agents/ask?thread=${th.id}` });
   }
   if (t) {
-    for (const s of holdings || []) if (s.toLowerCase().startsWith(t)) out.push({ group: "Holdings", label: s, hint: "Research", href: `#/research/${encodeURIComponent(s)}` });
     const sym = q.trim().toUpperCase().replace(/[^A-Z0-9.\-^=]/g, "");
-    if (sym && /^[A-Za-z0-9.\-^=]{1,10}$/.test(q.trim()) && !out.some((r) => r.label === sym)) out[out.some((r) => r.group === "Go to") ? "push" : "unshift"]({ group: "Research", label: `Research ${sym}`, href: `#/research/${encodeURIComponent(sym)}` });
+    const held = (holdings || []).filter((s) => s.toLowerCase().startsWith(t)).sort((a, b) => (b === sym) - (a === sym) || a.localeCompare(b));
+    const rows = held.map((s) => ({ group: "Holdings", label: s, hint: "Research", href: `#/research/${encodeURIComponent(s)}/overview` }));
+    if (sym && /^[A-Za-z0-9.\-^=]{1,10}$/.test(q.trim()) && !held.includes(sym)) rows.push({ group: "Research", label: `Research ${sym}`, href: `#/research/${encodeURIComponent(sym)}/overview` });
+    // A typed ticker (a holding, or written in capitals) is the first row, so Enter opens it; plain words keep pages first.
+    const tickerFirst = held.includes(sym) || (q.trim() === q.trim().toUpperCase() && /^[A-Z0-9.\-^=]{1,6}$/.test(q.trim()));
+    if (tickerFirst) out.unshift(...rows);
+    else { const at = out.findIndex((r) => ["Agents", "Runs", "Conversations"].includes(r.group)); out.splice(at < 0 ? out.length : at, 0, ...rows); } // never behind an agent run
   }
   return out.slice(0, 16);
 }

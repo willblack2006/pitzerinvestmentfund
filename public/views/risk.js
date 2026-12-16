@@ -71,7 +71,7 @@ export async function mount(container) {
   container.innerHTML = `
     ${head}
     ${pageHead("Risk", `Where the fund's risk actually comes from, how bad bad days have been, and what a market sell-off would cost. Based on what we own today over ${r.days} trading days to ${esc(r.asOf)}.`)}
-    <p class="small" role="note"><strong>Measured: ${p1(r.fund.measuredPct)} of invested holdings</strong>${r.dropped.length ? ` · left out for short price history: <strong>${r.dropped.map(esc).join(", ")}</strong>` : ""}. Basis: ${esc(r.basis?.label || "whole fund incl. cash")} (cash counts as no risk), same as Performance and the Cockpit.</p>
+    <p class="small" role="note"><strong>Measured: ${p1(r.fund.measuredPct)} of invested holdings</strong>${r.dropped.length ? ` · left out for short price history: <strong>${r.dropped.map(esc).join(", ")}</strong>` : ""}. Basis: ${esc(r.basis?.label || "whole fund incl. cash")} (cash counts as no risk), same as Performance and the Fund summary.</p>
 
     ${r.notes.length ? `<section class="panel page-pad-panel" aria-label="What stands out"><ul class="link-list takeaways">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>` : ""}
 

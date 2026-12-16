@@ -37,5 +37,5 @@ test("page head has the mobile and home-screen tags, and boot.js is a classic sc
 
 test("early requests in boot.js only touch read-only endpoints", () => {
   const src = fs.readFileSync(path.join(__dirname, "../public/boot.js"), "utf8");
-  for (const m of src.matchAll(/start\("([^"]+)"\)/g)) assert.match(m[1], /^\/api\/(auth\/session|positions|settings|alerts)$/);
+  for (const m of src.matchAll(/start\("([^"]+)"\)/g)) assert.match(m[1], /^\/api\/(auth\/session|positions|settings|alerts|today\/editions|today\/live|needs-you)$/);
 });

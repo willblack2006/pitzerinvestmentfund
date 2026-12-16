@@ -15,7 +15,7 @@ async function rawFactorsFor(symbol, benchSeries) {
   const [qsR, factsR, chartR] = await Promise.allSettled([
     yahoo.getQuoteSummary(symbol),
     sec.getCompanyFacts(symbol),
-    yahoo.getChart(symbol, "1y", "1d"),
+    yahoo.getChart(symbol, "1y", "1d").then(yahoo.totalReturn), // momentum/vol/beta on total return (C1)
   ]);
   const qs = qsR.status === "fulfilled" ? qsR.value : null;
   const facts = factsR.status === "fulfilled" ? factsR.value : null;
@@ -71,7 +71,7 @@ router.get("/factors", async (req, res) => {
   if (!symbols.length) return res.json({ scope, rows: [], tilt: null });
 
   let benchSeries = [];
-  try { benchSeries = await yahoo.getChart("SPY", "1y", "1d"); } catch { /* best effort */ }
+  try { benchSeries = yahoo.totalReturn(await yahoo.getChart("SPY", "1y", "1d")); } catch { /* best effort */ }
 
   const rawRows = await Promise.all(symbols.map((s) => rawFactorsFor(s, benchSeries)));
   const scored = scoreFactors(rawRows);
@@ -88,7 +88,7 @@ router.get("/factors/:symbol", async (req, res) => {
   const { symbols } = await universeSymbols("all");
   const universe = [...new Set([...symbols, symbol])];
   let benchSeries = [];
-  try { benchSeries = await yahoo.getChart("SPY", "1y", "1d"); } catch { /* best effort */ }
+  try { benchSeries = yahoo.totalReturn(await yahoo.getChart("SPY", "1y", "1d")); } catch { /* best effort */ }
   const rawRows = await Promise.all(universe.map((s) => rawFactorsFor(s, benchSeries)));
   const scored = scoreFactors(rawRows);
   res.json(scored.find((r) => r.symbol === symbol) || { symbol, error: "No data" });

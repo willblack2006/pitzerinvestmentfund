@@ -1,3 +1,4 @@
+import { differMarker } from "../../ui/canonical.js";
 import { readDcfState, changedInputs, dcfHash } from "../../ui/dcfState.js";
 import { el, esc, api, fmtUSD, fmtMoneyCompact, fmtRatio, signed, fmtPct, icon, skeleton, errorState, bindRetry } from "../../shared.js";
 import { term } from "../../glossary.js";
@@ -97,7 +98,8 @@ async function loadComps(symbol, peers) {
 
 // Two-stage DCF: `g` for years 1 to 5, linear fade to terminal growth over years 6 to 10.
 function dcfValue({ fcf, g, gT, r, shares, netCash }) {
-  if (!(r > gT) || !fcf || !shares) return null;
+  // Same guards as lib/dcf.js: a negative or zero FCF or no share count gives no value, not a negative one.
+  if (!(r > gT) || !(fcf > 0) || !(shares > 0)) return null;
   let pv = 0, cf = fcf;
   for (let t = 1; t <= 10; t++) {
     const gt = t <= 5 ? g : g + ((gT - g) * (t - 5)) / 5;
@@ -124,6 +126,7 @@ function impliedGrowth(params, price) {
 function dcfPanel(symbol, data, price) {
   const d = data.analysis?.dcf;
   if (!d || !d.fcf) return `<p class="muted">Not enough cash-flow history in SEC filings to build a DCF for ${esc(symbol)}.</p>`;
+  if (!(d.shares > 0)) return `<p class="muted">No usable share count in SEC filings for ${esc(symbol)}, so a per-share DCF can't be built.</p>`;
   const analystGrowth = data.street?.estimates?.find((e) => e.period === "+1y")?.growth;
   const defaultG = Math.max(-0.05, Math.min(0.25, analystGrowth ?? d.revenueCagr ?? 0.06));
   const netCash = (d.cash || 0) - (d.debt || 0);
@@ -204,7 +207,7 @@ function wireDcf(symbol, data, price) {
     const p = params();
     const v = dcfValue(p);
     last = v?.perShare ?? null;
-    el("dcfValue").textContent = v ? fmtUSD(v.perShare) : "Check inputs (discount rate must exceed terminal growth)";
+    el("dcfValue").textContent = v ? fmtUSD(v.perShare) : !(p.fcf > 0) ? "Not meaningful (starting free cash flow is not positive)" : "Check inputs (discount rate must exceed terminal growth)";
     el("dcfUpside").innerHTML = v && price ? `${signed((v.perShare / price - 1) * 100, fmtPct((v.perShare / price - 1) * 100), { neutral: true })} vs ${fmtUSD(price)} today` : "";
     el("dcfTerminal").textContent = v ? `Terminal value is ${(v.terminalShare * 100).toFixed(0)}% of the total. ${v.terminalShare > 0.75 ? "The valuation rests heavily on the far future; be skeptical of precision." : "A reasonable share."}` : "";
     const ig = price ? impliedGrowth(p, price) : null;
@@ -224,21 +227,25 @@ function wireDcf(symbol, data, price) {
   el("dcfForm").addEventListener("input", update);
   update();
   el("dcfToPitch").addEventListener("click", () => {
-    try { sessionStorage.setItem("pif_pitch_prefill", JSON.stringify({ symbol, basePrice: last ? Number(last.toFixed(2)) : null, valuation: `DCF: ${el("dcfG").value}% growth yrs 1 to 5, ${el("dcfGT").value}% terminal, ${el("dcfR").value}% WACC → ${last ? fmtUSD(last) : "n/a"}/share.` })); } catch { /* ignore */ }
-    location.hash = `#/pitches/new/${encodeURIComponent(symbol)}`;
+    // The pitch form asks the server to prefill from these inputs (target, valuation note, size, risks, links back here).
+    const p = params();
+    const q = new URLSearchParams({ from: "dcf", dcf: last ? last.toFixed(2) : "", fcf: p.fcf, g: p.g, gT: p.gT, r: p.r, shares: p.shares, netCash: p.netCash ?? 0 });
+    location.hash = `#/pitches/new/${encodeURIComponent(symbol)}?${q}`;
   });
 }
 
 export async function render(c, { symbol, data, price, isFinancial }) {
   extraPeers = [];
   const ks = data.street?.keyStats || {};
+  const cn = data.canonical || {};
+  const evV = cn.evEbitda?.value ?? ks.evToEbitda, pegV = cn.peg?.value ?? ks.peg, fcfY = cn.fcfYield?.value;
   c.innerHTML = `
     <section class="summary" aria-label="Valuation multiples">
-      <div class="stat"><div class="label">${term("evEbitda", "EV / EBITDA")}</div><div class="value">${mult(ks.evToEbitda)}</div></div>
+      <div class="stat"><div class="label">${term("evEbitda", "EV / EBITDA")}</div><div class="value">${mult(evV)}${differMarker(cn.evEbitda, (v) => v.toFixed(1))}</div></div>
       <div class="stat"><div class="label">${term("evRevenue", "EV / Revenue")}</div><div class="value">${mult(ks.evToRevenue)}</div></div>
-      <div class="stat"><div class="label">${term("peg")}</div><div class="value">${Number.isFinite(ks.peg) ? ks.peg.toFixed(2) : "—"}</div><div class="sub">P/E ÷ expected growth (a rough comparison, not a fair-value line)</div></div>
+      <div class="stat"><div class="label">${term("peg")}</div><div class="value">${Number.isFinite(pegV) ? pegV.toFixed(2) : "—"}${differMarker(cn.peg, (v) => v.toFixed(2))}</div><div class="sub">Trailing P/E ÷ next-year EPS growth in % (a rough comparison, not a fair-value line)</div></div>
       <div class="stat"><div class="label">${term("priceToBook", "Price / Book")}</div><div class="value">${mult(ks.priceToBook)}</div></div>
-      <div class="stat"><div class="label">${term("fcfYield", "FCF yield")}</div><div class="value">${Number.isFinite(ks.freeCashflow) && Number.isFinite(data.stats.summaryDetail?.marketCap?.raw) ? fmtRatio(ks.freeCashflow / data.stats.summaryDetail.marketCap.raw) : "—"}</div><div class="sub">Free cash flow / market cap</div></div>
+      <div class="stat"><div class="label">${term("fcfYield", "FCF yield")}</div><div class="value">${Number.isFinite(fcfY) ? fmtRatio(fcfY) : "—"}${differMarker(cn.fcfYield, (v) => fmtRatio(v))}</div><div class="sub">Free cash flow (trailing 12 months) / market cap</div></div>
     </section>
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="ff-h">

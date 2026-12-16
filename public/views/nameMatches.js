@@ -66,8 +66,8 @@ function bind(container, status) {
 }
 
 export async function mount(container, params = {}) {
-  if (!can("member")) {
-    container.innerHTML = pageHead("Name matches") + `<div class="toolbar">${lockedHint("Sign in to review name matches.", "member")}</div>`;
+  if (!can("admin")) {
+    container.innerHTML = pageHead("Name matches") + `<div class="toolbar">${lockedHint("Only admins can review name matches.", "admin")}</div>`;
     return;
   }
   const status = TABS.some(([k]) => k === params.tab) ? params.tab : "pending";

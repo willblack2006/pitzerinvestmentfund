@@ -264,6 +264,9 @@ dialog { border: 1px solid var(--border); border-radius: 14px; box-shadow: var(-
 }
 /* Narrow screens: the inspector rises as a bottom sheet over the table. */
 @media (max-width: 1179px) {
+  /* An entrance animation that has finished but still holds its transform (fill-mode both) makes the layout the
+     containing block for the fixed sheet: it then sat below the last of the 39 rows, off screen. No transform here. */
+    .hold-layout { transform: none !important; animation: none !important; }
   .hold-inspector:not([hidden]) {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 75vh; overflow-y: auto;
     background: var(--surface-1); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
@@ -479,3 +482,11 @@ details[open] > .cm-sum { background: var(--surface-2); }
 .brief-card > summary { cursor: pointer; }
 .market-chip { display: none; padding: 4px var(--gutter); background: var(--bg); border-bottom: 1px solid var(--border); }
 @media (max-width: 720px) { .market-chip { display: block; position: sticky; top: var(--topbar-h, 0); } }
+
+/* Advanced group in tab strips and segment bars: specialist pages tucked behind one disclosure. */
+.adv-group { display: inline-flex; align-items: center; gap: 2px; }
+.adv-group > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; color: var(--text-3); }
+.adv-group > summary::-webkit-details-marker { display: none; }
+.adv-group > summary::after { content: "\25B8"; margin-left: 4px; font-size: 10px; }
+.adv-group[open] > summary::after { content: "\25BE"; }
+.subtabs .adv-group > summary.subtab { display: inline-flex; }

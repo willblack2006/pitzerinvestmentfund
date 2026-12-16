@@ -6,7 +6,9 @@
 // Tab fields: label, href, desc (one line, shown as a tooltip and under the tab strip),
 // kw (palette keywords), also (other hashes that highlight this tab), segments (a segmented
 // header shown on every page of the group: [{href,label,desc,kw}], the first is the tab itself),
-// ai (members with AI access only), more (listed in the phone More sheet).
+// ai (members with AI access only), admin (admins only), more (listed in the phone More sheet),
+// advanced (jargon or specialist pages: tucked into an "Advanced" group in the tab strip and
+// segment bar, still in the palette and reachable by direct link).
 
 const T = (label, href, desc, kw = "", extra = {}) => ({ label, href, desc, kw, ...extra });
 
@@ -21,7 +23,7 @@ export const SECTIONS = [
       T("Holdings", "#/", "Every position with price, weight, gain and cap checks.", "positions gains", {
         segments: [
           { href: "#/", label: "Positions" },
-          { href: "#/cockpit", label: "Cockpit summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "attribution dashboard fund summary" },
+          { href: "#/cockpit", label: "Fund summary", desc: "The whole fund at a glance: value, day move, attribution and what changed.", kw: "cockpit attribution dashboard fund summary" },
           { href: "#/dividends", label: "Dividends", desc: "Dividend income received and expected for the next 12 months.", kw: "income yield payout" },
           { href: "#/data-trust", label: "Data trust", desc: "Where each key number comes from, when it is from, and whether it is fresh, stale or missing.", kw: "freshness stale source as of provenance badges" },
           { href: "#/reports", label: "Reports", desc: "Printable fund report, a one-pager per holding, and the semester or annual review pack.", kw: "report pdf print csv export one-pager pack semester annual" },
@@ -54,7 +56,7 @@ export const SECTIONS = [
       T("Lookup", "#/research", "Open any ticker: price, financials, filings, valuation and the fund's own notes.", "ticker lookup company search"),
       T("Compare", "#/compare", "Two to five tickers side by side: price, valuation and quality.", "side by side peers chart"),
       T("Theses", "#/theses", "The fund's investment theses, each with the pillars it depends on.", "thesis pillars tracking", {
-        ai: true, more: true,
+        more: true,
         segments: [
           { href: "#/theses", label: "Theses" },
           { href: "#/thesis-drift", label: "KPI drift", desc: "Each thesis KPI's latest value against what the thesis expected, with drift flags.", kw: "kpi drift expected thesis metric breach" },
@@ -66,16 +68,16 @@ export const SECTIONS = [
   {
     key: "ideas", label: "Ideas", icon: "crosshair", href: "#/screen",
     tabs: [
-      T("Screener", "#/screen", "Every listed US stock. Add filters, sort any column, and open a ticker's research page.", "screen filter stocks discovery", {
+      T("Screen", "#/screen", "Find stocks: starts on a Value screen, or clear it to see every listed US stock. Add filters, sort any column, open a ticker.", "screen filter stocks discovery", {
         also: ["#/screener", "#/forced-sellers", "#/screen-watch", "#/screen-watch/alerts", "#/screen-watch/backtest", "#/screen-watch/heatmap"],
         segments: [
-          { href: "#/screen", label: "All stocks" },
-          { href: "#/screener", label: "Related to our holdings", desc: "Companies that competitors-of-holdings lists point to (peers of what the fund owns).", kw: "discovery peers competitors candidates" },
+          { href: "#/screen", label: "Screen", desc: "Starts on a ready-made Value screen. Clear the filters (or press Show all stocks) to see every listed US stock." },
+          { href: "#/screener", label: "Peer ideas", desc: "Companies that competitors-of-holdings lists point to (peers of what the fund owns).", kw: "discovery peers competitors candidates related to our holdings" },
           { href: "#/screen-watch", label: "What changed", desc: "Entries and exits for saved screens and the biggest moves in holdings over the last week, from the stored daily history.", kw: "weekly changes entered left screen history" },
           { href: "#/screen-watch/alerts", label: "Screen alerts", desc: "Get a bell when a stock enters or leaves a saved screen, or when P/E, price, market cap or volume crosses a level.", kw: "alert notify threshold field change rule" },
           { href: "#/screen-watch/heatmap", label: "Earnings revisions", desc: "Change in implied trailing EPS and P/E for holdings, from the stored daily history.", kw: "revision heatmap eps estimate" },
           { href: "#/screen-watch/backtest", label: "Screen backtest", desc: "Run a saved screen on past daily snapshots and compare forward returns with the market (short history, survivorship caveats).", kw: "backtest forward returns point in time" },
-          { href: "#/forced-sellers", label: "Forced sellers", desc: "Stocks under pressure from index changes, spin-offs or fund redemptions.", kw: "forced selling index deletion spin-off" },
+          { href: "#/forced-sellers", label: "Forced sellers", desc: "Stocks under pressure from index changes, spin-offs or fund redemptions.", kw: "forced selling index deletion spin-off", advanced: true },
         ],
       }),
       T("Watchlists", "#/watchlist", "The fund's lists and your own: follow tickers and see how they move.", "lists follow watch"),
@@ -109,11 +111,12 @@ export const SECTIONS = [
           { href: "#/short-interest", label: "Short interest", desc: "Crowded shorts: high days-to-cover and rising short interest.", kw: "shorts days to cover squeeze" },
           { href: "#/13f", label: "13F tracker", desc: "What large managers bought and sold last quarter (SEC 13F filings).", kw: "managers funds holdings 13f" },
           { href: "#/congress", label: "Congress trades", desc: "Stock trades disclosed by members of Congress (weak evidence, for research only).", kw: "senate house politicians" },
-          { href: "#/convergence", label: "Convergence", desc: "Tickers where insiders, Congress and 13F filers moved the same way, ranked with the evidence.", kw: "smart money agree overlap insiders congress 13f" },
-          { href: "#/signals/matrix", label: "Signal matrix", desc: "Holdings by signals in one heatmap.", kw: "signals heatmap holdings" },
+          { href: "#/convergence", label: "Convergence", desc: "Tickers where insiders, Congress and 13F filers moved the same way, ranked with the evidence.", kw: "smart money agree overlap insiders congress 13f", advanced: true },
+          { href: "#/signals/matrix", label: "Signal matrix", desc: "Holdings by signals in one heatmap.", kw: "signals heatmap holdings", advanced: true },
         ],
       }),
       T("Labs", "#/index-radar", "Experiments: which names could join the S&P 500, and a strategy backtester.", "labs index radar backtest backtester tools", {
+        advanced: true,
         segments: [
           { href: "#/index-radar", label: "Index radar", desc: "Holdings and watchlist names screened against S&P 500 inclusion criteria.", kw: "s&p 500 inclusion" },
           { href: "#/backtest", label: "Backtester", desc: "Test a screening rule against past data.", kw: "backtest strategy history" },
@@ -125,32 +128,31 @@ export const SECTIONS = [
     key: "agents", label: "Agents", icon: "users", href: "#/agents/ask", ai: true,
     tabs: [
       T("Ask PIF (AI)", "#/agents/ask", "Your conversations with PIF's AI assistant, with sources. The Ask PIF button opens the same chat.", "ask chat history threads conversations ai", { ai: true }),
-      T("Runs", "#/agents/activity", "Every agent run with what it cost and what it found.", "activity runs spend cost", { ai: true }),
-      T("Agents", "#/agents", "The fund's research agents: briefs, what is running, and builders for new ones.", "agents home briefs reports builder", {
-        ai: true,
+      T("Briefs", "#/agents/briefs", "Reports the research agents wrote, each with its sources.", "briefs reports filings earnings", { ai: true }),
+      T("Approvals", "#/agents/approvals", "Agent proposals waiting for a member's decision.", "proposals approve", { ai: true }),
+      T("Runs", "#/agents/activity", "Every agent run with what it cost and what it found. Open a run to see its step-by-step trace.", "activity runs spend cost trace", { ai: true, admin: true }),
+      T("More agent tools", "#/agents", "Workflows, templates, teams, the agent builder, the team feed and shared memory.", "agents home overview builder desk gallery teams directory memory feed workflows templates", {
+        ai: true, also: ["#/agents/feed"],
         segments: [
-          { href: "#/agents", label: "Overview" },
-          { href: "#/agents/briefs", label: "Briefs & reports", desc: "Reports the agents wrote, each with its sources.", kw: "briefs reports" },
-          { href: "#/agents/directory", label: "Team agents", desc: "Agents the club members built.", kw: "directory team agents" },
-          { href: "#/agents/gallery", label: "Gallery", desc: "Ready-made agent templates.", kw: "templates gallery" },
+          { href: "#/agents", label: "Overview", desc: "What needs you, what is running now, your agents and the team's." },
+          { href: "#/agents/desk", label: "Workflows", desc: "Compare, what-if and meeting prep workflows.", kw: "desk research desk compare what-if meeting prep ideas" },
+          { href: "#/agents/gallery", label: "Templates", desc: "Ready-made agent templates.", kw: "gallery templates" },
+          { href: "#/agents/new", label: "Create agent", desc: "Build a new research agent from a template.", kw: "builder new build automation" },
           { href: "#/agents/teams", label: "Teams", desc: "Groups of agents that work on one question together.", kw: "teams multi-agent" },
-          { href: "#/agents/new", label: "Create agent", desc: "Build a new research agent from a template.", kw: "new build automation" },
-          { href: "#/agents/desk", label: "Research desk", desc: "Compare, what-if and meeting prep workflows.", kw: "compare what-if meeting prep ideas" },
-          { href: "#/agents/events", label: "Events", desc: "The event feed the agents' rules router saw.", kw: "rules router feed" },
-          { href: "#/agents/stats", label: "Stats", desc: "How often each agent runs, and how good its answers are.", kw: "stats metrics quality" },
+          { href: "#/agents/directory", label: "Team agents", desc: "Agents the club members built.", kw: "directory team agents" },
           { href: "#/feed", label: "Team feed", desc: "Activity from agents and members.", kw: "team feed activity" },
-          { href: "#/memory", label: "Shared memory", desc: "What the agents remember about each name.", kw: "dossier remembered" },
-          { href: "#/agent-memory", label: "Memory browser", desc: "Read-only list of everything agents stored, plus the blackboard. Admins can delete an entry.", kw: "memory blackboard stored delete audit" },
+          { href: "#/memory", label: "Shared memory", desc: "What the agents and members remember, with the handoffs agents pass to each other. Search, add, pin or retract.", kw: "memory dossier remembered blackboard stored delete audit agent-memory browser" },
         ],
       }),
-      T("Approvals", "#/agents/approvals", "Agent proposals waiting for a member's decision.", "proposals approve", { ai: true }),
+      T("Stats", "#/agents/stats", "How often each agent runs, and how good its answers are.", "stats metrics quality", { ai: true, admin: true, advanced: true }),
+      T("Events", "#/agents/events", "The event feed the agents' rules router saw.", "rules router feed events", { ai: true, admin: true, advanced: true }),
     ],
   },
 ];
 
 // Header actions (not top-level sections): the bell's two entries.
 export const BELL = [
-  { label: "Needs attention", href: "#/alerts", desc: "Fund alerts that need action: policy breaches, price moves, filings, earnings.", kw: "alerts needs attention" },
+  { label: "Needs you", href: "#/alerts", desc: "Everything waiting on you: alerts that need action, approvals, votes and mentions.", kw: "alerts needs attention approvals votes mentions" },
   { label: "Notifications", href: "#/inbox", desc: "Votes, results of your pitches, fund trades, your price alerts and mentions.", kw: "inbox notifications mentions" },
 ];
 
@@ -163,13 +165,13 @@ export const ACCOUNT_ITEMS = [
   { label: "Glossary", href: "#/glossary", icon: "help", desc: "Plain-English definitions of the terms used in the app.", kw: "definitions terms jargon", more: true, guest: true },
   { label: "AI spending", href: "#/ai-spend", icon: "percent", desc: "AI budget and what it was spent on.", kw: "budget cost cap", group: "admin" },
   { label: "Data health", href: "#/data-health", icon: "check-circle", desc: "Which data sources are fresh, stale or failing.", kw: "collectors sources warehouse status", group: "admin" },
-  { label: "Name matches", href: "#/name-matches", icon: "at", desc: "Company names the matcher is unsure about.", kw: "security master ticker alias review queue", group: "admin" },
+  { label: "Name matches", href: "#/name-matches", icon: "at", desc: "Company names the matcher is unsure about (admins only).", kw: "security master ticker alias review queue", group: "admin", advanced: true },
 ];
 
 // Pages that are palette-only (they exist but have no nav slot of their own).
 export const PALETTE_EXTRAS = [
   { label: "Open feed", href: "#/feed", kw: "team feed activity", ai: true },
-  { label: "Shared memory", href: "#/memory", kw: "dossier notes remembered", ai: true },
+  { label: "Shared memory", href: "#/memory", kw: "dossier notes remembered memory browser blackboard", ai: true },
 ];
 
 // Old or renamed hashes. First segment (or "first/second" pair) -> new hash. Applied by the router
@@ -183,6 +185,8 @@ export const REDIRECTS = {
   labs: "#/index-radar",
   portfolio: "#/",
   home: "#/",
+  "agent-memory": "#/memory",
+  "agents/memory": "#/memory",
 };
 
 // ---- helpers ----
@@ -191,12 +195,14 @@ const first = (hash) => String(hash).replace(/^#\/?/, "").split("?")[0].split("/
 
 // [href, label, group, desc, also, segments] rows for subTabs()/tabNav in a section's views.
 // `viewer` ({ai, admin, member}) drops tabs the viewer can't use; omit it for everything.
+export const ADVANCED = "Advanced";
 export function tabsFor(sectionKey, viewer = null) {
   const s = SECTIONS.find((x) => x.key === sectionKey);
   if (!s) return [];
-  return s.tabs
-    .filter((t) => !viewer || !t.ai || viewer.ai)
-    .map((t) => [t.href, t.label, undefined, t.desc, [...(t.also || []), ...(t.segments || []).map((g) => g.href)], t.segments]);
+  const rows = s.tabs
+    .filter((t) => !viewer || ((!t.ai || viewer.ai) && (!t.admin || viewer.admin)))
+    .map((t) => [t.href, t.label, t.advanced ? ADVANCED : undefined, t.desc, [...(t.also || []), ...(t.segments || []).map((g) => g.href)], t.segments]);
+  return [...rows.filter((r) => !r[2]), ...rows.filter((r) => r[2])];   // Advanced tabs last, in their own group
 }
 
 export const sectionByKey = (key) => SECTIONS.find((s) => s.key === key);
@@ -280,7 +286,7 @@ export function hashSegments(hash) {
 // Where an old hash goes, or null.
 export function redirectFor(hash) {
   const seg = hashSegments(hash);
-  const to = seg.length === 1 ? REDIRECTS[seg[0]] : null;
+  const to = seg.length === 1 || seg.length === 2 ? REDIRECTS[seg.join("/")] : null;
   return to || null;
 }
 

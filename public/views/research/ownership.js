@@ -1,4 +1,5 @@
 import { insiderTimelineHtml, loadInsiderTimeline } from "../../viz/ownershipViz.js";
+import { ownershipPair, OVER_100_NOTE } from "../../ui/canonical.js";
 import { el, esc, api, safeUrl, fmtMoneyCompact, fmtRatio, fmtNum, signed, fmtPct, loading } from "../../shared.js";
 import { insiderCodeLabel, insiderShares } from "../insiders.js";
 import { scoreMeter, signalBadge, kindTag } from "../insiderSignal.js";
@@ -87,11 +88,13 @@ async function renderActivist(symbol) {
 
 export async function render(c, { symbol, data }) {
   const o = data.street?.ownership;
+  const own = ownershipPair(o?.insidersPct, o?.institutionsPct);
   c.innerHTML = `
     <section class="summary" aria-label="Ownership summary">
-      <div class="stat"><div class="label">Institutions own</div><div class="value">${fmtRatio(o?.institutionsPct)}</div><div class="sub">${o?.institutionsCount ? `${fmtNum(o.institutionsCount)} institutions` : ""}</div></div>
-      <div class="stat"><div class="label">Insiders own</div><div class="value">${fmtRatio(o?.insidersPct)}</div><div class="sub">Officers, directors, founders</div></div>
+      <div class="stat"><div class="label">Institutions own</div><div class="value">${fmtRatio(own.institutions)}</div><div class="sub">${o?.institutionsCount ? `${fmtNum(o.institutionsCount)} institutions` : ""}${own.over ? " *" : ""}</div></div>
+      <div class="stat"><div class="label">Insiders own</div><div class="value">${fmtRatio(own.insiders)}</div><div class="sub">Officers, directors, founders${own.over ? " *" : ""}</div></div>
     </section>
+    ${own.over ? `<p class="muted small">* ${OVER_100_NOTE}</p>` : ""}
     <div class="tab-grid">
       <section class="panel span-full" aria-labelledby="sig-h">
         <div class="panel-head"><h3 id="sig-h">Insider signal</h3><span class="muted small">SEC Form 4 since 2018 · <a href="#/insiders">compare across holdings →</a></span></div>

@@ -36,7 +36,8 @@ router.get("/research/:symbol/base-rate", async (req, res) => {
     const profiles = await Promise.allSettled(universe.map(profileFor));
     const matches = dedupeCompanies(profiles.filter((r) => r.status === "fulfilled" && matchesBucket(r.value, target)).map((r) => r.value), target);
 
-    const histories = await Promise.allSettled(matches.map((m) => yahoo.getChart(m.symbol, "5y", "1d")));
+    // Forward returns on total return (adjusted closes), so dividends and splits count (C1).
+    const histories = await Promise.allSettled(matches.map((m) => yahoo.getChart(m.symbol, "5y", "1d").then(yahoo.totalReturn)));
     const pooled = histories.flatMap((r) => (r.status === "fulfilled" ? oneYearForwardReturns(r.value) : []));
     const stats = distributionStats(pooled);
 

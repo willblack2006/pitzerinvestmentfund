@@ -11,7 +11,7 @@ const analytics = require("../lib/analytics");
 const finnhub = require("../lib/sources/finnhub");
 const { storedSignals, refreshSignals } = require("../lib/signals");
 const ai = require("../lib/sources/openai");
-const { latestPrices, histories } = require("../lib/prices");
+const { latestPrices, histories, trHistories, basisOf, rangeCovering } = require("../lib/prices");
 const { basesFor, PERIODS } = require("../lib/periods");
 const { getSettings } = require("../lib/settings");
 const benchmarks = require("../lib/benchmarks");
@@ -86,10 +86,11 @@ router.post("/transactions", requireTrader, idempotent(), async (req, res) => {
     const gated = t.type === "buy" || t.type === "sell";
     const gate = gated ? trades.makeGate({ ctx: await trades.loadContext([t.symbol]), isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) }) : undefined;
     const saved = await portfolio.recordTransaction(t, { gate });
+    const followed = await require("../lib/pitchLifecycle").afterTrade(saved, req.member);
     for (const o of overrides) await logActivity(req, "trade.override", { transactionId: saved.id, type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, gate: o.reasons.map((r) => r.text) });
     await fundChanged(req, `transaction.${saved.type}`, { id: saved.id, symbol: saved.symbol, shares: saved.shares, price: saved.price, amount: saved.amount });
     portfolio.snapshot().catch(() => {}); // keep today's valuation current
-    res.status(201).json(saved);
+    res.status(201).json(followed?.flipped ? { ...saved, pitchExecuted: followed.pitchId } : saved);
   } catch (e) { fail(res, e); }
 });
 
@@ -142,6 +143,7 @@ router.post("/transactions/import", requireTrader, idempotent(), async (req, res
     const ctx = await trades.loadContext(list.map((t) => t.symbol));
     const gate = trades.makeGate({ ctx, isAdmin: req.member.isAdmin, overrideReason: overrideOf(req), log: (o) => overrides.push(o) });
     const saved = await portfolio.recordMany(list, { gate });
+    for (const x of saved) await require("../lib/pitchLifecycle").afterTrade(x, req.member);
     for (const o of overrides) await logActivity(req, "trade.override", { type: o.t.type, symbol: o.t.symbol, shares: o.t.shares, price: o.t.price, reason: o.reason, import: true, gate: o.reasons.map((r) => r.text) });
     await fundChanged(req, "transaction.import", { count: saved.length });
     portfolio.snapshot().catch(() => {});
@@ -169,13 +171,19 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
   let benchmark;
   try { benchmark = await benchmarkFor(req); } catch (e) { return res.status(400).json({ error: e.message }); }
   const positions = await adb.many("SELECT symbol, shares, totalCost, marketValue FROM positions");
-  const [hist, bench2y, rf] = await Promise.all([
-    histories(positions.map((p) => p.symbol)),
-    benchmarks.series(benchmark, "2y").catch(() => []),
+  // Read-only: the valuation snapshot is written by the scheduler (and after a trade), never by a
+  // GET, so a page view with a partial quote failure can't write a bad NAV row (N-11).
+  const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
+  // The TWR benchmark has to reach back to the first snapshot (H5), so fetch whatever covers it.
+  const firstSnap = navHistory.find((h) => h.totalValue > 0)?.date;
+  const benchRange = rangeCovering(firstSnap, { min: "2y" });
+  const [hist, benchLong, rf] = await Promise.all([
+    trHistories(positions.map((p) => p.symbol)),
+    benchmarks.series(benchmark, benchRange).catch(() => []),
     getRiskFree().catch(() => null),
   ]);
   const yearAgo = marketDateDaysAgo(366);
-  const bench = bench2y.filter((p) => p.date >= yearAgo);
+  const bench = benchLong.filter((p) => p.date >= yearAgo);
 
   // "Current holdings over the past year": what today's share counts would have been worth
   // each day, PLUS today's cash (B-05: one risk basis, the whole fund including cash, the same
@@ -196,9 +204,6 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
   const top = [...positions].sort((a, b) => b.marketValue - a.marketValue).slice(0, 12).map((p) => p.symbol).filter((sym) => hist[sym]);
   const corr = analytics.correlationMatrix(Object.fromEntries(top.map((sym) => [sym, hist[sym]])));
 
-  // Read-only: the valuation snapshot is written by the scheduler (and after a trade), never by a
-  // GET, so a page view with a partial quote failure can't write a bad NAV row (N-11).
-  const navHistory = await adb.many("SELECT date, totalValue, cash, netFlow, benchmarkClose FROM nav_history ORDER BY date");
   const realized = (await adb.one("SELECT COALESCE(SUM(realizedGain), 0) AS g FROM transactions WHERE type = 'sell'")).g;
   const dividends = (await adb.one("SELECT COALESCE(SUM(amount), 0) AS d FROM transactions WHERE type = 'dividend'")).d;
 
@@ -209,14 +214,16 @@ router.get("/portfolio/performance", deadline(), async (req, res) => {
     fundBenchmark: s.benchmark,
     holdingsCovered: covered.length,
     holdingsTotal: positions.length,
-    // Basis for every risk number on this page (beta, volatility, drawdown, Sharpe): the whole
-    // fund including cash, on today's holdings. Benchmark is total return (adjusted closes);
-    // holdings are priced on plain closes (their dividends arrive in cash, see the ledger TWR).
-    basis: { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings", cash, benchmark: "total return (dividends reinvested)" },
+    // Basis for every risk number on this page (beta, volatility, drawdown, Sharpe, contributions,
+    // correlation): the whole fund including cash, on today's holdings. Holdings and benchmark are
+    // both total return (adjusted closes, dividends reinvested), so a split or dividend can't show
+    // as a gap between them. `returns` is "raw" (with the symbols) when Yahoo had no adjusted
+    // closes for a holding and its whole series stayed on plain closes.
+    basis: { key: "fund_incl_cash", label: "Whole fund incl. cash, on today's holdings", cash, benchmark: "total return (dividends reinvested)", holdings: "total return (dividends reinvested)", returns: basisOf(hist).basis, rawSymbols: basisOf(hist).rawSymbols || [] },
     backtest: risk,
     contributions,
     correlation: corr,
-    ledger: { twr: portfolio.twr(navHistory, bench2y), snapshots: navHistory.filter((h) => h.totalValue > 0).length, realizedGains: realized, dividends },
+    ledger: { twr: portfolio.twr(navHistory, benchLong), snapshots: navHistory.filter((h) => h.totalValue > 0).length, realizedGains: realized, dividends },
   });
 });
 
@@ -228,16 +235,16 @@ router.get("/portfolio/risk", async (req, res) => {
     if (!stored.length) return res.json({ risk: null, reason: "No holdings yet." });
     const symbols = stored.map((p) => p.symbol);
     const [hist, live, spy, spyLong, growth] = await Promise.all([
-      histories(symbols, "1y"),
+      trHistories(symbols, "1y"),
       latestPrices(symbols).catch(() => ({})),
       yahooSrc.getChart("SPY", "1y", "1d").then(yahooSrc.totalReturn).catch(() => []),
-      yahooSrc.getChart("SPY", "10y", "1d").catch(() => null),
+      yahooSrc.getChart("SPY", "10y", "1d").then(yahooSrc.totalReturn).catch(() => null),
       yahooSrc.getChart("QQQ", "1y", "1d").then(yahooSrc.totalReturn).catch(() => null),
     ]);
     const values = Object.fromEntries(stored.map((p) => [p.symbol, live[p.symbol]?.price ? live[p.symbol].price * p.shares : p.marketValue]));
     const st = await getSettings();
     const risk = portfolioRisk({ histories: hist, spy, spyLong, growth, values, cash: st.cash || 0, limits: { maxPositionPct: st.maxPositionPct } });
-    res.json({ risk, reason: risk ? null : "Not enough overlapping price history yet." });
+    res.json({ risk, ...basisOf(hist), reason: risk ? null : "Not enough overlapping price history yet." });
   } catch (e) {
     res.status(502).json({ error: `Risk is unavailable: ${e.message}` });
   }
@@ -308,14 +315,16 @@ router.delete("/price-alerts/:id", requireSignedIn, async (req, res) => {
 // Meeting brief: what moved since the last meeting, what's waiting on a decision, what's next.
 router.get("/meeting-brief", async (req, res) => {
   const { movesSince } = require("../lib/meetingBrief");
-  const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || "") ? req.query.since : new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || "") ? req.query.since : require("../lib/pacific").ptDay(new Date(Date.now() - 7 * 864e5));
   const positions = await adb.many("SELECT symbol, shares FROM positions");
   const symbols = positions.map((p) => p.symbol);
   const [hist, quotes] = await Promise.all([histories(symbols, "1y"), latestPrices(symbols)]);
   const prices = Object.fromEntries(Object.entries(quotes).map(([s, q]) => [s, q.price]));
-  const moves = movesSince(hist, positions, since, prices);
-  const startTotal = moves.reduce((s, r) => s + (r.startValue || 0), 0);
-  const endTotal = moves.reduce((s, r) => s + (r.value || 0), 0);
+  const cash = Number((await require("../lib/settings").getSettings().catch(() => ({}))).cash) || 0;
+  const moves = movesSince(hist, positions, since, prices, cash);
+  // Whole fund including cash (cash held flat), the basis used for weights everywhere.
+  const startTotal = moves.reduce((s, r) => s + (r.startValue || 0), 0) + cash;
+  const endTotal = moves.reduce((s, r) => s + (r.value || 0), 0) + cash;
   let earnings = [];
   try {
     const to = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
@@ -324,6 +333,7 @@ router.get("/meeting-brief", async (req, res) => {
   res.json({
     since,
     holdingsChangePct: startTotal ? endTotal / startTotal - 1 : null,
+    basis: "nav",
     moves,
     voting: await adb.many("SELECT id, symbol, direction, author FROM pitches WHERE status = 'voting'"),
     awaitingExecution: await adb.many("SELECT id, symbol, direction, author, decidedAt FROM pitches WHERE status = 'approved'"),
@@ -403,13 +413,23 @@ router.get("/alerts", deadline(), async (req, res) => {
   const voting = await adb.many("SELECT id, symbol, direction FROM pitches WHERE status = 'voting'");
   for (const p of voting) alerts.push({ type: "vote", level: "action", symbol: p.symbol, pitchId: p.id, title: `Vote open: ${p.direction} ${p.symbol}`, detail: "Members can cast their vote on the pitch page." });
 
+  // One row per finding: the same alert can arrive from the stored signals and from a live check (or twice from a
+  // rescanned filing), which made the page say "1 serious" in one place and "3 serious" in another.
+  const seen = new Set();
+  for (let i = alerts.length - 1; i >= 0; i--) {
+    const a = alerts[i];
+    const key = [a.type, a.symbol || "", a.alertId ?? "", a.pitchId ?? "", String(a.title || "").toLowerCase().replace(/\s+/g, " ")].join("|");
+    if (seen.has(key)) alerts.splice(i, 1); else seen.add(key);
+  }
   const order = { action: 0, watch: 1 };
   // Action first, then holdings before watchlist names, then grouped by ticker.
   const ownedSet = new Set(positions);
   alerts.sort((a, b) => order[a.level] - order[b.level]
     || (ownedSet.has(b.symbol) ? 1 : 0) - (ownedSet.has(a.symbol) ? 1 : 0)
     || (a.symbol || "").localeCompare(b.symbol || ""));
-  res.json({ alerts, generatedAt: new Date().toISOString(), signalsAsOf, aiEnabled: ai.configured() });
+  // The one set of counts every screen shows (the bell, the Alerts headings, "N serious").
+  const counts = { action: alerts.filter((a) => a.level === "action").length, watch: alerts.filter((a) => a.level === "watch").length, serious: alerts.filter((a) => a.type === "redflag" && a.level === "action").length };
+  res.json({ alerts, counts, generatedAt: new Date().toISOString(), signalsAsOf, aiEnabled: ai.configured() });
 });
 
 // Manual "Refresh signals" (Alerts page). Short budget per call; the page calls it in a loop
