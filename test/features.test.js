@@ -225,10 +225,15 @@ test("paper trading rules: fees, splits, dividends, fills at the open, risk, ran
   assert.equal(s.positions[0].shares, 24);
   close(s.positions[0].totalCost, 1200);
   close(s.dividends, 20 * 0.5, 1e-9); // 20 post-split shares held the evening before; the December dividend is in the future
-  // Equity curve un-adjusts Yahoo's split-adjusted closes, so the split day isn't a fake 50% drop.
-  const curve = P.equityCurve([{ type: "buy", symbol: "AAA", shares: 10, price: 100, day: "2026-09-01" }], 1000 + 0, { AAA: { splits: [{ date: "2026-09-03", ratio: 2 }] } },
-    { AAA: [{ date: "2026-09-01", close: 50 }, { date: "2026-09-02", close: 51 }, { date: "2026-09-03", close: 51 }] }, ["2026-09-01", "2026-09-02", "2026-09-03"]);
-  assert.deepEqual(curve.map((p) => p.value), [1000, 1020, 1020]);
+  // Equity curve across a 2:1 split: raw closes (100 -> 50) and Yahoo's split-adjusted closes (50, 50)
+  // both value 10 bought @100 at ~$1000 throughout, never a phantom +100% / -50%.
+  const split = { AAA: { splits: [{ date: "2026-09-03", ratio: 2 }] } };
+  const buy10 = [{ type: "buy", symbol: "AAA", shares: 10, price: 100, day: "2026-09-01" }];
+  const days = ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"];
+  const raw = P.equityCurve(buy10, 1000, split, { AAA: [{ date: "2026-09-01", close: 100 }, { date: "2026-09-02", close: 100 }, { date: "2026-09-03", close: 50 }, { date: "2026-09-04", close: 50 }] }, days);
+  assert.deepEqual(raw.map((p) => p.value), [1000, 1000, 1000, 1000]);
+  const adj = P.equityCurve(buy10, 1000, split, { AAA: [{ date: "2026-09-01", close: 50 }, { date: "2026-09-02", close: 51 }, { date: "2026-09-03", close: 51 }, { date: "2026-09-04", close: 50 }] }, days);
+  assert.deepEqual(adj.map((p) => p.value), [1000, 1020, 1020, 1000]);
   // Risk: drawdown always; Sharpe only after 20 daily returns.
   const r1 = P.riskStats([{ value: 100 }, { value: 120 }, { value: 90 }, { value: 110 }]);
   close(r1.maxDrawdown, 90 / 120 - 1);

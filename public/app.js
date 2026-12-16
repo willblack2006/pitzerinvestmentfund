@@ -5,7 +5,8 @@ import { initNotes } from "./notes.js";
 import { initSelection } from "./selection.js";
 import { initChat } from "./chat.js";
 import { initAsk } from "./ai.js";
-import { initInbox, setFundAlertCount } from "./inbox.js";
+import { initInbox, setNeeds } from "./inbox.js";
+import { loadNeeds } from "./needsYou.js";
 import { initTickerPicker } from "./tickerPicker.js";
 import { initCommandPalette, openPalette } from "./commandPalette.js";
 import { initInteract } from "./interact.js";
@@ -262,9 +263,8 @@ function badgeSoon() { clearTimeout(badgeTimer); badgeTimer = setTimeout(refresh
 async function refreshAlertBadge() {
   if (!currentMember()) return;
   try {
-    const { alerts: list } = await api("/api/alerts");
-    const n = list.filter((a) => a.level === "action").length;
-    setFundAlertCount(n);
+    // One count for the bell: fund alerts needing action + approvals + votes + mentions (see needsYou.js).
+    setNeeds(await loadNeeds({ force: true }));
   } catch { /* badge is best-effort */ }
 }
 
@@ -308,7 +308,9 @@ el("jumpForm").addEventListener("submit", (e) => {
     el("jumpInput").focus();
     return;
   }
-  location.hash = `#/research/${encodeURIComponent(symbol)}`;
+  location.hash = `#/research/${encodeURIComponent(symbol)}/overview`; // a search opens Overview, not the last tab you used
+  document.querySelectorAll("#jumpForm .tp-list").forEach((l) => l.classList.add("hidden"));
+  el("jumpInput").setAttribute("aria-expanded", "false");
   el("jumpInput").value = "";
   el("jumpInput").blur();
   closeSearch();

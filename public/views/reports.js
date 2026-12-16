@@ -71,7 +71,7 @@ function reportHtml(r, { heading = "Fund report" } = {}) {
     ${p.missing.map((m) => `<p class="muted rpt-missing">${esc(m)}</p>`).join("")}
     <h3>Risk</h3>
     <div class="rpt-stats">
-      ${stat("Sharpe", k.sharpe === null ? DASH : k.sharpe.toFixed(2), k.rf !== null ? `vs 3-month T-bill (${esc(k.rfSource || "FRED")}) ${(k.rf).toFixed(2)}%` : "needs 20+ daily returns")}
+      ${stat("Sharpe", k.sharpe === null ? DASH : k.sharpe.toFixed(2), k.rf !== null ? `vs 3-month T-bill (${esc(k.rfSource || "FRED")}) ${(k.rf).toFixed(2)}%` : "needs 20+ returns")}
       ${stat("Volatility (annual)", pct(k.volatility))}
       ${stat("Max drawdown", pct(k.maxDrawdown))}
       ${stat("Largest position", k.largestPosition ? `${esc(k.largestPosition.symbol)} ${pct(k.largestPosition.weight)}` : DASH, k.maxPositionPct ? `policy cap ${esc(k.maxPositionPct)}%` : "")}
@@ -129,20 +129,20 @@ export async function mount(c, params = {}) {
   const period = periodFromHash();
   const render = async () => {
     const body = c.querySelector("#rptBody");
-    body.innerHTML = skeleton("rows", { rows: 6 });
+    body.innerHTML = skeleton("rows", { rows: 6, label: kind === "pack" ? "Building the review pack" : "Building the report" });
     try {
       if (kind === "position") {
-        const o = await api(`/api/reports/position/${encodeURIComponent(params.symbol)}`);
+        const o = await api(`/api/reports/position/${encodeURIComponent(params.symbol)}`, { timeoutMs: 30000 });
         body.innerHTML = onePagerHtml(o);
       } else if (kind === "pack") {
-        const r = await api(`/api/reports/pack?${q(period)}`);
+        const r = await api(`/api/reports/pack?${q(period)}`, { timeoutMs: 45000 });
         body.innerHTML = `<div class="rpt-page">${reportHtml(r.report, { heading: "Review pack" })}</div>` +
           (r.onePagers.length ? r.onePagers.map((o) => `<div class="rpt-page">${onePagerHtml(o)}</div>`).join("") : emptyState({ title: "No holdings", body: "There are no positions to make one-pagers for." }));
       } else {
-        body.innerHTML = reportHtml(await api(`/api/reports/fund?${q(period)}`));
+        body.innerHTML = reportHtml(await api(`/api/reports/fund?${q(period)}`, { timeoutMs: 30000 }));
       }
     } catch (e) {
-      body.innerHTML = errorState({ title: "Couldn't build this report", detail: e.message, retryId: "rptRetry" });
+      body.innerHTML = errorState({ title: "Couldn't build this report", detail: e.code === "timeout" ? "This took longer than expected. The data sources may be slow right now." : e.message, retryId: "rptRetry" });
       bindRetry(body, "rptRetry", render);
     }
   };

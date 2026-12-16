@@ -1,6 +1,7 @@
 // "Market data" strip on a ticker page: the Finviz fields stored for the stock (valuation, growth, ownership,
 // street view), straight from the daily universe pull. Loads on its own so the page never waits on it.
 // Server: routes/dataScreen.js (/api/data/ticker/:symbol).
+import { ownershipPair, OVER_100_NOTE } from "../../ui/canonical.js";
 import { esc, api, fmtCompact, safeUrl, fmtPctPts } from "../../shared.js";
 
 const num = (n, d = 2) => (n == null ? "—" : Number(n).toFixed(d));
@@ -11,7 +12,7 @@ const FIELDS = [
   ["P/S", (r) => num(r.ps)], ["P/B", (r) => num(r.pb)], ["Beta", (r) => num(r.beta)],
   ["Dividend yield", (r) => pct(r.dividendYield)], ["EPS growth next year", (r) => pct(r.epsGrowthNextYear)],
   ["Sales growth, 5y", (r) => pct(r.salesGrowth5y)], ["Return on equity", (r) => pct(r.roe)], ["Debt / equity", (r) => num(r.debtToEquity)],
-  ["Short float", (r) => pct(r.shortFloat)], ["Insider ownership", (r) => pct(r.insiderOwn)], ["Institutional ownership", (r) => pct(r.instOwn)],
+  ["Short float", (r) => pct(r.shortFloat)], ["Insider ownership", (r) => pct(r.insiderOwn == null ? null : Math.min(100, r.insiderOwn))], ["Institutional ownership", (r) => pct(r.instOwn == null ? null : Math.min(100, r.instOwn))],
   ["Analyst target", (r) => (r.targetPrice == null ? "—" : `$${num(r.targetPrice)}`)], ["Analyst rating (1 buy, 5 sell)", (r) => num(r.analystRecom, 1)],
   ["Next earnings", (r) => esc(r.earningsDate || "—")],
 ];
@@ -43,6 +44,7 @@ export async function mountUniverseCard(target, symbol) {
   target.innerHTML = `<section class="panel universe-card" aria-label="Stored data for ${esc(symbol)}">
     ${shown.length ? `<p class="pf-sub">Market data</p>
     <dl class="universe-grid">${shown.map(([label, f]) => `<div><dt class="muted small">${esc(label)}</dt><dd>${f(r)}</dd></div>`).join("")}</dl>
+    ${r && ownershipPair(r.insiderOwn / 100, r.instOwn / 100).over ? `<p class="muted small">${OVER_100_NOTE}</p>` : ""}
     <p class="muted small">From Finviz${out.as_of ? `, as of ${esc(String(out.as_of).slice(0, 10))}` : ""}${out.stale ? " (the last saved pull)" : ""}. For PIF members only.</p>` : ""}
     ${latest}
   </section>`;

@@ -1,6 +1,7 @@
 // One agent run as a card (WS11): who ran it, status, live steps and answer text while it works,
 // cost, feedback, share and "Why?" (the run's trace). Plus watchRun(), the client side of
 // GET /api/agents/runs/:id/stream, with a polling fallback.
+import { ago } from "./dates.js";
 import { esc, api, icon, fmtUSD } from "../shared.js";
 import { progressLines, toolLabel } from "../aiFormat.js";
 import { agentChip } from "./agentChip.js";
@@ -9,16 +10,7 @@ const STATUS = {
   cancelled: ["Stopped", ""], done: ["Done", "badge-owned"], failed: ["Failed", "badge-danger"], refused: ["Over budget", "badge-warn"], running: ["Running", "badge-watch"] };
 const money = (v) => (v == null ? "—" : v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : fmtUSD(v));
 
-export function ago(utc) {
-  const s = String(utc || "");
-  const t = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s) ? s : `${s.replace(" ", "T")}Z`);
-  if (!Number.isFinite(t)) return "";
-  const mins = Math.round((Date.now() - t) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 36 * 60) return `${Math.round(mins / 60)}h ago`;
-  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
+export { ago };
 
 // Steps as a short live list: the last few, newest at the bottom, the current one pulsing.
 export function liveSteps(steps = [], { show = 3, now = "" } = {}) {

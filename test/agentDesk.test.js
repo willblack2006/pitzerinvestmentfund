@@ -105,5 +105,5 @@ test("meeting prep and ideas run with their own tool lists and never get write t
   assert.equal(id.output.focus, "balanced", "an unknown focus falls back");
   const names = new Set([...desk.MEETING_TOOLS, ...desk.IDEA_TOOLS, ...desk.COMPARE_TOOLS, ...desk.WHATIF_TOOLS]);
   for (const n of names) assert.ok(tools.TOOLS[n] || n === "web_search", `${n} is a real tool`);
-  for (const n of names) assert.match(n, /^get_|^web_search$/, "read-only tools only");
+  for (const n of names) assert.match(n, /^get_|^screen_stocks$|^web_search$/, "read-only tools only");
 });

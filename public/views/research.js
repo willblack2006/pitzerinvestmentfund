@@ -1,3 +1,5 @@
+import { daysFromToday } from "../ui/dates.js";
+import { differMarker } from "../ui/canonical.js";
 import { el, esc, safeUrl, fmtUSD, fmtPct, lowBasisBadge, fmtCompact, fmtNum, fmtRatio, api, can, toast, lockedHint, getPref, setPref, signed, fundContext, invalidateContext, pushRecent, statusBadge, tabNav, icon, skeleton, errorState, bindRetry } from "../shared.js";
 import { aiPanelHtml, loadAiPanel } from "../ai.js";
 import { destroyAll } from "../charts.js";
@@ -106,24 +108,33 @@ function renderOverview(c, { symbol, data, fund, price }) {
   const daysToEarnings = next ? Math.ceil((new Date(next) - new Date()) / 864e5) : null;
 
   const base = `#/research/${encodeURIComponent(symbol)}`;
+  // One value per metric, picked on the server; a marker lists the other sources when they disagree.
+  const cn = data.canonical || {};
+  const cv = (m, fallback) => (cn[m] && cn[m].value != null ? cn[m].value : fallback);
+  const dm = (m, f) => differMarker(cn[m], f);
+  const peV = cv("pe", num(sd.trailingPE)), fwdV = cv("forwardPe", num(keyStats.forwardPE)), betaV = cv("beta", st?.keyStats?.beta ?? null);
+  const targetV = cv("target", st?.targets?.mean ?? null);
+  const upsideV = targetV && price ? targetV / price - 1 : st?.targets?.upside ?? null;
+  const nextEarn = cn.earningsDate?.value || next;
+  const daysToNext = nextEarn ? daysFromToday(nextEarn) : null;
 
   c.innerHTML = `
     <div class="research-top">${priceTerminalHtml(symbol)}</div>
 
     <section class="keystats" aria-label="Key statistics">
       ${ks("Market cap", fmtCompact(num(sd.marketCap)))}
-      ${ks("P/E", num(sd.trailingPE)?.toFixed(1) ?? "—", num(keyStats.forwardPE) ? `Forward ${num(keyStats.forwardPE).toFixed(1)}` : "", `${base}/valuation`)}
+      ${ks("P/E", `${peV != null ? peV.toFixed(1) : "—"}${dm("pe", (v) => v.toFixed(1))}`, fwdV ? `Forward ${fwdV.toFixed(1)}${dm("forwardPe", (v) => v.toFixed(1))}` : "", `${base}/valuation`)}
       ${rangeStat(num(sd.fiftyTwoWeekLow), num(sd.fiftyTwoWeekHigh), price)}
-      ${ks("Dividend yield", num(sd.dividendYield) ? `${(num(sd.dividendYield) * 100).toFixed(2)}%` : "—", st?.exDividendDate ? `Ex-div ${esc(st.exDividendDate)}` : "")}
+      ${ks("Dividend yield", cv("dividendYield", num(sd.dividendYield)) ? `${(cv("dividendYield", num(sd.dividendYield)) * 100).toFixed(2)}%` : "—", `${st?.exDividendDate ? `Ex-div ${esc(st.exDividendDate)}` : ""}${dm("dividendYield", (v) => `${(v * 100).toFixed(2)}%`)}`)}
       ${ks("Analyst consensus", consensus ? consensus.label : "—",
         consensus ? `${consensus.buy} buy · ${consensus.hold} hold · ${consensus.sell} sell<span class="consensus-bar" aria-hidden="true"><span style="flex:${consensus.buy}" class="c-buy"></span><span style="flex:${consensus.hold}" class="c-hold"></span><span style="flex:${consensus.sell}" class="c-sell"></span></span>` : "", `${base}/street`)}
-      ${ks("Upside to target", st?.targets?.upside != null ? signed(st.targets.upside * 100, fmtPct(st.targets.upside * 100), { neutral: true }) : "—", st?.targets?.mean ? `Mean ${fmtUSD(st.targets.mean)} · ${st.targets.analysts} analysts` : "", `${base}/street`)}
-      ${ks("Next earnings", next ? esc(next) : "—", daysToEarnings !== null ? `${daysToEarnings >= 0 ? `in ${daysToEarnings} days` : "date passed"}${st.nextEarnings.estimated ? " (estimated)" : ""}` : "", `${base}/street`)}
+      ${ks("Upside to target", upsideV != null ? signed(upsideV * 100, fmtPct(upsideV * 100), { neutral: true }) : "—", targetV ? `Mean ${fmtUSD(targetV)}${dm("target", fmtUSD)}${st?.targets?.analysts ? ` · ${st.targets.analysts} analysts` : ""}` : "", `${base}/street`)}
+      ${ks("Next earnings", nextEarn ? esc(nextEarn) : "—", daysToNext !== null ? `${daysToNext >= 0 ? `in ${daysToNext} days` : "date passed"}${st?.nextEarnings?.estimated ? " (estimated)" : ""}${dm("earningsDate", esc)}` : "", `${base}/street`)}
       ${fin
         ? ks("ROE (last FY)", fmtRatio(lastFy?.roe), "Key return metric for financials", `${base}/financials`)
         : ks("ROIC (last FY)", fmtRatio(lastFy?.roic), lastFy ? `FCF margin ${fmtRatio(lastFy.fcfMargin)}` : "", `${base}/financials`)}
       ${ks("Piotroski F-score", an?.piotroski && !fin ? `${an.piotroski.score}/${an.piotroski.outOf}` : "—", an?.piotroski && !fin ? an.piotroski.verdict : fin ? "Not meaningful for financials" : "", `${base}/financials`)}
-      ${ks("Beta", st?.keyStats?.beta != null ? st.keyStats.beta.toFixed(2) : "—", "vs the market, from Yahoo", `${base}/risk`)}
+      ${ks("Beta", betaV != null ? betaV.toFixed(2) : "—", `vs the market${dm("beta", (v) => v.toFixed(2))}`, `${base}/risk`)}
     </section>
     ${signalsGlanceHtml()}
 
@@ -575,7 +586,7 @@ export async function mount(container, params, opts = {}) {
         <p class="muted page-desc">${[profile.sector, profile.industry].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</p>
       </div>
       <div class="research-price">
-        <div class="price-tag">${price !== null ? fmtUSD(price) : "—"}</div>
+        ${price !== null ? `<div class="price-tag">${fmtUSD(price)}</div>` : `<div class="muted small">Price unavailable</div>`}
         <div class="small">
           ${data.quote?.changePct != null ? `${signed(data.quote.changePct, fmtPct(data.quote.changePct))} <span class="muted">${["REGULAR", "POST"].includes(data.quote.marketState) ? "today" : "last session"}</span>` : ""}
           ${cs ? `${data.quote?.changePct != null ? " · " : ""}${signed(cs.chg, fmtPct(cs.chg))} <span class="muted">1Y</span>` : ""}
@@ -663,34 +674,67 @@ function mountDocument(body, tctx, target, base) {
     </section>`).join("") + `<p class="rdoc-end muted small">The options chain has its own page: <a href="${base}/options">Options</a></p>`;
 
   const done = new Set();
+  const SECTION_MS = 15000; // a section that has not rendered by then gets an error and a Retry, not a spinner
+  const label = (k) => (TABS.find(([t]) => t === k)?.[1] || k).toLowerCase();
   const renderSection = async (k) => {
     if (done.has(k)) return;
     done.add(k);
     const box = body.querySelector(`#sec-${k} .rdoc-sec-body`);
     if (!box) return;
-    try {
+    // Each attempt renders into its own holder, so a slow attempt that finishes after a timeout or a retry writes to a
+    // detached node instead of over the newer content.
+    const holder = document.createElement("div");
+    holder.className = "rdoc-attempt";
+    box.innerHTML = "";
+    box.append(holder); // attached before the section runs, so code that looks elements up by id finds them
+    // Keep a loading skeleton in place until the section has content, so the reader never sees a blank block.
+    if (k !== "overview") holder.innerHTML = skeleton("rows", { rows: 3, label: `Loading ${label(k)}` });
+    const work = (async () => {
       if (k === "overview") {
-        renderOverview(box, tctx);
+        renderOverview(holder, tctx);
         if (can("member")) {
           const mem = document.createElement("section");
-          box.querySelector(".research-layout")?.before(mem);
-          import("./research/dossierCard.js").then((m) => mem.isConnected && m.render(mem, { symbol })).catch(() => mem.remove());
+          holder.querySelector(".research-layout")?.before(mem);
+          import("./research/dossierCard.js").then((m) => mem.isConnected && m.render(mem, { symbol: tctx.symbol })).catch(() => mem.remove());
         }
-      } else if (k === "thesis") renderThesisTab(box, tctx);
+      } else if (k === "thesis") renderThesisTab(holder, tctx);
       else {
         const mod = await TAB_LOADERS[k]();
-        if (!box.isConnected) return;
-        await mod.render(box, tctx);
+        await mod.render(holder, tctx);
       }
-      if (["overview", "financials", "valuation"].includes(k)) addJumpNav(box);
+    })();
+    let timer;
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "section-timeout" })), SECTION_MS); });
+    const fail = (err) => {
+      holder.remove();
+      const timedOut = err?.code === "section-timeout";
+      box.innerHTML = errorState({ title: timedOut ? `${label(k)[0].toUpperCase()}${label(k).slice(1)} is taking too long to load.` : `Couldn't load ${label(k)}.`, detail: timedOut ? "A data source is slow or unreachable right now. The rest of the page is unaffected." : err?.message, retryId: `sec-${k}` });
+      bindRetry(box, `sec-${k}`, () => { done.delete(k); box.innerHTML = skeleton("rows", { rows: 3, label: `Loading ${label(k)}` }); renderSection(k); });
+    };
+    try {
+      await Promise.race([work, timeout]);
+      if (!box.isConnected) return;
+      if (["overview", "financials", "valuation"].includes(k)) addJumpNav(holder);
     } catch (err) {
-      box.innerHTML = `<p class="muted small page-pad">Couldn't load this section: ${esc(err.message)}</p>`;
-    }
+      if (box.isConnected) fail(err);
+    } finally { clearTimeout(timer); }
   };
 
   renderSection("overview");
   if (target !== "overview") {
-    renderSection(target).then(() => body.querySelector(`#sec-${target}`)?.scrollIntoView({ block: "start" }));
+    // Deep link (e.g. an alert): go to the section now, while it loads, then settle on it again once it has content
+    // (the page grows as sections fill in) and highlight it so the reader can see where they landed.
+    const sec = () => body.querySelector(`#sec-${target}`);
+    requestAnimationFrame(() => sec()?.scrollIntoView({ block: "start" }));
+    renderSection(target).then(() => {
+      const el2 = sec();
+      if (!el2) return;
+      el2.scrollIntoView({ block: "start" });
+      el2.classList.add("is-target");
+      el2.querySelector(".rdoc-h")?.setAttribute("tabindex", "-1");
+      el2.querySelector(".rdoc-h")?.focus({ preventScroll: true });
+      setTimeout(() => el2.classList.remove("is-target"), 3500);
+    });
   }
   // Sections render a screen ahead of the reader.
   const lazy = new IntersectionObserver((entries) => entries.forEach((e) => {
