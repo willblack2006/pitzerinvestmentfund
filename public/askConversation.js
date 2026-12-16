@@ -256,6 +256,7 @@ export async function refreshBudget(root) {
   try {
     const o = await api("/api/agents/overview");
     if (!o.aiConfigured) node.textContent = "Ask PIF is switched off right now.";
+    else if (o.budget?.aiPaused) node.textContent = "AI paused (out of credits)";
     else if (o.budget?.memberRemainingUsd != null) node.textContent = `${fmtUSD(o.budget.memberRemainingUsd)} left today`;
   } catch { /* optional */ }
 }

@@ -67,7 +67,14 @@ router.get("/agents/health", requireAi, async (req, res) => {
 });
 
 router.get("/admin/ai-spend", requireAdmin, async (req, res) => {
-  res.json(await metrics.fundSpend());
+  res.json({ ...(await metrics.fundSpend()), quota: await require("../lib/llm/quota").status() });
+});
+
+// "AI credits are back, resume": makes one real call to check, and un-pauses when it works. Admin only.
+router.post("/admin/ai-quota/resume", requireAdmin, async (req, res) => {
+  const quota = require("../lib/llm/quota");
+  const result = await quota.probe({ force: true });
+  res.json({ result, ...(await quota.status()) });
 });
 
 // Reason chips on feedback. Sets the verdict too: the one given, or the one the first reason

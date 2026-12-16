@@ -285,7 +285,7 @@ function nlBox() {
 function nlNote(r) {
   if (!r) return `<span class="muted small">Try: ${EXAMPLES.map((e) => `<button type="button" class="btn-link small" data-example="${esc(e)}">${esc(e)}</button>`).join(" · ")}</span>`;
   if (!r.isScreen) return `<p class="small">That reads like a question rather than a screen. <a href="#/agents">Ask PIF</a> answers questions; here, describe the stocks you want to list.</p>`;
-  return `${r.assumptions.length ? `<p class="small"><strong>Read as:</strong> ${esc(r.assumptions.join("; "))}. Edit any chip to change it.</p>` : ""}
+  return `${r.fallback ? `<p class="small muted">${esc(r.note)}</p>` : ""}${r.assumptions.length ? `<p class="small"><strong>Read as:</strong> ${esc(r.assumptions.join("; "))}. Edit any chip to change it.</p>` : ""}
     ${r.unmapped.length ? `<p class="small muted"><strong>Not used:</strong> ${esc(r.unmapped.join(" "))}</p>` : ""}
     ${!r.filters.length && r.isScreen ? `<p class="small">No filters could be made from that. Try naming a measure, like P/E, dividend yield or market cap.</p>` : ""}`;
 }
