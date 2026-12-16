@@ -1,4 +1,5 @@
 const express = require("express");
+const { idempotent } = require("../lib/idempotency");
 const adb = require("../lib/db");
 const { sqlNow } = require("../lib/db/time");
 const { requireSignedIn, optionalMember } = require("../middleware/auth");
@@ -123,7 +124,7 @@ router.get("/pitches/:id/fit", async (req, res) => {
   } catch (e) { res.status(502).json({ error: "Couldn't load the fund's weights right now." }); }
 });
 
-router.post("/pitches", requireSignedIn, async (req, res) => {
+router.post("/pitches", requireSignedIn, idempotent(), async (req, res) => {
   let data;
   try { data = clean(req.body || {}); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
   if (!data.symbol) return res.status(400).json({ error: "A ticker is required." });
@@ -211,7 +212,7 @@ router.post("/pitches/:id/status", requireSignedIn, async (req, res) => {
   res.json({ ...await adb.one("SELECT * FROM pitches WHERE id = ?", [p.id]), tally: await viewTally(p.id, status, req.member) });
 });
 
-router.post("/pitches/:id/vote", requireSignedIn, async (req, res) => {
+router.post("/pitches/:id/vote", requireSignedIn, idempotent(), async (req, res) => {
   const p = await adb.one("SELECT * FROM pitches WHERE id = ?", [req.params.id]);
   if (!p) return res.status(404).json({ error: "Pitch not found." });
   if (p.status !== "voting") return res.status(409).json({ error: "Voting isn't open on this pitch." });

@@ -152,5 +152,6 @@
  "updatedat": "updatedAt",
  "usedat": "usedAt",
  "variantview": "variantView",
- "votingopenedat": "votingOpenedAt"
+ "votingopenedat": "votingOpenedAt",
+ "maxuses": "maxUses"
 }
