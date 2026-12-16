@@ -1,3 +1,4 @@
+process.env.FINVIZ_MIN_INTERVAL_MS = process.env.FINVIZ_MIN_INTERVAL_MS || "5"; // tests: do not wait the real 5 s between Finviz calls
 // PR-07: state kit, router render root, compare helpers, fmtBig, fmtUSD digits.
 const test = require("node:test");
 const assert = require("node:assert/strict");

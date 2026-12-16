@@ -106,3 +106,35 @@ test("healthz: plain is cheap, deep checks the database; index.html is versioned
   r = await fetch(s.base + "/style.css");
   assert.match(r.headers.get("cache-control"), /max-age=0/);
 });
+
+test("deadline: saved copies are per member, drop when prefs change, and expire after the max age", async (t) => {
+  _reset();
+  const { forgetMember } = require("../lib/deadline");
+  const express = require("express");
+  let delay = 0, n = 0;
+  const app = express();
+  app.use((req, res, next) => { req.member = { id: Number(req.get("x-m")) }; next(); });
+  app.get("/x", deadline({ ms: 40 }), async (req, res) => { const i = ++n; await sleep(delay); res.json({ n: i, who: req.member.id }); });
+  const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/x`;
+  const get = async (m) => { const r = await fetch(base, { headers: { "x-m": String(m) } }); return [r.status, r.headers.get("x-pif-stale"), await r.json()]; };
+
+  await get(1); // member 1 has a saved copy (n=1)
+  delay = 120;
+  let [status, stale, body] = await get(2); // member 2 must NOT get member 1's copy: it waits for its own answer
+  assert.deepStrictEqual([status, stale, body.who], [200, null, 2]);
+  [status, stale, body] = await get(1);
+  assert.deepStrictEqual([status, stale, body.who], [200, "1", 1]); // own copy served stale
+  await sleep(200);
+
+  forgetMember(1); // a changed preference (e.g. benchmark) drops that member's copies
+  [status, stale] = await get(1);
+  assert.strictEqual(stale, null);
+  await sleep(10);
+
+  // Past the max age the slow request errors instead of showing old numbers.
+  for (const v of require("../lib/deadline")._last.values()) v.at = Date.now() - 31 * 60 * 1000;
+  [status, stale, body] = await get(1);
+  assert.deepStrictEqual([status, stale, body.code], [504, null, "timeout"]);
+});
