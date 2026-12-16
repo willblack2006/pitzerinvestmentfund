@@ -3,6 +3,7 @@
 import { ptDay } from "../ui/dates.js";
 import { esc, api as apiRaw, can, toast, pageHead, subTabs, errorState, bindRetry, skeleton, emptyState, fmtRatio, currentMember } from "../shared.js";
 import { IDEAS_TABS } from "./screener.js";
+import { mySectors, sectorChip } from "../ui/sectorLens.js";
 const api = (path, o = {}) => apiRaw(path, o.body !== undefined ? { ...o, body: JSON.stringify(o.body) } : o);
 
 export const title = (p) => ({ meetings: "Meetings", pipeline: "Idea pipeline", coverage: "Coverage", journal: "Decision journal" }[p.kind] || "Meetings");
@@ -131,21 +132,31 @@ async function pipeline(container, href, reload) {
 }
 
 // ---------- Coverage ----------
+let covLens = false; // "My sector" chip on the Coverage page
 async function coverage(container, href, reload) {
-  const d = await api("/api/coverage");
+  const mine = mySectors();
+  const q = covLens && mine.length ? `?sector=${encodeURIComponent(mine.join(","))}` : "";
+  const d = await api(`/api/coverage${q}`);
   const me = currentMember();
-  container.innerHTML = head(href) + pageHead("Coverage matrix", `Who covers each holding and when it was last reviewed. Stale means no review in ${d.staleDays} days (or never).`) + `<div class="e4-wrap">
-    <p class="small"><strong>${d.totals.holdings}</strong> holdings · <span class="${d.totals.uncovered ? "e4-flag" : ""}">${d.totals.uncovered} uncovered</span> · <span class="${d.totals.stale ? "e4-flag" : ""}">${d.totals.stale} stale</span>. <span class="muted">${esc(d.note)}</span></p>
-    ${d.rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th class="left">Holding</th><th class="left">Sector</th>${d.members.map((m) => `<th>${esc(m.name)}</th>`).join("")}<th class="left">Last reviewed</th></tr></thead><tbody>
-      ${d.rows.map((r) => `<tr class="${r.uncovered ? "e4-cov-bad" : r.stale ? "e4-cov-stale" : ""}"><th scope="row" class="left"><a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a></th><td class="left">${esc(r.sector)}</td>
+  const canAssign = !!(me && (me.isAdmin || me.canTrade));
+  const sub = `Who owns and covers each holding, and when it was last reviewed. Stale means no review in ${d.staleDays} days (or never).`;
+  container.innerHTML = head(href) + pageHead("Coverage", sub) + `<div class="e4-wrap">
+    <div class="filter-chips">${sectorChip(covLens, { id: "covLens" })}</div>
+    <p class="small"><strong>${d.totals.holdings}</strong> holdings · <span class="${d.totals.uncovered ? "e4-flag" : ""}">${d.totals.uncovered} uncovered</span> · <span class="${d.totals.stale ? "e4-flag" : ""}">${d.totals.stale} stale</span> · <span class="${d.totals.noOwner ? "e4-flag" : ""}">${d.totals.noOwner ?? 0} without an owner</span>. <span class="muted">${esc(d.note)}</span></p>
+    ${d.rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th class="left">Holding</th><th class="left">Sector</th><th class="left">Owner</th>${d.members.map((m) => `<th>${esc(m.name)}</th>`).join("")}<th class="left">Last reviewed</th></tr></thead><tbody>
+      ${d.rows.map((r) => `<tr class="${r.uncovered ? "e4-cov-bad" : r.stale ? "e4-cov-stale" : ""}"><th scope="row" class="left"><a class="symbol-cell" href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a>${r.name ? `<div class="muted small">${esc(r.name)}</div>` : ""}</th><td class="left">${esc(r.sector)}</td>
+        <td class="left">${canAssign ? `<select data-owner="${esc(r.symbol)}" aria-label="Coverage owner for ${esc(r.symbol)}"><option value="">No owner</option>${d.members.map((m) => `<option value="${m.id}" ${r.owner?.memberId === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>` : r.owner ? esc(r.owner.name) : `<span class="muted">No owner</span>`}</td>
         ${d.members.map((m) => { const c = r.coverers.find((x) => x.memberId === m.id); const mineCell = me && (me.id === m.id || me.isAdmin);
-          return `<td>${c ? `✓ <span class="muted small">${day(c.lastReviewed)}</span>` : DASH}${mineCell ? ` <button type="button" class="btn btn-ghost btn-sm no-print" data-cov="${esc(r.symbol)}" data-m="${m.id}" data-on="${c ? 0 : 1}">${c ? "Drop" : "Cover"}</button>` : ""}${c && me && me.id === m.id ? ` <button type="button" class="btn btn-ghost btn-sm no-print" data-rev="${esc(r.symbol)}">Reviewed today</button>` : ""}</td>`; }).join("")}
-        <td class="left">${r.lastReviewed ? `${day(r.lastReviewed)} <span class="muted small">(${r.ageDays} d)</span>` : "never"}${r.uncovered ? ` <span class="e4-flag">uncovered</span>` : r.stale ? ` <span class="e4-flag">stale</span>` : ""}</td></tr>`).join("")}</tbody></table></div>
+          return `<td>${c ? `✓ <span class="muted small">${day(c.lastReviewed)}</span>` : DASH}${mineCell ? ` <button type="button" class="btn btn-ghost btn-sm no-print" data-cov="${esc(r.symbol)}" data-m="${m.id}" data-on="${c ? 0 : 1}">${c ? "Drop" : "Cover"}</button>` : ""}</td>`; }).join("")}
+        <td class="left">${r.lastReviewed ? `${day(r.lastReviewed)} <span class="muted small">(${r.ageDays} d)</span>` : "never"}${r.reviewedBy ? ` <span class="muted small">by ${esc(r.reviewedBy)}</span>` : ""}${r.uncovered ? ` <span class="e4-flag">uncovered</span>` : r.stale ? ` <span class="e4-flag">stale</span>` : ""}
+          ${me ? `<div><button type="button" class="btn btn-ghost btn-sm no-print" data-mark="${esc(r.symbol)}">Mark reviewed</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div>
       <h3>By sector</h3><table class="data-table"><thead><tr><th class="left">Sector</th><th class="num">Holdings</th><th class="num">Uncovered</th><th class="num">Stale</th><th class="left">Covered by</th></tr></thead><tbody>${d.sectors.map((s) => `<tr><td class="left">${esc(s.sector)}</td><td class="num">${s.holdings}</td><td class="num">${s.uncovered}</td><td class="num">${s.stale}</td><td class="left">${esc(s.members.join(", ") || DASH)}</td></tr>`).join("")}</tbody></table>`
-      : emptyState({ icon: "doc", title: "No holdings", body: "The matrix lists the fund's holdings, so it fills in once there are positions." })}</div>`;
+      : emptyState({ icon: "doc", title: covLens ? "Nothing in your sectors" : "No holdings", body: covLens ? "No holding sits in the sectors you picked. Turn the My sector filter off to see them all." : "The matrix lists the fund's holdings, so it fills in once there are positions." })}</div>`;
   const act = async (fn) => { try { await fn(); reload(); } catch (err) { toast(err.message, { type: "error" }); } };
+  container.querySelector("#covLens")?.addEventListener("click", () => { covLens = !covLens; reload(); });
   container.querySelectorAll("[data-cov]").forEach((b) => b.addEventListener("click", () => act(() => api("/api/coverage", { method: "PUT", body: { symbol: b.dataset.cov, memberId: Number(b.dataset.m), covered: b.dataset.on === "1" } }))));
-  container.querySelectorAll("[data-rev]").forEach((b) => b.addEventListener("click", () => act(() => api("/api/coverage/reviewed", { method: "POST", body: { symbol: b.dataset.rev } }))));
+  container.querySelectorAll("[data-mark]").forEach((b) => b.addEventListener("click", () => act(async () => { await api("/api/coverage/mark-reviewed", { method: "POST", body: { symbol: b.dataset.mark } }); toast(`${b.dataset.mark} marked reviewed.`, { type: "success" }); })));
+  container.querySelectorAll("[data-owner]").forEach((sel) => sel.addEventListener("change", () => act(() => api("/api/coverage/owner", { method: "PUT", body: { symbol: sel.dataset.owner, memberId: sel.value ? Number(sel.value) : null } }))));
 }
 
 // ---------- Decision journal ----------

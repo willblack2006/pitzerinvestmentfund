@@ -1,6 +1,7 @@
 import { ptDay, ago as agoPt } from "../ui/dates.js";
 import { staleLine } from "../ui/states.js";
 import { loadNeeds, staleLabel } from "../needsYou.js";
+import { mySectors, sectorChip, loadSectorMap } from "../ui/sectorLens.js";
 import { esc, api, can, toast, pageHead, loading, subTabs, fmtMoneyCompact, fmtPct, signed, icon, errorState, bindRetry, skeleton } from "../shared.js";
 
 // lastMeeting is the date typed into the box last time; briefSince is what the brief shows now.
@@ -97,6 +98,23 @@ function signalsStatus(asOf) {
   </div>`;
 }
 
+function earningsTable(earnings, rows, filtered) {
+  return `
+${rows.length ? `
+          <div class="table-scroll"><table class="mini-table">
+            <caption class="sr-only">Upcoming earnings reports</caption>
+            <thead><tr><th scope="col">Date</th><th scope="col">Ticker</th><th scope="col">When</th><th scope="col" class="num">EPS est.</th><th scope="col" class="num">Revenue est.</th><th scope="col">Status</th></tr></thead>
+            <tbody>${rows.map((e) => `<tr>
+              <td>${esc(e.date)}</td>
+              <td><a class="symbol-cell" href="#/research/${encodeURIComponent(e.symbol)}/street">${esc(e.symbol)}</a></td>
+              <td>${e.hour === "bmo" ? "Before open" : e.hour === "amc" ? "After close" : "—"}</td>
+              <td class="num">${e.epsEstimate != null ? `$${e.epsEstimate.toFixed(2)}` : "—"}</td>
+              <td class="num">${fmtMoneyCompact(e.revenueEstimate)}</td>
+              <td>${e.owned ? `<span class="badge badge-owned">Owned</span>` : `<span class="badge badge-watch">Watching</span>`}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>` : `<p class="muted">${filtered ? "No holdings or watchlist names in your sectors report in the next 45 days." : earnings.error ? "The earnings calendar needs a Finnhub API key." : "No reports scheduled in the next 45 days."}</p>`}`;
+}
+
 export async function mount(container) {
   container.innerHTML = skeleton("rows", { rows: 5, label: "Checking prices, policy limits, earnings dates and insider filings" });
   let alerts, earnings, needs;
@@ -130,9 +148,9 @@ export async function mount(container) {
     </section>
     <div class="tab-grid">
       <section class="panel" aria-labelledby="act-h">
-        <h3 id="act-h">Needs you <span class="count-pill">${action.length}</span></h3>
+        <div class="panel-head"><h3 id="act-h">Needs you <span class="count-pill" id="actCount">${action.length}</span></h3><span id="sectorChipSlot"></span></div>
         ${serious ? `<p class="small muted">${serious} serious filing flag${serious === 1 ? "" : "s"} among the alerts below.</p>` : ""}
-        ${action.length ? `<ul class="alert-list">${action.map(needRow).join("")}</ul>` : `<p class="muted">Nothing needs action right now.</p>`}
+        <div id="actList"></div>
       </section>
       <section class="panel" aria-labelledby="watch-h">
         <h3 id="watch-h">Keep an eye on <span class="count-pill">${watch.length}</span></h3>
@@ -140,19 +158,7 @@ export async function mount(container) {
       </section>
       <section class="panel span-full" aria-labelledby="cal-h">
         <div class="panel-head"><h3 id="cal-h">Earnings calendar</h3><span class="muted small">Holdings and watchlist, next 45 days</span></div>
-        ${earnings.events.length ? `
-          <div class="table-scroll"><table class="mini-table">
-            <caption class="sr-only">Upcoming earnings reports</caption>
-            <thead><tr><th scope="col">Date</th><th scope="col">Ticker</th><th scope="col">When</th><th scope="col" class="num">EPS est.</th><th scope="col" class="num">Revenue est.</th><th scope="col">Status</th></tr></thead>
-            <tbody>${earnings.events.map((e) => `<tr>
-              <td>${esc(e.date)}</td>
-              <td><a class="symbol-cell" href="#/research/${encodeURIComponent(e.symbol)}/street">${esc(e.symbol)}</a></td>
-              <td>${e.hour === "bmo" ? "Before open" : e.hour === "amc" ? "After close" : "—"}</td>
-              <td class="num">${e.epsEstimate != null ? `$${e.epsEstimate.toFixed(2)}` : "—"}</td>
-              <td class="num">${fmtMoneyCompact(e.revenueEstimate)}</td>
-              <td>${e.owned ? `<span class="badge badge-owned">Owned</span>` : `<span class="badge badge-watch">Watching</span>`}</td>
-            </tr>`).join("")}</tbody>
-          </table></div>` : `<p class="muted">${earnings.error ? "The earnings calendar needs a Finnhub API key." : "No reports scheduled in the next 45 days."}</p>`}
+        <div id="earnList">${earningsTable(earnings, earnings.events, false)}</div>
       </section>
       <section class="panel span-full" aria-labelledby="news-h">
         <div class="panel-head"><h3 id="news-h">AI news triage</h3>${can("ai") && alerts.aiEnabled !== false ? `<button type="button" class="btn btn-ghost btn-sm" id="runTriageBtn">Run today's triage</button>` : ""}</div>
@@ -161,6 +167,21 @@ export async function mount(container) {
           : `Click "Run today's triage" to score each holding's recent headlines for materiality with AI (one batched call per stock; costs a little API credit).`}</div>
       </section>
     </div>`;
+
+  // "My sector" lens: filters the needs-you list and the earnings table to names in the member's sectors.
+  let lens = false, sectorMap = {};
+  const paintLists = () => {
+    const mine = mySectors();
+    const keep = (sym) => !lens || (sym && mine.includes(sectorMap[String(sym).toUpperCase()]));
+    const rows = action.filter((i) => keep(i.symbol || i.alert?.symbol));
+    document.getElementById("actCount").textContent = String(rows.length);
+    document.getElementById("actList").innerHTML = rows.length ? `<ul class="alert-list">${rows.map(needRow).join("")}</ul>` : `<p class="muted">${lens ? "Nothing in your sectors needs action." : "Nothing needs action right now."}</p>`;
+    const ev = earnings.events.filter((e) => keep(e.symbol));
+    document.getElementById("earnList").innerHTML = earningsTable(earnings, ev, lens);
+    document.getElementById("sectorChipSlot").innerHTML = sectorChip(lens);
+    document.getElementById("mySectorChip")?.addEventListener("click", async () => { if (lens === false && !Object.keys(sectorMap).length) sectorMap = await loadSectorMap(); lens = !lens; paintLists(); });
+  };
+  paintLists();
 
   document.getElementById("refreshSignalsBtn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;

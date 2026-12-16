@@ -258,7 +258,7 @@ function renderTable() {
     <tr data-id="${r.id}" data-symbol="${esc(r.symbol)}" class="${state.selected === r.symbol ? "is-selected" : ""}" aria-selected="${state.selected === r.symbol}">
       <td class="sel-col"><input type="checkbox" data-pick="${esc(r.symbol)}" aria-label="Select ${esc(r.symbol)}" ${state.picked.has(r.symbol) ? "checked" : ""} /></td>
       <th scope="row" class="left sticky-col">
-        <button type="button" class="symbol-cell symbol-btn" data-inspect="${esc(r.symbol)}" aria-label="Show details for ${esc(r.symbol)}">${esc(r.symbol)}</button>${noteMarker(r.symbol, state.noteCounts)}
+        <button type="button" class="symbol-cell symbol-btn" data-inspect="${esc(r.symbol)}" aria-label="Show details for ${esc(r.symbol)}">${esc(r.symbol)}</button>${noteMarker(r.symbol, state.noteCounts)}${r.name ? `<div class="muted small cell-company">${esc(r.name)}</div>` : ""}
         ${r.notes ? `<div class="muted small cell-note">${esc(r.notes)}</div>` : ""}
       </th>
       ${cols.map((c) => c.cell(r)).join("")}

@@ -1,5 +1,6 @@
 import { mountMyAlerts } from "../myAlerts.js";
 import { el, esc, api, toast, currentMember, setSession, pageHead, lockedHint, getPref, setPref, benchmarkPresets, benchmarkPicker, wireBenchmarkPicker, icon } from "../shared.js";
+import { SECTORS, mySectors } from "../ui/sectorLens.js";
 
 export const title = "Account";
 
@@ -83,7 +84,7 @@ function renderNotifyPrefs() {
   box.addEventListener("change", () => setPref("notifyOff", [...box.querySelectorAll("[data-notify]")].filter((x) => !x.checked).map((x) => x.dataset.notify)));
 }
 
-const TODAY_SECTIONS = [["read", "30-second read"], ["markets", "Market tiles"], ["foryou", "For you"], ["recap", "AI summary"], ["stories", "Top stories"], ["holdingsNews", "Holdings in the news"], ["portfolio", "Our portfolio"], ["deck", "On deck"], ["sectors", "Sectors"], ["movers", "Biggest movers"]];
+const TODAY_SECTIONS = [["checkin", "Morning check-in"], ["read", "30-second read"], ["markets", "Market tiles"], ["foryou", "For you"], ["recap", "AI summary"], ["stories", "Top stories"], ["holdingsNews", "Holdings in the news"], ["portfolio", "Our portfolio"], ["deck", "On deck"], ["sectors", "Sectors"], ["movers", "Biggest movers"]];
 const PERIODS = [["1d", "1D"], ["5d", "5D"], ["1m", "1M"], ["3m", "3M"], ["ytd", "YTD"], ["1y", "1Y"], ["all", "All (since purchase)"]];
 const seg = (name, options, current) => `<div class="seg seg-sm" role="group" aria-label="${esc(name)}">${options.map(([v, l]) => `<button type="button" class="seg-btn" data-pref="${name}" data-value="${v}" aria-pressed="${v === current}">${esc(l)}</button>`).join("")}</div>`;
 
@@ -93,6 +94,7 @@ function renderPrefs(presets, settings) {
   if (!box) return;
   const hidden = getPref("todayHidden", []);
   const tickers = getPref("myTickers", []);
+  const mine = mySectors();
   box.innerHTML = `
     <div class="pref-item">
       ${benchmarkPicker("prefBench", getPref("benchmark") || settings.benchmark || "SPY", presets, { label: "Compare with (your \"model fund\")" })}
@@ -108,6 +110,11 @@ function renderPrefs(presets, settings) {
       <span class="pref-label">Tickers you follow</span>
       <div class="chip-list">${tickers.length ? tickers.map((t) => `<span class="chip"><a href="#/research/${encodeURIComponent(t)}">${esc(t)}</a><button type="button" class="chip-x" data-unfollow="${esc(t)}" aria-label="Stop following ${esc(t)}">×</button></span>`).join("") : `<span class="muted small">None yet. Use ${icon("star", { size: 14 })} Follow on any company's research page, or add one here.</span>`}</div>
       <form id="followForm" class="inline-form"><label class="sr-only" for="followInput">Ticker to follow</label><input id="followInput" data-ticker data-ticker-go placeholder="Ticker" maxlength="12" autocomplete="off" /><button class="btn btn-ghost btn-sm">Follow</button></form>
+    </div>
+    <div class="pref-item span-pref">
+      <span class="pref-label">My sector</span>
+      <div class="check-grid">${SECTORS.map((k) => `<label class="check"><input type="checkbox" data-sector="${esc(k)}" ${mine.includes(k) ? "checked" : ""} /> ${esc(k)}</label>`).join("")}</div>
+      <p class="field-hint">Pick up to 6. Coverage, Alerts and the earnings calendar get a "My sector" filter, and the names you hold or watch in these sectors show up in your morning check-in.</p>
     </div>
     <div class="pref-item span-pref">
       <span class="pref-label">Show on Today</span>
@@ -126,6 +133,11 @@ function renderPrefs(presets, settings) {
     await setPref("myTickers", [...new Set([...getPref("myTickers", []), t])]);
     rerender();
   });
+  box.querySelectorAll("[data-sector]").forEach((c) => c.addEventListener("change", async () => {
+    const on = [...box.querySelectorAll("[data-sector]")].filter((x) => x.checked).map((x) => x.dataset.sector);
+    if (on.length > 6) { c.checked = false; toast("Pick up to 6 sectors.", { type: "error" }); return; }
+    try { await setPref("mySectors", on); toast("Sectors saved."); } catch (err) { toast(err.message, { type: "error" }); }
+  }));
   box.querySelectorAll("[data-today]").forEach((c) => c.addEventListener("change", () => {
     const off = [...box.querySelectorAll("[data-today]")].filter((x) => !x.checked).map((x) => x.dataset.today);
     setPref("todayHidden", off);

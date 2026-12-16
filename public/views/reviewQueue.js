@@ -20,7 +20,7 @@ export async function mount(container) {
         <thead><tr><th scope="col" class="left">Holding</th><th scope="col" class="num">Need</th><th scope="col" class="left">Why</th><th scope="col" class="num">vs cost</th><th scope="col" class="num">From 1y high</th><th scope="col" class="left">Last reviewed</th><th scope="col" class="left">Points</th></tr></thead>
         <tbody>${d.rows.map((r) => `<tr><th scope="row" class="left"><a href="#/research/${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a></th>
           <td class="num"><strong>${r.score}</strong></td><td class="left">${esc(r.reasons.join("; "))}</td><td class="num">${pct(r.gainPct)}</td><td class="num">${pct(r.fromHighPct)}</td>
-          <td class="left">${esc(r.lastReviewed || "never")}</td><td class="left small muted">${r.parts.map((p) => `${LABEL[p.key]} ${p.points}`).join(", ")}</td></tr>`).join("")}</tbody></table></div>` : emptyState({ icon: "briefcase", title: "No holdings", body: "Nothing to review yet." })}
+          <td class="left">${r.neverReviewed ? `<span class="e4-flag">never reviewed</span>` : esc(r.lastReviewed)}${r.stale && !r.neverReviewed ? ` <span class="e4-flag">stale</span>` : ""}<div class="muted small">${r.owner ? `Owner: ${esc(r.owner.name)}` : "No owner"}</div></td><td class="left small muted">${r.parts.map((p) => `${LABEL[p.key]} ${p.points}`).join(", ")}</td></tr>`).join("")}</tbody></table></div>` : emptyState({ icon: "briefcase", title: "No holdings", body: "Nothing to review yet." })}
       ${bearPanel(bear)}</div>`;
     container.querySelector("#bcDry")?.addEventListener("click", async () => {
       const out = container.querySelector("#bcOut");

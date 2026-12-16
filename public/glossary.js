@@ -69,6 +69,7 @@ export const GLOSSARY = {
   roe: ["Return on equity (ROE)", "Net income ÷ shareholders' equity: profit per dollar of book capital. Borrowing more raises it without the business getting better."],
   evEbitda: ["EV/EBITDA", "Enterprise value (market cap + debt − cash) ÷ earnings before interest, taxes, depreciation and amortization. Compares companies with different debt levels."],
   fcfYield: ["Free-cash-flow yield", "Free cash flow ÷ market cap: the cash the business generates per dollar of stock, after capital spending."],
+  roic: ["ROIC", "Return on invested capital: after-tax operating profit ÷ the money investors and lenders have put into the business. It shows how well management turns capital into profit. Steadily above the company's cost of capital is what you want to see."],
   peg: ["PEG ratio", "P/E divided by expected earnings growth (in %). A rough way to compare a high-P/E grower with a low-P/E slow grower."],
   wacc: ["WACC", "Weighted average cost of capital: the blended return lenders and shareholders require. A DCF discounts future cash flows at this rate."],
   terminalGrowth: ["Terminal growth", "The growth rate assumed forever after the forecast years. Small changes move a DCF a lot, so it's usually kept near long-run inflation or GDP growth."],
