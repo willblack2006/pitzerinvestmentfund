@@ -215,5 +215,5 @@ test("Finviz market cap (millions, no suffix) is stored in dollars", () => {
   const rows = finviz.normalize('"No.","Ticker","Market Cap","P/E"\n"1","AAPL","5119251.46","39.25"\n"2","TINY","12.5","5"\n');
   assert.ok(Math.abs(rows[0].marketCap - 5119251.46e6) < 1);
   assert.equal(rows[1].marketCap, 12.5e6);
-  assert.equal(finviz.capToDollars(3e12), 3e12, "already dollars stays");
+  assert.equal(finviz.capToDollars(3e12, "3T"), 3e12, "suffixed values are already dollars");
 });
